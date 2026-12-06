@@ -124,23 +124,26 @@ decisões abaixo, não apenas do código integrado:
    - manter a paridade do prestador entre GTK, site e API;
    - preparar os endpoints client-safe que a peça 6.5 vai consumir.
 
-## Fila aberta da DEV — 2026-11-19
+## Fila da DEV — 2026-12-05
 
-**Base:** `dev @ 7c0ee08`; `main` em `7c0ee08`; nura em `7c0ee08`.
+**Base:** `dev @ 750d23f`; `main` em `7c0ee08`; nura em `7c0ee08`. `dev` está à
+frente de `main`/nura até a auditoria e o deploy.
 
 ### Feedbacks abertos
 
 | ID | Escopo | Estado | Observação |
 |---|---|---|---|
-| **FB-0063** | `/financeiro` Web + GTK | Pendente na DEV | Máscara **por usuário e por item recebido**, persistida no servidor; afeta somente o cartão “Recebido” do próprio usuário. Exige tabela aditiva de preferência; não confundir com a máscara visual global 144/145. |
-| **FB-0069** | `/os` | Pendente na DEV | Parcelamento: checkbox + quantidade de parcelas; Parcela 1 aparece na conclusão e cada parcela seguinte só é liberada após o recebimento da anterior. Exige modelo financeiro próprio; não altera o escritor Step 0. |
+| **FB-0069** | `/os` | Pendente na DEV | Parcelamento: checkbox + quantidade de parcelas; Parcela 1 aparece na conclusão e cada parcela seguinte só é liberada após o recebimento da anterior. **Bloqueado** aguardando aprovação do schema/contabilidade proposto em `SCHEMA_CHANGE.md`; não altera o escritor Step 0. |
 
-Os dois são **features**, não regressões. Nenhum schema ou comportamento
-financeiro deve ser inventado sem decisão explícita.
+FB-0070 (#170) e FB-0063 foram fechados neste ciclo. FB-0069 permanece uma
+feature e não deve ser implementado sem aprovação explícita do schema e das
+regras contábeis.
 
 ### Fechado neste ciclo
 
 ```text
+FB-0070  toolbar Web removida; /os e ticket no layout nativo (#170)
+FB-0063  máscara por usuário no financeiro pessoal (tabela aditiva)
 FB-0064  PDF/ícone bounded + build_branding.py
 FB-0065  rascunho web antigo não sobrepõe OS mais nova
 FB-0066  GTK edita Solicitação original/Diagnóstico/Serviço/Resultado

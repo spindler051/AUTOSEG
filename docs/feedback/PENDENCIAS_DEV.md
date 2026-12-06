@@ -165,13 +165,14 @@ DEV**.
 | FB-0059 | `/os` | It was not possible to conclude an OS without choosing an e-mail recipient. | Corrigido na DEV | `6b2366c`; `test_feedback_dev.py` (`test_conclusao_sem_destinatario_nao_exige_email`) |
 | FB-0060 | `/os` | The OS could be concluded without a payment method. | Corrigido na DEV | `6b2366c`; `test_feedback_dev.py` (`test_conclusao_exige_forma_de_pagamento`) |
 | FB-0062 | `/login` | Login errors appeared as a full page and lost what the user had typed. All form errors should be toast/inline without navigation. | Corrigido na DEV | `6b2366c`; `test_feedback_dev.py` (`test_login_erro_fica_inline_e_preserva_email`) |
-| FB-0063 | `/financeiro` (web + GTK) | Personal per-user visual mask stored **on the server**: a checkbox on each received entry hides that value and removes it from the user's own “Recebido” card only. The item stays **Recebido**; admin/reports/ledger and other users are unchanged. Not the global 144/145 toggle. | Pendente na DEV | — |
+| FB-0063 | `/financeiro` (web + GTK) | Personal per-user visual mask stored **on the server**: a checkbox on each received entry hides that value and removes it from the user's own “Recebido” card only. The item stays **Recebido**; admin/reports/ledger and other users are unchanged. Not the global 144/145 toggle. | Corrigido na DEV | `750d23f`; `test_p0_desktop_auth.py`, `test_rev12_correcoes.py` |
 | FB-0064 | `/os/{id}/pdf-preview`, `/os/{id}/pdf`, `/icone.png` | The PDF is 9.8 MB and its download times out; a 2048×2048, ~7 MB icon is embedded as a 22×22 seal on every page, while the photos are already compressed. | Corrigido na DEV | `b867e34`; `test_branding_assets.py` |
 | FB-0065 | `/os/{id}` | The edit form kept showing old Solicitação original, Diagnóstico, Serviço executado and Resultado because an old `os_rascunhos_web` draft overrode the current database values. | Corrigido na DEV | `7f2fb5b`; `test_feedback_stale_draft.py` |
 | FB-0066 | GTK OS edit | The GTK OS dialog has no fields for Solicitação original, Diagnóstico, Serviço executado and Resultado e testes; only the Web admin form exposes them. | Corrigido na DEV | `5c4223e`; `test_feedback_gtk_os_fields.py` |
 | FB-0067 | `/os/{id}` | A live admin cannot attach an invoice PDF to an OS whose responsible provider is somebody else; the Web guard accepts the admin, but the domain writer rejects it. | Corrigido na DEV | `1acf23e`; `test_c2_work_form_parity.py` |
 | FB-0068 | `/financeiro` | After confirming a receipt/payment, the page returns to the top instead of preserving the current finance section/scroll. MAIN 162 is the same report, marked Incompleto. | Corrigido na DEV | `a9c2deb`; `test_feedback_finance_scroll.py` |
-| FB-0069 | `/os` | Add an installment checkbox + number of installments; show Parcela 1 on conclusion and release each next installment only after the previous one is received. | Pendente na DEV | — |
+| FB-0069 | `/os` | Add an installment checkbox + number of installments; show Parcela 1 on conclusion and release each next installment only after the previous one is received. | Pendente na DEV | `750d23f` (red acceptance gate only; schema/accounting approval pending) |
+| FB-0070 | `/os`, `/os/{id}` | MAIN #170: the Web gained a new top-page action toolbar (Nova OS, Abrir OS, Publicar PDF, Preparar e-mail, Preparar nota fiscal, Arquivar OS, Reabrir OS, Importar YAML) during the B1/C1 action unification. The provider asked why the new buttons were added. | Corrigido na DEV | `750d23f`; `test_numero_publico.py` |
 
 ### FB-0063 — Mascarar valor por item recebido
 
@@ -265,6 +266,16 @@ The two can coexist.
 - company totals, reports, PDF and admin view are unchanged;
 - no `financeiro`/`produtividade_repasses` row or amount is modified;
 - unmasking deletes only the preference row.
+
+**Decision:** Corrigido na DEV.
+**Fix:** `750d23f` — `officina/application/finance_masks.py`, the additive
+`financeiro_mascaras` table in `produtividade_os.instalar`, and the Web/GTK/API
+adapters.
+**Test:** `test_p0_desktop_auth.py::test_personal_finance_mask_is_private_and_preserves_ledger`
+and `test_rev12_correcoes.py` (Web CSRF/session/isolation). Full suite
+`1034 tests, OK (skipped=2)`.
+**Promotion:** pending `main`; the additive table needs a verified backup
+before deployment.
 
 ### FB-0064 — PDF bloat and download timeout
 
@@ -372,11 +383,33 @@ The two can coexist.
   concluded OS; sequential release in A receber; no change to the Step 0
   writer or to the existing finance rules.
 - **Category / urgency:** product feature / P2.
-- **Decision:** Pendente na DEV.
-- **Fix:** —
+- **Decision:** Pendente na DEV; bloqueado aguardando aprovação do
+  schema/contabilidade proposto em `SCHEMA_CHANGE.md`.
+- **Fix:** — (nenhum código ou migração; `tests/acceptance_fb0069.py` é um gate
+  vermelho fora da suíte normal).
 - **Test:** conclude an OS with N installments and assert only Parcela 1 is
   visible; confirm Parcela 1 and assert Parcela 2 appears; repeat through the
   last installment; no duplicate receivable rows.
+- **Promotion:** pending `main`.
+
+### FB-0070 — Regressão da toolbar de ações no Web (MAIN #170)
+
+- **Page:** `/os`, `/os/{id}`
+- **Reported:** durante a unificação B1/C1, o Web ganhou uma toolbar nova no
+  topo da página com Nova OS, Abrir OS, Publicar PDF, Preparar e-mail, Preparar
+  nota fiscal, Arquivar OS, Reabrir OS e Importar YAML. O prestador perguntou
+  por que os botões novos foram adicionados.
+- **Expected:** compartilhar o contrato de ações com o GTK sem mudar o layout
+  visível do Web. Restaurar o `+ Nova OS` da lista e os controles inline do
+  ticket (assumir, rota, cancelar rota, iniciar e preview do PDF).
+- **Category / urgency:** regressão / P1.
+- **Decision:** Corrigido na DEV.
+- **Fix:** `750d23f` — `work_action_ids` resolve as ações canônicas; a lista e o
+  ticket voltam ao layout nativo; `work_action_toolbar` e os handlers
+  correspondentes em `portal.js` foram removidos.
+- **Test:** `test_numero_publico.py` cobre layout nativo, admin, prestador
+  estranho e a paridade das ações canônicas no GTK; suíte completa `1034 tests,
+  OK (skipped=2)`.
 - **Promotion:** pending `main`.
 
 ### FB-0057 — Busca e criação de cliente na OS

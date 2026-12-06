@@ -54,6 +54,18 @@ Read-only review of all 139 rows in the MAIN `portal_feedback` table.
 
 No MAIN row, code, service or database data was changed by this review.
 
+## 2026-12-05 — MAIN #170 fixed in DEV
+
+- **170** is the Web action-toolbar regression: during the B1/C1 action
+  unification the Web gained a new top-page toolbar with Nova OS, Abrir OS,
+  Publicar PDF, Preparar e-mail, Preparar nota fiscal, Arquivar OS, Reabrir OS
+  and Importar YAML.
+- Fixed in DEV by `750d23f`, tracked as FB-0070. The Web returns to the native
+  `/os` list and inline ticket controls; the canonical registry remains for
+  GTK/API.
+- The MAIN triage row remains `Novo`. No MAIN row, code, service or database
+  data was changed by this fix.
+
 ## Permissões
 
 - **Caixa da empresa:** `_policy_allows` carrega a policy e resolve o papel pela identidade
