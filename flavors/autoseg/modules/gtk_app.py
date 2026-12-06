@@ -1579,13 +1579,41 @@ class Janela(Adw.ApplicationWindow):
             "Marcar como recebido", self._marcar_recebido, css="suggested-action")
         pagina.append(ui.barra(self.botao_fin_receber,
             ui.botao('Alterar vencimento', self._alterar_vencimento)))
+        self.finance_mask_items = {}
+        self.finance_mask_button = ui.botao('Mascarar valor', self._toggle_finance_mask)
+        self.finance_mask_bar = ui.barra(self.finance_mask_button)
+        pagina.append(self.finance_mask_bar)
+        self.finance_mask_bar.set_visible(False)
+        self.finance_mask_button.set_sensitive(False)
+        self.tabela_financeiro.selecao.connect('notify::selected', self._update_finance_mask_button)
         return pagina
+
+    def _update_finance_mask_button(self, *_args):
+        selected = self.tabela_financeiro.selecionado()
+        mask = self.finance_mask_items.get(int(selected[0])) if selected else None
+        self.finance_mask_button.set_sensitive(mask is not None)
+        self.finance_mask_button.set_label('Desmascarar valor' if mask and mask[2] else 'Mascarar valor')
+
+    def _toggle_finance_mask(self):
+        selected = self.tabela_financeiro.selecionado()
+        mask = self.finance_mask_items.get(int(selected[0])) if selected else None
+        if not mask:
+            return
+        kind, key, masked = mask
+        try:
+            kwargs = {} if self.remote_mode else {'principal': self._cliente_admin_actor()}
+            self.service.set_finance_mask(kind, key, not masked, **kwargs)
+            self.carregar_financeiro()
+        except Exception as error:
+            ui.aviso_erro(self, 'Financeiro', str(error))
 
     def carregar_financeiro(self):
         termo = self.busca_financeiro.get_text().strip() if hasattr(
             self, "busca_financeiro") else ""
         kwargs = {} if self.remote_mode else {'principal': self._cliente_admin_actor()}
         global_view = bool(self.sessao and self.sessao.can('finance.view.all'))
+        self.finance_mask_items = {}
+        self.finance_mask_bar.set_visible(not global_view)
         if global_view:
             resumo = self.service.resumo_financeiro(**kwargs)
             registros = self.service.listar_financeiro(termo, **kwargs)
@@ -1596,34 +1624,40 @@ class Janela(Adw.ApplicationWindow):
                       for r in registros]
         else:
             pessoal = self.service.financeiro_pessoal(**kwargs)
-            linhas, receber, recebido = [], 0.0, 0.0
+            linhas, receber = [], 0.0
             for item in pessoal.get('brutos_proprios', ()):
                 valor = max(0.0, float(item['valor'] or 0) -
                             float(item['partes_centavos'] or 0) / 100)
                 pago = item['status'] == 'Recebido'
+                item_id = int(item['financeiro_id'])
+                masked = item['masked']
                 if pago:
-                    recebido += valor
+                    self.finance_mask_items[item_id] = ('finalizador', str(item_id), masked)
                 else:
                     receber += valor
-                linhas.append((int(item['financeiro_id']), item['numero_os'],
-                               item['cliente'], ui.brl(valor),
+                linhas.append((item_id, item['numero_os'],
+                               item['cliente'], '•••' if masked else ui.brl(valor),
                                item.get('forma_pagamento') or '',
                                item['status'], item.get('vencimento') or ''))
             for item in pessoal.get('receber_de_colegas', ()):
                 valor = float(item['valor_centavos'] or 0) / 100
                 pago = min(valor, float(item['pago_centavos'] or 0) / 100)
-                recebido += pago
                 receber += max(0, valor - pago)
-                linhas.append((-int(item['os_id']), item['numero_os'],
-                               item['cliente'], ui.brl(valor),
+                item_id = -int(item['os_id'])
+                masked = item['masked']
+                if pago >= valor:
+                    self.finance_mask_items[item_id] = ('rateio', str(-item_id), masked)
+                linhas.append((item_id, item['numero_os'],
+                               item['cliente'], '•••' if masked else ui.brl(valor),
                                'Repasse interno',
                                'Recebido' if pago >= valor else 'A receber', ''))
             self.cards_fin['receber'].set_text(ui.brl(receber))
-            self.cards_fin['recebido'].set_text(ui.brl(recebido))
+            self.cards_fin['recebido'].set_text(ui.brl(pessoal['received_cents'] / 100))
             busca = termo.casefold()
             linhas = [row for row in linhas if not busca or
                       busca in ' '.join(map(str, row)).casefold()]
         self.tabela_financeiro.definir_linhas(linhas)
+        self._update_finance_mask_button()
 
     def _marcar_recebido(self):
         valores = self.tabela_financeiro.selecionado()

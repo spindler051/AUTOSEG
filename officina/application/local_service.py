@@ -410,12 +410,12 @@ class LocalService:
             raise PermissionError('Financeiro da empresa restrito aos administradores.')
 
     def financeiro_pessoal(self, *, principal=None) -> dict:
-        from officina.application.policy import load_policy
-        scope = self._os_read_scope(principal)
-        role = 'admin' if scope is None else 'employee'
-        if not load_policy().allows(role, 'finance.view.own'):
-            raise PermissionError('Financeiro pessoal indisponível.')
-        return prod.financeiro_pessoal(self.banco, principal.provider_id)
+        from officina.application.finance_masks import personal_finance
+        return personal_finance(self.banco, principal)
+
+    def set_finance_mask(self, item_kind, item_key, masked, *, principal=None):
+        from officina.application.finance_masks import set_mask
+        set_mask(self.banco, principal, item_kind, item_key, masked)
 
     def resumo_financeiro(self, *, principal=None) -> ResumoFinanceiro:
         self._require_company_finance(principal)

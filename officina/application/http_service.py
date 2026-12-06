@@ -466,6 +466,10 @@ class HttpService(AppService):
     def financeiro_pessoal(self) -> dict:
         return self._get('/api/v1/desktop/financeiro/me')
 
+    def set_finance_mask(self, item_kind, item_key, masked):
+        self._post('/api/v1/desktop/financeiro/me/mask', {
+            'item_kind': item_kind, 'item_key': item_key, 'masked': masked})
+
     def marcar_recebido(self, lancamento_id: int) -> None:
         self._post(f'/api/v1/desktop/financeiro/{int(lancamento_id)}/receber')
 

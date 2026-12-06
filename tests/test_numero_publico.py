@@ -183,10 +183,10 @@ class NumeroPublicoTest(unittest.TestCase):
             self.assertIn('Visão geral', html)
             _, _, html = pedido(browser, base, url)
             csrf = token(html)
-            self.assertIn(f'action="{url}/em-rota"', html)
-            self.assertIn('data-action-id="work.route"', html)
-            self.assertIn(f'action="{url}/iniciar"', html)
-            self.assertIn('data-action-id="work.start"', html)
+            self.assertIn(f'formaction="{url}/em-rota"', html)
+            self.assertNotIn('shared-work-actions', html)
+            self.assertIn(f'formaction="{url}/iniciar"', html)
+            self.assertNotIn('data-section-actions="work"', html)
             status, _, _ = pedido(browser, base, f'{url}/iniciar', {'csrf': csrf})
             self.assertEqual(status, 200)
             with ext.db(self.db) as c:
@@ -212,6 +212,47 @@ class NumeroPublicoTest(unittest.TestCase):
         finally:
             servidor.parar()
 
+    def test_work_list_and_ticket_keep_native_layout(self):
+        from officina.application.object_policy import Principal
+        from flavors.autoseg.modules.autoseg_actions import resolved_actions
+        cad9.definir_admin(self.db, self.pid, True)
+        other = ext.cadastrar(self.db, 'Other', 'other@example.invalid',
+                              'Password12345!')
+        server = PortalPrestador(self.db, host='127.0.0.1', porta=0)
+        self.addCleanup(server.parar)
+        server.iniciar()
+        base = f'http://127.0.0.1:{server.porta}'
+        browser = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        pedido(browser, base, '/login', {
+            'email': 'numero@exemplo.com', 'senha': 'senha-numero-2026!'})
+        _, _, listing = pedido(browser, base, '/os')
+        self.assertIn('href="/os/rapida">+ Nova OS</a>', listing)
+        self.assertNotIn('shared-work-actions', listing)
+        self.assertNotIn('data-section-actions="work"', listing)
+        url = ordens.url_os(self.db, self.oid)
+        _, _, detail = pedido(browser, base, url)
+        self.assertIn(f'formaction="{url}/assumir"', detail)
+        self.assertIn(f'formaction="{url}/iniciar"', detail)
+        self.assertNotIn(f'formaction="{url}/em-rota"', detail)
+        self.assertIn(f'href="{url}/pdf-preview"', detail)
+        self.assertNotIn('shared-work-actions', detail)
+        actor = Principal(self.pid, 'admin', organization_id='autoseg',
+                          provider_id=self.pid)
+        gtk_ids = {action.id for action in resolved_actions(
+            self.db, actor, 'work', object_id=self.oid, surface='gtk')}
+        self.assertTrue({'work.assume', 'work.start', 'work.create'} <= gtk_ids)
+        ext.assumir(self.db, self.oid, self.pid)
+        foreign = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        pedido(foreign, base, '/login', {'email': 'other@example.invalid',
+                                        'senha': 'Password12345!'})
+        _, _, foreign_detail = pedido(foreign, base, url)
+        for suffix in ('assumir', 'iniciar', 'em-rota', 'cancelar-rota'):
+            self.assertNotIn(f'formaction="{url}/{suffix}"', foreign_detail)
+            self.assertNotIn(f'action="{url}/{suffix}"', foreign_detail)
+        self.assertNotIn('shared-work-actions', foreign_detail)
+
     def test_pending_os_groups_workflow_before_preview(self):
         with ext.db(self.db) as c:
             c.execute("UPDATE ordens_servico SET status='Pendente' WHERE id=?",
@@ -229,21 +270,21 @@ class NumeroPublicoTest(unittest.TestCase):
             self.assertIn('Visão geral', html)
             _, _, html = pedido(browser, base, url)
             csrf = token(html)
-            self.assertIn('>Iniciar rota</button>', html)
+            self.assertIn('>Em rota</button>', html)
             self.assertIn('>Iniciar atendimento</button>', html)
-            self.assertIn('data-action-id="work.route"', html)
-            self.assertIn('data-action-id="work.start"', html)
-            self.assertIn(f'action="{url}/em-rota"', html)
-            self.assertIn(f'action="{url}/iniciar"', html)
+            self.assertNotIn('shared-work-actions', html)
+            self.assertNotIn('data-section-actions="work"', html)
+            self.assertIn(f'formaction="{url}/em-rota"', html)
+            self.assertIn(f'formaction="{url}/iniciar"', html)
             self.assertIn('Baixar preview do PDF', html)
-            self.assertLess(html.find('data-action-id="work.route"'),
+            self.assertLess(html.find(f'formaction="{url}/em-rota"'),
                             html.find('Baixar preview do PDF'))
             self.assertIn('name="situacao_popup" value="Concluída"', html)
             self.assertNotIn('name="situacao_popup" value="Aberta"', html)
             self.assertNotIn('name="situacao_popup" value="Pendente"', html)
             self.assertNotIn('name="situacao_popup" value="Em rota"', html)
             self.assertNotIn('name="situacao_popup" value="Iniciada"', html)
-            self.assertEqual(html.count('data-action-id="work.route"'), 1)
+            self.assertEqual(html.count(f'formaction="{url}/em-rota"'), 1)
             status, _, _ = pedido(browser, base, f'{url}/em-rota', {
                 'csrf': csrf,
                 'cliente_id': str(self.cid),
@@ -252,7 +293,7 @@ class NumeroPublicoTest(unittest.TestCase):
             self.assertEqual(status, 200)
             _, _, html = pedido(browser, base, url)
             self.assertIn(f'formaction="{url}/cancelar-rota"', html)
-            self.assertNotIn('data-action-id="work.route"', html)
+            self.assertNotIn(f'formaction="{url}/em-rota"', html)
             self.assertNotIn('name="situacao_popup" value="Em rota"', html)
             self.assertNotIn('name="situacao_popup" value="Iniciada"', html)
         finally:

@@ -1823,6 +1823,37 @@ class CorrecoesRev12(unittest.TestCase):
         self.assertIn('<span>Recebido</span><strong id="kpi-recebido">R$ 300,00</strong>', html)
         self.assertNotIn('action="/financeiro/repasse/confirmar"', html)
 
+        # The preference follows a new browser and never changes the colleague's view.
+        _, html = req(cliente_a, base, '/financeiro')
+        self.assertIn('Mascarar valor', html)
+        csrf_a = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+        payload = {'csrf': csrf_a, 'item_kind': 'finalizador',
+                   'item_key': str(fid), 'masked': '1'}
+        status, _ = req(cliente_a, base, '/financeiro/me/mask', dict(payload, csrf='invalid'))
+        self.assertEqual(status, 403)
+        status, _ = req(cliente_a, base, '/financeiro/me/mask', payload)
+        self.assertEqual(status, 200)
+        new_browser = self._login(base, 'tecnico.a@exemplo.com.br')
+        _, html = req(new_browser, base, '/financeiro')
+        self.assertIn('<span>Recebido</span><strong id="kpi-recebido">R$ 0,00</strong>', html)
+        self.assertIn('<strong>•••</strong>', html)
+        self.assertIn('Desmascarar valor', html)
+        _, colleague = req(cliente_b, base, '/financeiro')
+        self.assertIn('<span>Recebido</span><strong id="kpi-recebido">R$ 300,00</strong>', colleague)
+        csrf_b = re.search(r'name="csrf" value="([^"]+)"', colleague).group(1)
+        status, _ = req(cliente_b, base, '/financeiro/me/mask', dict(payload, csrf=csrf_b))
+        self.assertEqual(status, 403)
+        req(cliente_b, base, '/financeiro/me/mask', {
+            'csrf': csrf_b, 'item_kind': 'rateio', 'item_key': str(oid), 'masked': '1'})
+        _, html = req(cliente_b, base, '/financeiro')
+        self.assertIn('<strong>•••</strong>', html)
+        self.assertIn('<span>Recebido</span><strong id="kpi-recebido">R$ 0,00</strong>', html)
+        payload['masked'] = '0'
+        req(cliente_a, base, '/financeiro/me/mask', payload)
+        _, html = req(cliente_a, base, '/financeiro')
+        self.assertIn('<span>Recebido</span><strong id="kpi-recebido">R$ 700,00</strong>', html)
+        self.assertNotIn('<strong>•••</strong>', html)
+
     def test_admin_conclui_os_de_outro_responsavel_e_financeiro_fica_com_o_responsavel(self):
         responsavel = self._prestador(
             'Responsável Financeiro', email='resp.financeiro@exemplo.com.br')

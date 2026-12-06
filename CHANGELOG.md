@@ -1,3 +1,11 @@
+## DEV feedback fixes — 2026-12-05
+
+- #170: restored the original Web OS list and inline ticket controls; the
+  canonical action registry remains available to GTK and the desktop API.
+- FB-0063: personal received-value masks are persisted per provider. Web and
+  GTK read the same server projection; ledger, company views and external
+  finance integration remain unchanged.
+
 ## Branding — 2026-11-15
 
 - Replaced the MAIN and DEV application icons with the hand-made Blender

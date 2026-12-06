@@ -51,6 +51,12 @@ def instalar(banco):
             enviado_em TEXT, confirmado_em TEXT, confirmado_por INTEGER,
             atualizado_em TEXT NOT NULL,
             PRIMARY KEY(os_id,tecnico_id));
+        CREATE TABLE IF NOT EXISTS financeiro_mascaras(
+            prestador_id INTEGER NOT NULL,
+            item_kind TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            masked_em TEXT NOT NULL,
+            PRIMARY KEY(prestador_id,item_kind,item_key));
         CREATE TABLE IF NOT EXISTS produtividade_bancos(
             prestador_id INTEGER PRIMARY KEY, dados_texto TEXT NOT NULL,
             atualizado_em TEXT NOT NULL);
@@ -432,9 +438,9 @@ def definir_rateio_manual(banco,os_id,ator_id,tecnico_id,valor,*,connection=None
         return cents
 
 
-def financeiro_pessoal(banco,pid):
+def financeiro_pessoal(banco,pid,*,connection=None):
     """Detalha obrigações internas sem somar repasses ao faturamento bruto."""
-    with ext.db(banco) as c:
+    with (nullcontext(connection) if connection is not None else ext.db(banco)) as c:
         proprio=[dict(r) for r in c.execute("""SELECT f.id financeiro_id,f.os_id,o.numero_os,
             f.valor,f.forma_pagamento,f.vencimento,f.data_pagamento,
             cl.nome cliente,

@@ -202,6 +202,73 @@ class DesktopObjectAuthorizationTest(unittest.TestCase):
             self.assertEqual(c.execute('SELECT status FROM financeiro WHERE id=?',
                                        (own_fin,)).fetchone()[0], 'Recebido')
 
+    def test_personal_finance_mask_is_private_and_preserves_ledger(self):
+        from officina.core import produtividade_os as prod
+        prod.instalar(self.db)
+        with ext.db(self.db) as c:
+            for oid, actor in ((self.own, 'first'), (self.other, 'second')):
+                c.execute("UPDATE ordens_servico SET status='Concluída' WHERE id=?", (oid,))
+                c.execute("""INSERT INTO os_encerramentos
+                    (os_id,situacao,ator,prestador_id,encerrado_em)
+                    VALUES(?,'Concluída','fixture',?,'2026-11-14')""",
+                    (oid, self.users[actor]))
+            fid = c.execute("""INSERT INTO financeiro(os_id,cliente_id,valor,status)
+                VALUES(?,?,100.01,'Recebido')""", (self.own, self.own_client)).lastrowid
+            foreign = c.execute('SELECT id FROM financeiro WHERE os_id=?', (self.other,)).fetchone()[0]
+            c.execute("""INSERT INTO produtividade_rateios
+                (os_id,tecnico_id,valor_centavos,definidor_id,registrado_em)
+                VALUES(?,?,3003,?,'2026-11-14')""",
+                (self.other, self.users['first'], self.users['second']))
+            c.execute("""INSERT INTO produtividade_repasses
+                (os_id,tecnico_id,pago_centavos,enviado_centavos,atualizado_em)
+                VALUES(?,?,3003,3003,'2026-11-14')""", (self.other, self.users['first']))
+            before = [tuple(r) for r in c.execute('SELECT * FROM financeiro ORDER BY id')]
+            repasses = [tuple(r) for r in c.execute('SELECT * FROM produtividade_repasses')]
+        route = '/financeiro/me/mask'
+        def set_mask(actor, kind, key, masked, **extra):
+            return self.request(actor, route, 'POST', dict(item_kind=kind,
+                item_key=str(key), masked=masked, **extra))
+        def personal(actor):
+            status, data = self.request(actor, '/financeiro/me')
+            self.assertEqual(status, 200, data)
+            return data['data']
+        baseline = personal('first')
+        self.assertEqual(baseline['received_cents'], 13004)
+        other_before = personal('second')
+        admin_before = self.request('admin', '/financeiro/resumo')
+        self.assertEqual(set_mask('first', 'finalizador', fid, True,
+                                  prestador_id=self.users['second'])[0], 200)
+        after = personal('first')
+        self.assertEqual(after['received_cents'], 3003)
+        self.assertTrue(after['brutos_proprios'][0]['masked'])
+        self.assertEqual(after['brutos_proprios'][0]['status'], 'Recebido')
+        desktop = HttpService(self.base)
+        desktop.login('first@test.invalid', 'Pass12345678')
+        self.assertEqual(desktop.financeiro_pessoal(), after)
+        desktop.set_finance_mask('rateio', str(self.other), True)
+        self.assertEqual(personal('first')['received_cents'], 0)
+        restarted = HttpService(self.base)
+        restarted.login('first@test.invalid', 'Pass12345678')
+        self.assertEqual(restarted.financeiro_pessoal()['received_cents'], 0)
+        self.assertEqual(personal('second'), other_before)
+        self.assertEqual(self.request('admin', '/financeiro/resumo'), admin_before)
+        self.assertIn(set_mask('second', 'finalizador', fid, False)[0], (403,404))
+        self.assertIn(set_mask('first', 'finalizador', foreign, True)[0], (403,404))
+        self.assertEqual(set_mask('first', 'bogus', fid, True)[0], 400)
+        self.assertEqual(set_mask('first', 'finalizador', fid, 'false')[0], 400)
+        self.assertEqual(set_mask('first', 'finalizador', '', True)[0], 400)
+        self.assertIn(self.request('first', route, 'POST', {'item_kind': 'finalizador',
+            'item_key': str(fid), 'masked': True}, headers={'Authorization': ''})[0], (401,403))
+        self.assertEqual(set_mask('first', 'finalizador', fid, False)[0], 200)
+        self.assertEqual(set_mask('first', 'rateio', self.other, False)[0], 200)
+        self.assertEqual(personal('first'), baseline)
+        with ext.db(self.db) as c:
+            self.assertEqual([tuple(r) for r in c.execute('SELECT * FROM financeiro ORDER BY id')], before)
+            self.assertEqual([tuple(r) for r in c.execute('SELECT * FROM produtividade_repasses')], repasses)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM financeiro_mascaras').fetchone()[0], 0)
+            c.execute('UPDATE prestadores SET ativo=0 WHERE id=?', (self.users['first'],))
+        self.assertIn(set_mask('first', 'finalizador', fid, True)[0], (401,403,404))
+
     def test_remote_desktop_client_accepts_reduced_rows_without_money(self):
         client=HttpService(self.base)
         client.login('first@test.invalid','Pass12345678')

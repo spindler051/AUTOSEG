@@ -891,6 +891,11 @@ def _rota_financeiro(handler, partes, query, servico, metodo, info, principal):
     if partes == ['financeiro', 'me'] and metodo == 'GET':
         return _enviar(handler, 200,
                        servico.financeiro_pessoal(principal=principal))
+    if partes == ['financeiro', 'me', 'mask'] and metodo == 'POST':
+        data = _corpo(handler)
+        servico.set_finance_mask(data.get('item_kind'), data.get('item_key'),
+                                data.get('masked'), principal=principal)
+        return _enviar(handler, 200, {'ok': True})
     if partes == ['financeiro'] and metodo == 'GET':
         _exigir_admin(info)
         return _enviar(handler, 200, servico.listar_financeiro(

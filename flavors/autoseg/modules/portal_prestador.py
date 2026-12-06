@@ -1325,81 +1325,11 @@ class PortalPrestador:
                     + card('Aguardando verificação', tabela_pend)
                     + card('Histórico de verificação', tabela_hist), s)
 
-            def work_action_toolbar(self, s, oid=None):
-                """Server-resolved canonical work actions for the Web adapter.
-
-                All mutations still go through os_commands; links only open
-                the existing form, never bypassing locked writer checks.
-                """
+            def work_action_ids(self, s, oid=None):
                 from flavors.autoseg.modules.autoseg_actions import resolved_actions
-                principal = os_commands._provider_context(banco, s)
-                actions = resolved_actions(banco, principal, 'work',
-                                           object_id=oid, surface='web')
-                if not actions:
-                    return ''
-                base = url_os(banco, oid) if oid else '/os/nova'
-                writes = {
-                    'work.assume': 'assumir', 'work.start': 'iniciar',
-                    'work.route': 'em-rota', 'work.archive': 'arquivar',
-                    'work.reopen': 'reabrir', 'work.publish': 'publicar',
-                }
-                links = {
-                    'work.create': '/os/nova', 'work.yaml': '/os/nova#os-import-yaml',
-                    'work.open': base, 'work.edit': base,
-                    'work.attach': base + '?work_action=attach',
-                    'work.materials': base + '?work_action=materials',
-                    'work.draft': base + '?work_action=draft',
-                    'work.conclude': base + '?work_action=conclude',
-                    'work.cancel': base + '?work_action=cancel',
-                    'work.email': base + '/email',
-                    'work.invoice': base + '/nota',
-                }
-                controls = []
-                for action in actions:
-                    attrs = (f'data-action-id="{esc(action.id)}" '
-                             f'data-action-priority="{esc(action.priority)}" '
-                             f'data-action-confirm="{esc(action.confirm)}"')
-                    css = 'btn' if action.priority == 'primary' else 'btn secondary'
-                    if action.id == 'work.assign' and oid:
-                        # This is a real Web adapter, not a link to a GTK-only UI.
-                        candidates = [row for row in ext.listar_todos(banco)
-                                      if row.get('ativo')]
-                        choices = ''.join(
-                            f'<option value="{int(row["id"])}">{esc(row["nome"])}</option>'
-                            for row in candidates)
-                        controls.append(
-                            f'<details {attrs}><summary>{esc(action.label)}</summary>'
-                            f'<form method="post" action="{base}/atribuir" data-no-ajax>'
-                            + self.hidden(s)
-                            + '<label>Prestador<select name="prestador_id" required>'
-                            + choices + '</select></label>'
-                            + '<button type="submit">Confirmar atribuição</button>'
-                            + '</form></details>')
-                    elif action.id in writes and oid:
-                        confirm = (f' data-confirm="{esc(action.confirm)}"'
-                                   if action.destructive else '')
-                        controls.append(
-                            f'<form method="post" action="{base}/{writes[action.id]}" '
-                            f'{attrs}{confirm} data-no-ajax>'
-                            + self.hidden(s)
-                            + ('<input type="hidden" name="ativo" value="1">'
-                               if action.id == 'work.route' else '')
-                            + f'<button type="submit" class="{css}">'
-                            + esc(action.label) + '</button></form>')
-                    elif action.id in ('work.conclude', 'work.cancel', 'work.draft'):
-                        # These act on the current unsaved Web form and must not
-                        # reload the page, which would discard typed changes.
-                        controls.append(f'<button type="button" class="{css}" {attrs}>'
-                                        + esc(action.label) + '</button>')
-                    else:
-                        url = links.get(action.id)
-                        if not url:
-                            raise ValueError(f'Sem adaptador Web para {action.id}')
-                        controls.append(f'<a class="{css}" href="{esc(url)}" {attrs}>'
-                                        + esc(action.label) + '</a>')
-                return ('<nav class="page-actions shared-work-actions" '
-                        'aria-label="Ações da ordem de serviço" '
-                        'data-section-actions="work">' + ''.join(controls) + '</nav>')
+                return {action.id for action in resolved_actions(
+                    banco, os_commands._provider_context(banco, s), 'work',
+                    object_id=oid, surface='web')}
 
             def os_lista(self,s,concluidas=False):
                 if concluidas:
@@ -1451,7 +1381,8 @@ class PortalPrestador:
                     +'</select></form>')
                 return self.pagina('Ordens de serviço ativas',
                     '<p class="muted">Ordens de serviço autorizadas para a sua conta.</p>'
-                    +self.work_action_toolbar(s)
+                    +('<div class="page-actions">'+botao('+ Nova OS','/os/rapida')+'</div>'
+                      if 'work.create' in self.work_action_ids(s) else '')
                     +filtro_ordem
                     +card('Ordens de serviço',tabela(['OS','Cliente','Status','Responsável','Participantes'],rows)),s)
 
@@ -2250,7 +2181,7 @@ class PortalPrestador:
                 rotulo_assumir='Assumir OS' if app else 'ASSUMIR OS'
                 rotulo_em_rota='Em rota' if app else 'EM ROTA'
                 rotulo_cancelar_rota='Cancelar rota' if app else 'CANCELAR ROTA'
-                rotulo_iniciar='Iniciada' if app else 'INICIADA'
+                rotulo_iniciar='Iniciar atendimento' if app else 'INICIAR ATENDIMENTO'
                 aviso_rota='Em rota — deslocamento iniciado.' if app else '🚗 EM ROTA — deslocamento iniciado.'
                 texto_iniciar=('Iniciar OS registra o início efetivo e encerra o deslocamento. '
                                'Se a OS não tiver responsável, ela será atribuída a você.'
@@ -2260,9 +2191,6 @@ class PortalPrestador:
                 corpo='' if app else botao('← Ordens de serviço','/os','secondary')
                 if oid and not app:
                     corpo+=f'<p class="muted">Número da OS: <b>{esc(d["numero_os"])}</b></p>'
-                # Render the canonical workflow before the ticket summary so the
-                # pending-OS actions stay grouped ahead of the PDF preview.
-                corpo += self.work_action_toolbar(s, oid)
                 if oid and app:
                     cliente_info=next((x for x in cl if x['id']==d.get('cliente_id')),None)
                     cliente_nome=cliente_info['nome'] if cliente_info else ''
@@ -2270,27 +2198,33 @@ class PortalPrestador:
                     resp_nome=next((p['nome'] for p in prestadores if p['id']==responsavel),'Não atribuído')
                     status_exibicao='Em rota' if em_rota and d['status'] in ext.ATIVAS else d['status']
                     partes_meta=[x for x in (local,f'Aberta em {data_curta(d.get("data_abertura"))}',f'{url_os(banco, oid)}') if x]
-                    # The canonical action toolbar owns assume/start/route.
-                    # Retain the distinct legacy "cancel route" operation until
-                    # it has a canonical action id; it is not an OS write path.
+                    actions = self.work_action_ids(s, oid)
                     ticket_botoes=[]
-                    if (d['status'] in ext.ATIVAS and not arquivada and em_rota
-                            and not iniciado_ativo):
-                        from flavors.autoseg.modules.autoseg_actions import resolved_actions
-                        # While a route is active, work.route is hidden but the
-                        # legacy cancel control remains available under the same
-                        # start permission.
-                        route_allowed = any(
-                            action.id in ('work.route', 'work.start')
-                            for action in resolved_actions(
-                                banco, os_commands._provider_context(banco, s),
-                                'work', object_id=oid, surface='web'))
-                        if route_allowed:
+                    if 'work.assume' in actions:
+                        ticket_botoes.append(
+                            f'<button type="submit" form="form-os" '
+                            f'formaction="{url_os(banco, oid)}/assumir" formnovalidate '
+                            'title="Assume a OS sem iniciar o atendimento.">'
+                            f'{rotulo_assumir}</button>')
+                    if responsavel is not None:
+                        if em_rota and 'work.start' in actions:
                             ticket_botoes.append(
                                 f'<button type="submit" class="secondary" form="form-os" '
                                 f'formaction="{url_os(banco, oid)}/cancelar-rota" formnovalidate '
                                 'title="Cancela o deslocamento em rota.">'
                                 f'{rotulo_cancelar_rota}</button>')
+                        elif 'work.route' in actions:
+                            ticket_botoes.append(
+                                f'<button type="submit" class="secondary" form="form-os" '
+                                f'formaction="{url_os(banco, oid)}/em-rota" formnovalidate '
+                                'title="Registra o início do deslocamento.">'
+                                f'{rotulo_em_rota}</button>')
+                    if 'work.start' in actions:
+                        ticket_botoes.append(
+                            f'<button type="submit" form="form-os" '
+                            f'formaction="{url_os(banco, oid)}/iniciar" formnovalidate '
+                            f'title="{esc(texto_iniciar)}">'
+                            f'{rotulo_iniciar}</button>')
                     ticket_acoes=''.join(ticket_botoes)
                     ticket_acoes+=(f'<a class="btn secondary" href="{url_os(banco, oid)}/pdf-preview">'
                                    +icone('file')+'Baixar preview do PDF</a>')
@@ -3136,7 +3070,8 @@ class PortalPrestador:
                 return self.pagina(titulo,card('Dados e execução da OS',corpo),s)
 
             def financeiro(self,s):
-                pessoal=prod.financeiro_pessoal(banco,s['pid'])
+                from officina.application.finance_masks import personal_finance
+                pessoal=personal_finance(banco,os_commands._provider_context(banco,s))
                 token=self.hidden(s)
                 banco_texto=prod.obter_dados_bancarios(banco,s['pid'])
                 with ext.db(banco) as c:
@@ -3144,6 +3079,14 @@ class PortalPrestador:
                                           (s['pid'],)).fetchone()
                 email_prestador=linha_email['email'] if linha_email else ''
                 hoje=time.strftime('%Y-%m-%d')
+
+                def _mask_action(kind, key, masked):
+                    label = 'Desmascarar valor' if masked else 'Mascarar valor'
+                    return (f'<form method="post" action="/financeiro/me/mask">{token}'
+                            f'<input type="hidden" name="item_kind" value="{kind}">'
+                            f'<input type="hidden" name="item_key" value="{int(key)}">'
+                            f'<input type="hidden" name="masked" value="{0 if masked else 1}">'
+                            f'<button type="submit" class="secondary">{label}</button></form>')
 
                 def _item_finalizador(x):
                     bruto=float(x['valor'] or 0)
@@ -3155,7 +3098,9 @@ class PortalPrestador:
                     detalhe=(f'Bruto {dinheiro(bruto)} · Repasses {dinheiro(repasses)} · '
                              f'{x.get("forma_pagamento") or "—"} · venc. {data_curta(vencimento) or "—"}')
                     if recebido:
-                        acao=''
+                        acao=_mask_action('finalizador', x['financeiro_id'], x['masked'])
+                        if x['masked']:
+                            detalhe=f'{x.get("forma_pagamento") or "—"} · venc. {data_curta(vencimento) or "—"}'
                     else:
                         prazo=(f'<form method="post" action="/financeiro/{int(x["financeiro_id"])}/vencimento" class="prazo">'
                                f'{token}<label>Vencimento <input type="date" name="vencimento" value="{esc(vencimento)}"></label>'
@@ -3171,7 +3116,7 @@ class PortalPrestador:
                             'cliente':x.get('cliente') or '','meu':meu,
                             'status':'Atrasado' if atrasado else ('Recebido' if recebido else 'A receber'),
                             'status_classe':'good' if recebido else 'bad',
-                            'detalhe':detalhe,'acao':acao,'recebido':recebido}
+                            'detalhe':detalhe,'acao':acao,'recebido':recebido,'masked':x['masked']}
 
                 def _item_secundario(x):
                     valor=float(x['valor_centavos'] or 0)/100
@@ -3182,7 +3127,7 @@ class PortalPrestador:
                     if recebido:
                         status='Recebido'
                         detalhe=f'Repasse · confirmado em {x.get("confirmado_em") or "—"}'
-                        acao=''
+                        acao=_mask_action('rateio', x['os_id'], x['masked'])
                     else:
                         status='A receber'
                         pendente=max(0,enviado-pago)
@@ -3204,7 +3149,7 @@ class PortalPrestador:
                     return {'tipo':'Secundário','os_id':x['os_id'],'numero_os':x['numero_os'],
                             'cliente':x.get('cliente') or '','meu':valor,
                             'status':status,'status_classe':'good' if recebido else 'bad',
-                            'detalhe':detalhe,'acao':acao,'recebido':recebido}
+                            'detalhe':detalhe,'acao':acao,'recebido':recebido,'masked':x['masked']}
 
                 lancamentos=[_item_finalizador(x) for x in pessoal['brutos_proprios']]
                 lancamentos+=[_item_secundario(x) for x in pessoal['receber_de_colegas']]
@@ -3267,7 +3212,7 @@ class PortalPrestador:
                             '</div>'
                             f'<p class="finance-item-client">{esc(item["cliente"])}</p>'
                             '<div class="finance-item-values"><span>Minha parcela</span>'
-                            f'<strong>{dinheiro(item["meu"])}</strong></div>'
+                            f'<strong>{"•••" if item.get("masked") else dinheiro(item["meu"])}</strong></div>'
                             f'<p class="finance-item-detail">{esc(item["detalhe"])}</p>'
                             f'<div class="finance-item-foot"><span class="tag {esc(item.get("status_classe") or "")}">{esc(item["status"])}</span>'
                             f'{item["acao"]}</div></article>')
@@ -3340,15 +3285,12 @@ class PortalPrestador:
                     except Exception:
                         LOG.exception('Falha ao carregar o caixa da empresa no financeiro')
                 a_receber_total=0.0
-                recebido_total=0.0
+                recebido_total=pessoal['received_cents']/100
                 for item in pessoal['brutos_proprios']:
                     parte=float(item['valor'] or 0)-item['partes_centavos']/100
-                    if item['status']=='Recebido':
-                        recebido_total+=parte
-                    elif item['status']=='Aguardando pagamento':
+                    if item['status']=='Aguardando pagamento':
                         a_receber_total+=parte
                 for item in pessoal['receber_de_colegas']:
-                    recebido_total+=item['pago_centavos']/100
                     a_receber_total+=(item['valor_centavos']-item['pago_centavos'])/100
                 for item in emprestimos_a_receber:
                     a_receber_total+=float(item['restante'] or 0)/100
@@ -4853,6 +4795,14 @@ class PortalPrestador:
                             maf_loans.act(s['pid'],email,lid,acao,extra)
                             return self.redir(f'/financeiro/maf-emprestimo/{lid}')
                         return self.erro('Operação de empréstimo inválida.',404,s)
+                    if path=='/financeiro/me/mask':
+                        from officina.application.finance_masks import set_mask
+                        masked = d.get('masked')
+                        if masked not in ('0', '1'):
+                            raise ValueError('Preferência financeira inválida.')
+                        set_mask(banco, os_commands._provider_context(banco,s),
+                                 d.get('item_kind'), d.get('item_key'), masked=='1')
+                        return self.redir('/financeiro')
                     if path=='/financeiro/banco/salvar':
                         prod.salvar_dados_bancarios(banco,pid,str(d.get('dados_bancarios','')))
                         return self.redir('/financeiro')
