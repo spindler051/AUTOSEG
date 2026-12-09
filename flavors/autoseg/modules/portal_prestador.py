@@ -991,7 +991,20 @@ def layout(titulo,corpo,usuario=None,nonce=None,cliente=False,banco=None,
           '<span style="font-size:13px;color:#ddd;font-weight:600">Gestão de Serviços</span></a>'
           '<span class="tagline">AUTOMAÇÃO E SEGURANÇA · Portal de Serviços</span>')
     return f'''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(titulo)} · AUTOSEG</title><link rel="icon" href="/icone.png" type="image/png"><style>
+<title>{esc(titulo)} · AUTOSEG</title>
+<link rel="icon" href="/icone.png" type="image/png" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="application-name" content="AUTOSEG">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="AUTOSEG">
+<style>
 :root{{--yellow:#ffd400;--bg:#080808;--card:#191919;--border:#424242;--muted:#bababa;--green:#52edb2;--red:#ff7d7d}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:#fff;font:16px -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;line-height:1.45}}
 a{{color:var(--yellow)}}header{{background:#171717;border-bottom:3px solid var(--yellow)}}.top{{max-width:1240px;margin:auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:12px 18px}}
@@ -3802,9 +3815,21 @@ class PortalPrestador:
                            'porta':getattr(self.server,'server_port',None)}).encode('utf-8')
                     return self.send_bytes(payload,'application/json; charset=utf-8')
                 if path == '/manifest.webmanifest':
-                    payload=json.dumps({'name':'Officina Web · Gestão de Serviços',
-                          'short_name':'Officina Web','start_url':'/','display':'standalone',
-                          'background_color':'#0A0A0A','theme_color':'#FFD400'}).encode('utf-8')
+                    payload=json.dumps({
+                          'name':'AUTOSEG · Gestão de Serviços',
+                          'short_name':'AUTOSEG',
+                          'description':'Ordens de serviço, relatórios e financeiro do prestador.',
+                          'lang':'pt-BR','dir':'ltr','start_url':'/','scope':'/',
+                          'display':'standalone','orientation':'any',
+                          'background_color':'#0A0A0A','theme_color':'#0A0A0A',
+                          'icons':[
+                              {'src':'/icon-192.png','sizes':'192x192',
+                               'type':'image/png','purpose':'any'},
+                              {'src':'/icon-512.png','sizes':'512x512',
+                               'type':'image/png','purpose':'any'},
+                              {'src':'/icon-maskable-512.png','sizes':'512x512',
+                               'type':'image/png','purpose':'maskable'},
+                          ]}).encode('utf-8')
                     return self.send_bytes(payload,'application/manifest+json')
                 customer = login_web.client_session(self, banco)
                 if customer is not None:
@@ -3823,6 +3848,9 @@ class PortalPrestador:
                     if path == '/cliente' or path.startswith('/cliente/'):
                         return self.erro('Página indisponível.',404)
                     if path not in ('/logo.png','/icone.png','/favicon.ico',
+                                    '/favicon-32x32.png','/apple-touch-icon.png',
+                                    '/icon-192.png','/icon-512.png',
+                                    '/icon-maskable-512.png','/manifest.webmanifest',
                                     '/static/portal.js','/login'):
                         return self.erro('Acesso não autorizado.',403)
                 if path.startswith('/os/'):
@@ -3863,19 +3891,26 @@ class PortalPrestador:
                         return api_fin.handle(self,path,banco,'GET')
                     if path=='/static/portal.js':
                         return self.send_bytes((Path(__file__).resolve().parent.parent/'web'/'portal.js').read_bytes(),'application/javascript; charset=utf-8')
-                    if path in ('/logo.png','/icone.png','/favicon.ico'):
+                    if path in ('/logo.png','/icone.png','/favicon.ico',
+                                '/favicon-32x32.png','/apple-touch-icon.png',
+                                '/icon-192.png','/icon-512.png',
+                                '/icon-maskable-512.png'):
+                        branding = Path(__file__).resolve().parent.parent/'branding'
                         if path == '/logo.png':
                             arquivo = ext.BASE/'logo.png'
                             if not arquivo.is_file():
-                                arquivo = Path(__file__).resolve().parent.parent/'branding'/'logo.png'
-                            if not arquivo.is_file():
-                                arquivo = Path(__file__).resolve().parent.parent/'branding'/'logo.png'
-                        else:
+                                arquivo = branding/'logo.png'
+                        elif path == '/icone.png':
                             arquivo = (ext.caminho_icone(ext.BASE)
-                                       or ext.caminho_icone(Path(__file__).resolve().parent.parent/'branding')
+                                       or ext.caminho_icone(branding)
                                        or ext.caminho_icone(Path(__file__).parent))
+                        else:
+                            arquivo = branding/path.lstrip('/')
+                            if not arquivo.is_file():
+                                arquivo = ext.BASE/path.lstrip('/')
                         if arquivo and arquivo.is_file():
-                            return self.send_bytes(arquivo.read_bytes(),'image/png')
+                            tipo = 'image/x-icon' if path.endswith('.ico') else 'image/png'
+                            return self.send_bytes(arquivo.read_bytes(), tipo)
                         return self.erro('Imagem não encontrada.',404,self.sessao())
                     if path == '/cliente' or path.startswith('/cliente/'):
                         return self.erro('Página indisponível.',404)

@@ -4,8 +4,8 @@
 The source directory is intentionally outside the repository. Set
 ``AUTOSEG_ICON_SOURCE`` (or pass ``--source``) to the directory containing
 ``autoseg.png`` and ``autoseg-dev.png``. The build emits the canonical 256px
-icons used by the UI/PDF and the complete size ladder 1024/512/256/64 for
-other surfaces.
+icons used by the UI/PDF, the complete size ladder 1024/512/256/64, and the
+PWA/home-screen assets (192/512, maskable, apple-touch-icon, favicon).
 """
 from __future__ import annotations
 
@@ -23,9 +23,39 @@ DEFAULT_SOURCE = os.environ.get(
 DEFAULT_OUTPUT = Path(__file__).resolve().parents[2] / 'flavors/autoseg/branding'
 
 
+DARK = (10, 10, 10, 255)
+
+
 def _save(im: Image.Image, size: int, target: Path) -> None:
     resized = im.convert('RGBA').resize((size, size), Image.Resampling.LANCZOS)
     resized.save(target, 'PNG', optimize=True)
+
+
+def _flat(im: Image.Image, size: int, target: Path) -> None:
+    """Apple touch icons are opaque; composite onto the app background."""
+    resized = im.convert('RGBA').resize((size, size), Image.Resampling.LANCZOS)
+    canvas = Image.new('RGBA', (size, size), DARK)
+    canvas.alpha_composite(resized)
+    canvas.convert('RGB').save(target, 'PNG', optimize=True)
+
+
+def _maskable(im: Image.Image, size: int, target: Path) -> None:
+    pad = size // 8
+    inner = im.convert('RGBA').resize((size - pad * 2, size - pad * 2),
+                                      Image.Resampling.LANCZOS)
+    canvas = Image.new('RGBA', (size, size), DARK)
+    canvas.alpha_composite(inner, (pad, pad))
+    canvas.convert('RGB').save(target, 'PNG', optimize=True)
+
+
+def _pwa(im: Image.Image, output: Path) -> None:
+    _save(im, 192, output / 'icon-192.png')
+    _save(im, 512, output / 'icon-512.png')
+    _flat(im, 180, output / 'apple-touch-icon.png')
+    _save(im, 32, output / 'favicon-32x32.png')
+    _maskable(im, 512, output / 'icon-maskable-512.png')
+    im.convert('RGBA').save(output / 'favicon.ico', format='ICO',
+                            sizes=[(16, 16), (32, 32), (48, 48)])
 
 
 def build(source: Path, output: Path) -> None:
@@ -42,6 +72,9 @@ def build(source: Path, output: Path) -> None:
                 _save(im, size, output / f'{prefix}-{size}.png')
             canonical = 'icone.png' if prefix == 'autoseg' else 'icone_devel.png'
             _save(im, 256, output / canonical)
+
+    with Image.open(source / 'autoseg.png') as im:
+        _pwa(im, output)
 
     logo_candidates = (source / 'logo.png', output / 'logo.png')
     logo = next((path for path in logo_candidates if path.is_file()), None)

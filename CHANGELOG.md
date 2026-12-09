@@ -1,3 +1,12 @@
+## Web app icons — 2026-12-09
+
+- Added the Web App Manifest (`/manifest.webmanifest`) with 192/512 and
+  maskable icons, an opaque 180px `apple-touch-icon`, 32px favicon and a real
+  `favicon.ico`.
+- The login and application pages declare the manifest and iOS Home Screen
+  metadata. Android reads the manifest; iOS reads the Apple touch icon.
+- No schema, permission, finance or writer changes.
+
 ## DEV feedback fixes — 2026-12-05
 
 - #170: restored the original Web OS list and inline ticket controls; the

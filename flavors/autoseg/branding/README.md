@@ -6,6 +6,10 @@
 | `icone_devel.png` | same, for DEV (`AUTOSEG_DEV=1`) |
 | `logo.png` | horizontal logo, used in PDFs and the portal header |
 | `icone-readme.png` | 256×256 optimized icon for the README; not used by the app |
+| `icon-192.png` / `icon-512.png` | Android/PWA manifest icons |
+| `icon-maskable-512.png` | Android adaptive/maskable icon |
+| `apple-touch-icon.png` | iOS home-screen icon (180×180, opaque) |
+| `favicon-32x32.png` / `favicon.ico` | browser tab favicons |
 
 ## Artwork
 
@@ -37,8 +41,10 @@ AUTOSEG_ICON_SOURCE=/home/desktop/Projects/projects/autoseg/icon \
 
 The script writes `autoseg-1024.png`, `autoseg-512.png`, `autoseg-256.png`,
 `autoseg-64.png` and the dev equivalents, plus the canonical `icone.png`,
-`icone_devel.png` and a 512-wide `logo.png`. The source directory is not copied
-into Git.
+`icone_devel.png`, a 512-wide `logo.png`, and the home-screen assets
+`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+`apple-touch-icon.png`, `favicon-32x32.png` and `favicon.ico`. The source
+directory is not copied into Git.
 
 `icone.png` and `icone_devel.png` are served at `/icone.png` and resolved by
 `officina/core/prestadores_ext.py` (MAIN/DEV selection) and

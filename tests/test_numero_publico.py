@@ -1,5 +1,6 @@
 """Public OS number: resolver, alias and canonical URL."""
 import http.cookiejar
+import json
 import re
 import tempfile
 import unittest
@@ -211,6 +212,40 @@ class NumeroPublicoTest(unittest.TestCase):
             self.assertEqual(rota['prestador_id'], self.pid)
         finally:
             servidor.parar()
+
+    def test_pwa_manifest_and_icons_are_public(self):
+        servidor = PortalPrestador(self.db, host='127.0.0.1', porta=0)
+        self.addCleanup(servidor.parar)
+        servidor.iniciar()
+        base = f'http://127.0.0.1:{servidor.porta}'
+        with urllib.request.urlopen(base + '/login', timeout=12) as resposta:
+            login_html = resposta.read().decode('utf-8', 'replace')
+        self.assertIn('rel="apple-touch-icon" sizes="180x180"', login_html)
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', login_html)
+        self.assertIn('apple-mobile-web-app-title', login_html)
+        with urllib.request.urlopen(base + '/manifest.webmanifest',
+                                    timeout=12) as resposta:
+            self.assertEqual(resposta.status, 200)
+            self.assertIn('application/manifest+json',
+                          resposta.headers.get('Content-Type', ''))
+            manifesto = json.loads(resposta.read().decode('utf-8'))
+        self.assertEqual(manifesto['short_name'], 'AUTOSEG')
+        self.assertEqual(manifesto['start_url'], '/')
+        self.assertEqual(
+            {icone['sizes'] for icone in manifesto['icons']},
+            {'192x192', '512x512'})
+        self.assertTrue(any(icone.get('purpose') == 'maskable'
+                            for icone in manifesto['icons']))
+        for caminho in ('/apple-touch-icon.png', '/icon-192.png',
+                        '/icon-512.png', '/icon-maskable-512.png',
+                        '/favicon-32x32.png'):
+            with urllib.request.urlopen(base + caminho, timeout=12) as resposta:
+                self.assertEqual(resposta.status, 200, caminho)
+                self.assertEqual(resposta.headers.get('Content-Type'), 'image/png')
+                self.assertEqual(resposta.read(8), b'\x89PNG\r\n\x1a\n')
+        with urllib.request.urlopen(base + '/favicon.ico', timeout=12) as resposta:
+            self.assertEqual(resposta.status, 200)
+            self.assertEqual(resposta.read(4), b'\x00\x00\x01\x00')
 
     def test_work_list_and_ticket_keep_native_layout(self):
         from officina.application.object_policy import Principal
