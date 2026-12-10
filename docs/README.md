@@ -56,6 +56,8 @@ Não são compromissos nem autorização de implementação. A ordem prática es
 - [Modos local/sync/serverless — análise externa](planning/LOCAL_SYNC_MODES_ANALYSIS.md) — quatro presets, autoridade por entidade, version vectors, relay opt-in e direção Rust; análise não implementada.
 - [Centralization profiles and change disclosure](planning/CENTRALIZATION_AND_CHANGE_DISCLOSURE.md) — approval, visibility and authority as separate axes; legal floor per change class; signed snapshots; planning only.
 - [MAF ⇄ AUTOSEG read interface](planning/MAF_AUTOSEG_READ_INTERFACE.md) — replace MAF's direct SQLite reads with the versioned `/api/v2` projection, transparently; P1 after the A5 queue.
+- [Public service catalog — Step 0 proposal](planning/PUBLIC_SERVICE_CATALOG_STEP0.md) — read-only inspection, schema/options/request/route contract and migration proposal; approval blocked on schema ownership, admin configuration, kill switch and tunnel-aware rate limits.
+- [Step 0 review](planning/PUBLIC_SERVICE_CATALOG_STEP0_REVIEW.md) — verified claims, four required corrections, and the remaining approval conditions.
 - [API 2.0](planning/API_V2.md) — use-case projections, credential-to-token exchange, snapshot deltas, explicit filters; v1 frozen beside it; planning only.
 - [Relative file storage](planning/RELATIVE_FILE_STORAGE.md) — store file paths relative to a neutral data root and resolve at read time; retire the absolute-path migrations. P1.
 - [Audit completeness and activity view](planning/AUDIT_AND_ACTIVITY.md) — one transactional writer with actor id, role and surface; coverage gaps; admin activity view; append-only later. P1.
