@@ -152,3 +152,35 @@ Also classify public catalogue reads (`GET /servicos`, `/servicos/<id>`,
 Send corrections 1–4 and the smaller items back for a v2 of the proposal. After
 v2, the approval checklist can be signed and implementation can start on `dev`
 in small commits. No schema change before that.
+
+---
+
+## v2 review — 2026-12-10
+
+All four required corrections are present in
+`PUBLIC_SERVICE_CATALOG_STEP0_V2.md`:
+
+1. `servidor_backend.py` and the CLI path are in the consolidation table and the
+   canonical order.
+2. `/catalogo-publico` is specified with routes, navigation, DB-backed admin
+   authorization, CSRF/origin checks and tests.
+3. The DB-backed `habilitado` switch is default OFF, fail-closed, checked
+   before body parsing, and retained for admin configuration while disabled.
+4. Cloudflare WAF per-visitor limits plus an explicitly labelled aggregate
+   origin budget; public read/receipt categories are classified.
+
+The smaller items are also addressed: Portuguese identifiers, the SQLite
+cross-column CHECK probe, no `executescript()` in the migration transaction,
+canonical payload hashing, immutable notice versions, receipt capability, and
+the PII audit/log split.
+
+Remaining verification is operational, not documentary:
+
+- confirm the target device's SQLite version accepts the cross-column CHECK via
+  `ALTER TABLE ADD COLUMN` (the probe used 3.46.1);
+- verify the Cloudflare WAF rule from distinct client IPs in staging before
+  enabling the switch in production.
+
+Verdict: **v2 is approval-ready.** Implementation may start on `dev` after the
+human signs the checklist; the public switch stays OFF until WAF and privacy
+sign-off are complete.
