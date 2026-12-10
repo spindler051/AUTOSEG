@@ -1,3 +1,9 @@
+## Security procedure — 2026-12-09
+
+- Documented the current security posture, known gaps, daily/weekly/monthly
+  checks, tooling, incident response and priority order in
+  `docs/operations/SECURITY_PROCEDURE.md`. No code, schema or flag change.
+
 ## Web app icons — 2026-12-09
 
 - Added the Web App Manifest (`/manifest.webmanifest`) with 192/512 and
