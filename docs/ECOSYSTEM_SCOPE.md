@@ -41,13 +41,40 @@ operate them through shared application services/contracts.
 | Surface | Scope |
 |---|---|
 | **Officina Web** | Browser client for providers, clients and the public storefront. |
-| **Officina GTK** | Native GNOME/Linux client, including offline-first and technical/employee use. Not required to be the primary interface. |
+| **Officina GTK** | Native GNOME/Linux client for customer service management, offline/technical use and optionally acting as a relay node. Storefront browsing is not an immediate priority. Not required to be the primary interface. |
 | **Native mobile/desktop** | Future Android, iOS and Windows clients. Same contracts, native presentation. |
 | **CLI / automation** | Scripted and headless use. |
 | **Third-party clients** | Any implementation that speaks the documented API and respects the same authorization rules. |
 
 A client is not allowed to reimplement price, permission or workflow rules
 differently. The contract is the authority; the UI is the adapter.
+
+### GTK: customer management and relay
+
+GTK has two legitimate long-term jobs:
+
+1. **Customer service management.** Customers with installed equipment —
+   especially CCTV sites with an always-on computer — can see the services they
+   already receive, documents, history and next steps without using the web
+   portal.
+2. **Optional relay node.** A customer’s always-on computer can volunteer to
+   relay traffic when the primary server is unavailable. This is infrastructure,
+   not a second frontend.
+
+Relay participation must be:
+
+- explicitly opt-in per installation, revocable at any time;
+- resource-limited and observable, so it cannot degrade the customer’s machine;
+- encrypted in transit and unable to read customer/business payloads;
+- free of business data at rest on the relay;
+- available to any compatible client later, not tied to GTK;
+- designed with authentication, revocation, trust and failure handling before
+  it is promised to customers.
+
+GTK is a convenient way to introduce relay nodes into environments that already
+have a machine running, but the relay protocol belongs to the server/ecosystem
+layer. Web, Android, iOS and Windows clients should be able to use the same
+infrastructure.
 
 ## 4. Operating modes
 
@@ -63,6 +90,19 @@ These are modes of the same product, not separate products:
 
 A business can start local, move to its own server and later publish a public
 presence without changing its internal records.
+
+Deployment, connectivity and visibility are independent axes:
+
+| Axis | Options |
+|---|---|
+| Deployment | local machine, self-hosted server, managed hosting |
+| Connectivity | offline, LAN, central server, relay, peer-to-peer |
+| Visibility | public, unlisted, private, restricted |
+
+An organization can self-host, work offline, publish a public catalogue and keep
+customer records private. Another can use managed hosting, require login for
+everything and allow only invited customers. These are policies, not separate
+products.
 
 ## 5. Public presence and management
 
@@ -142,7 +182,21 @@ AUTOSEG is not a temporary stepping stone to be escaped. It is:
 The platform is extracted from AUTOSEG’s real use, not designed in the
 abstract before a second consumer exists.
 
-## 9. Related documents
+## 9. Current phase
+
+AUTOSEG is near feature freeze in Python. Only small, low-risk features belong
+in the current codebase. The substantial architectural work — Workaholic
+contracts, Officina extraction, discovery, federation and relay — belongs to
+the Rust rewrite and its design, not to a new Python layer.
+
+The Rust rewrite is not a line-by-line port. It should simplify the architecture
+and remove accumulated complexity. “It already exists in Python” is not a
+reason to carry it over unchanged.
+
+The storefront is the last Python surface being finished; further public-site
+work after that is UI polish, not a new platform.
+
+## 10. Related documents
 
 - `PRODUCT_VISION.md` — product family, design principles and current state.
 - `planning/OFFICINA_WEB_AND_GTK.md` — Web/GTK extraction and milestones.
