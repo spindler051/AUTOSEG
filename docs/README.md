@@ -8,6 +8,7 @@ histórico ou rascunho — em especial o conteúdo de `docs/archive/`.
 - [Estado atual e próximos passos](HANDOFF.md)
 - [Roadmap vigente](ROADMAP.md)
 - [Visão de produto](PRODUCT_VISION.md)
+- [Escopo do ecossistema](ECOSYSTEM_SCOPE.md) — Workaholic, Officina, AUTOSEG; superfícies, modos local/self-hosted/hosted/descoberta, presença pública e limites de propriedade.
 - [Testes](../TESTES.md)
 - [Regras para agentes e mantenedores](../AGENTS.md)
 - [Changelog](../CHANGELOG.md)
