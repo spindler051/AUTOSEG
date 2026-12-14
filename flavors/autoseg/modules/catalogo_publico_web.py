@@ -888,6 +888,12 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
     html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
 }
 
+/* WhatsApp buttons keep the platform green in both themes */
+html[data-tema] body.ui-app .public-site .pub-button[href*="wa.me"],
+html[data-tema] body.ui-app footer.pub-footer a.pub-footer-btn[href*="wa.me"] { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; }
+html[data-tema] body.ui-app .public-site .pub-button[href*="wa.me"]:hover,
+html[data-tema] body.ui-app footer.pub-footer a.pub-footer-btn[href*="wa.me"]:hover { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; filter: brightness(.94); }
+
 </style>'''
 
 
