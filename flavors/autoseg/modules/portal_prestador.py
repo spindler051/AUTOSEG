@@ -47,6 +47,7 @@ from flavors.autoseg.modules import os_commands, account_roles, object_policy_fl
 from officina.core import produtividade_os as prod
 from flavors.autoseg.modules import solicitacoes_pj as pj_publico
 from flavors.autoseg.modules import catalogo_publico_web
+from flavors.autoseg.modules import public_accounts
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -1943,7 +1944,26 @@ class PortalPrestador:
                                 +'<p class="muted">As OS e o financeiro da origem passam para o destino; '
                                 'a origem fica inativa e o histórico é preservado.</p>'
                                 +'<button class="danger" type="submit">Mesclar clientes</button></form>')
-                return self.pagina('Novo cliente' if cid is None else 'Editar cliente',card('Dados cadastrais',corpo),s)
+                conta_semi = public_accounts.by_client(banco, cid) if cid else None
+                upgrade_card = ''
+                if conta_semi and conta_semi['status'] == 'semi':
+                    upgrade_card = card('Conta simplificada do site',
+                        f'<p class="muted">Telefone: {esc(conta_semi["phone_normalized"])} · '
+                        f'{esc(conta_semi["street"])}, {esc(conta_semi["number"])} — '
+                        f'{esc(conta_semi["city"])}/{esc(conta_semi["state"])}</p>'
+                        '<p class="notice">Esta conta foi criada sem CPF, e-mail e senha. '
+                        'Complete os dados para liberar o cadastro e permitir concluir OS.</p>'
+                        f'<form method="post" action="/clientes/{cid}/upgrade-public-account">'
+                        + self.hidden(s)
+                        + '<div class="col2">'
+                        + campos_escuros('CPF', 'cpf', required=True)
+                        + campos_escuros('E-mail', 'email', kind='email', required=True)
+                        + campos_escuros('Senha inicial', 'senha', kind='password', required=True)
+                        + '</div>'
+                        + '<p class="muted">O cliente poderá redefinir esta senha com a AUTOSEG pelo WhatsApp.</p>'
+                        + '<button type="submit">Completar conta do cliente</button></form>')
+                return self.pagina('Novo cliente' if cid is None else 'Editar cliente',
+                    card('Dados cadastrais',corpo)+upgrade_card,s)
 
 
 
@@ -3809,6 +3829,30 @@ class PortalPrestador:
                 if path == '/api/health':
                     return self.send_bytes(b'{"ok":true,"site":"officina"}',
                                            'application/json; charset=utf-8')
+                if path.startswith('/api/cep/'):
+                    cep = re.sub(r'\D', '', path.rsplit('/', 1)[-1])
+                    if len(cep) != 8:
+                        return self.send_bytes(json.dumps({'ok': False, 'error': 'CEP inválido.'}).encode(),
+                                               'application/json; charset=utf-8', status=400)
+                    try:
+                        import urllib.request as _urlreq
+                        with _urlreq.urlopen(f'https://viacep.com.br/ws/{cep}/json/', timeout=5) as response:
+                            payload = json.loads(response.read().decode('utf-8'))
+                        if payload.get('erro'):
+                            return self.send_bytes(json.dumps({'ok': False, 'error': 'CEP não encontrado.'}).encode(),
+                                                   'application/json; charset=utf-8', status=404)
+                        result = {
+                            'ok': True,
+                            'street': str(payload.get('logradouro') or ''),
+                            'neighborhood': str(payload.get('bairro') or ''),
+                            'city': str(payload.get('localidade') or ''),
+                            'state': str(payload.get('uf') or ''),
+                        }
+                        return self.send_bytes(json.dumps(result, ensure_ascii=False).encode(),
+                                               'application/json; charset=utf-8')
+                    except Exception:
+                        return self.send_bytes(json.dumps({'ok': False, 'error': 'CEP indisponível.'}).encode(),
+                                               'application/json; charset=utf-8', status=502)
                 if path == '/api/info':
                     payload=json.dumps({'site':'officina','versao':VERSAO_PORTAL,
                            'porta':getattr(self.server,'server_port',None)}).encode('utf-8')
@@ -3830,6 +3874,16 @@ class PortalPrestador:
                                'type':'image/png','purpose':'maskable'},
                           ]}).encode('utf-8')
                     return self.send_bytes(payload,'application/manifest+json')
+                if not path.startswith(('/static/', '/catalogo-publico/', '/api/')):
+                    semi_full = public_accounts.from_request(self, banco)
+                    if semi_full is not None and semi_full['status'] == 'full':
+                        token = public_accounts.full_session_token(banco, semi_full)
+                        if token:
+                            secure = web_cookie.secure_request(self.headers)
+                            return self.redir('/', (
+                                public_accounts.clear_cookie(secure),
+                                web_cookie.set_cookie(token, secure=secure),
+                            ))
                 customer = login_web.client_session(self, banco)
                 if customer is not None:
                     if path == '/login':
@@ -3928,7 +3982,7 @@ class PortalPrestador:
                                 and catalogo_publico_web.switch_enabled(banco)):
                             return catalogo_publico_web.dispatch(self, banco, path)
                         return self.login()
-                    if path in ('/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar'):
+                    if path in ('/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar', '/conta'):
                         if catalogo_publico_web.switch_enabled(banco):
                             return catalogo_publico_web.dispatch(
                                 self, banco, path, session=s)
@@ -4204,7 +4258,8 @@ class PortalPrestador:
                 if not self.origem_permitida():
                     return self.erro('Origem da requisição inválida.',403,self.sessao())
                 try:
-                    if path == '/pedido/novo' and catalogo_publico_web.switch_enabled(banco):
+                    if (path in ('/pedido/novo', '/criar-conta', '/conta', '/conta/sair')
+                            and catalogo_publico_web.switch_enabled(banco)):
                         session = (login_web.client_session(self, banco)
                                    or self.sessao())
                         try:
@@ -4776,6 +4831,12 @@ class PortalPrestador:
                                 servicos=itens['servicos'],materiais=itens['materiais'],
                                 validade=str(validade),condicoes=condicoes)
                         return self.send_bytes(pdf,'application/pdf',filename=nome_pdf)
+                    if (len(partes)==3 and partes[0]=='clientes' and partes[1].isdigit()
+                            and partes[2]=='upgrade-public-account'):
+                        actor = os_commands._provider_context(banco, s)
+                        read_access.require_customer_write(banco, actor, int(partes[1]))
+                        public_accounts.upgrade_provider(banco, int(partes[1]), d)
+                        return self.redir(f'/clientes/{partes[1]}')
                     if path=='/clientes/novo/salvar' or (len(partes)==3 and partes[0]=='clientes' and partes[1].isdigit() and partes[2]=='salvar'):
                         senha_nova=str(d.get('senha_cliente',''))
                         confirmar=str(d.get('confirmar_senha_cliente',''))

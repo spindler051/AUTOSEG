@@ -345,8 +345,36 @@
     }
   }
 
+
+  function initCepLookup() {
+    for (const input of document.querySelectorAll('[data-cep-input]')) {
+      input.addEventListener('blur', async () => {
+        const cep = input.value.replace(/\D/g, '');
+        if (cep.length !== 8) return;
+        const form = input.closest('form');
+        if (!form) return;
+        try {
+          const response = await fetch('/api/cep/' + cep, { headers: { 'Accept': 'application/json' } });
+          const data = await response.json();
+          if (!response.ok || !data.ok) return;
+          const set = (selector, value) => {
+            const field = form.querySelector(selector);
+            if (field && value) field.value = value;
+          };
+          set('[name="endereco"]', data.street);
+          set('[name="bairro"]', data.neighborhood);
+          set('[name="cidade"]', data.city);
+          set('[name="uf"]', data.state);
+          const number = form.querySelector('[name="numero"]');
+          if (number && !number.value) number.focus();
+        } catch (_error) {}
+      });
+    }
+  }
+
   function init() {
     initRequestFlow();
+    initCepLookup();
     initPublicProtocolMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

@@ -43,6 +43,17 @@ def _insert_service(database: str, name: str, *, published: int = 1,
         return int(cursor.lastrowid)
 
 
+ADDRESS = {
+    'cep': '90010-000',
+    'endereco': 'Rua Teste',
+    'numero': '100',
+    'complemento': 'Apto 1',
+    'bairro': 'Centro',
+    'cidade': 'Porto Alegre',
+    'uf': 'RS',
+}
+
+
 class CatalogoPublicoHttpTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_catalogo_publico_')
@@ -237,7 +248,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=6', body)
+        self.assertIn('/static/catalogo_publico.js?v=7', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -253,9 +264,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Subtotal conhecido', javascript)
         self.assertIn('Os itens sob orçamento não estão incluídos', javascript)
         self.assertIn('sessionStorage.setItem', javascript)
-        self.assertNotIn('telefone', javascript.lower())
-        self.assertNotIn('endereco', javascript.lower())
-        self.assertNotIn('nome_completo', javascript.lower())
+        self.assertNotRegex(javascript, r'(?:local|session)Storage\.setItem\([^)]*(?:telefone|endereco|nome)')
+        self.assertIn('initCepLookup', javascript)
 
     def test_client_context_gets_public_catalogue_but_keeps_dashboard_and_request(self):
         status, _headers, body = self.request('/servicos', token=self.client_token)
@@ -328,7 +338,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/criar-conta')
         self.assertEqual(200, status)
         self.assertIn('Criar conta', body)
-        self.assertIn('href="/pedido/novo"', body)
+        self.assertIn('action="/criar-conta"', body)
+        self.assertIn('name="cep"', body)
 
     def test_home_primary_cta_opens_request_and_secondary_is_whatsapp(self):
         status, _headers, body = self.request('/')
@@ -356,6 +367,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'urgencia': 'Alta',
             'nome': 'Cliente Teste',
             'telefone': '(51) 99999-9999',
+            **ADDRESS,
         }
         status, headers, body = self.request('/pedido/novo', method='POST', data=data)
         self.assertEqual(200, status)
@@ -426,6 +438,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'descricao': '',
             'nome': 'Cliente Teste',
             'telefone': '51999999999',
+            **ADDRESS,
         }
         status, _headers, body = self.request('/pedido/novo', method='POST', data=bad)
         self.assertEqual(400, status)
@@ -446,6 +459,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'item[]': str(self.quote_id),
             'nome': 'Cliente Acompanhar',
             'telefone': '51988887777',
+            **ADDRESS,
         }
         status, headers, body = self.request('/pedido/novo', method='POST', data=data)
         self.assertEqual(200, status)
@@ -459,6 +473,164 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/acompanhar?protocol=AS-0000000000000000')
         self.assertEqual(404, status)
         self.assertIn('Protocolo não encontrado.', body)
+
+    def _opener(self):
+        cookies = http.cookiejar.CookieJar()
+        return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies)), cookies
+
+    def _post(self, opener, path, data):
+        request = urllib.request.Request(
+            self.base + path, urllib.parse.urlencode(data).encode(),
+            {'Content-Type': 'application/x-www-form-urlencoded'}, method='POST')
+        try:
+            with opener.open(request, timeout=20) as response:
+                return response.status, response.geturl(), response.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as error:
+            return error.code, path, error.read().decode('utf-8', 'replace')
+
+    def test_semi_account_creates_cookie_and_requests_without_sidebar(self):
+        opener, _cookies = self._opener()
+        status, _url, body = self._post(opener, '/criar-conta', {
+            'nome': 'Cliente Semi', 'telefone': '(51) 98888-7777', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('Minha conta', body)
+        self.assertIn('Conta simplificada', body)
+        self.assertNotIn('class="app-side"', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                'SELECT * FROM public_accounts WHERE phone_normalized=?',
+                ('51988887777',)).fetchone()
+            self.assertEqual(row['status'], 'semi')
+            self.assertEqual(row['display_name'], 'Cliente Semi')
+            client = connection.execute('SELECT * FROM clientes WHERE id=?',
+                                        (row['client_id'],)).fetchone()
+            self.assertEqual(client['dados_incompletos'], 1)
+            self.assertIn(client['documento'], (None, ''))
+            self.assertEqual(client['email'], '')
+            self.assertEqual(client['endereco'], 'Rua Teste')
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM accounts WHERE display_name='Cliente Semi'"
+            ).fetchone()[0], 0)
+
+        status, _url, body = self._post(opener, '/pedido/novo', {
+            'request_key': 'E' * 43,
+            'descricao': 'Preciso de troca de interfone.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'nome': 'Outro Nome',
+            'telefone': '51900000000',
+            **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM clientes').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM ordens_servico').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 1)
+
+        status, _url, body = self._post(opener, '/acompanhar', {})
+        # GET /acompanhar with the semi cookie shows its current request.
+        with opener.open(self.base + '/acompanhar', timeout=20) as response:
+            body = response.read().decode('utf-8', 'replace')
+        self.assertIn('AS-', body)
+        self.assertIn('Aberta', body)
+        self.assertNotIn('class="app-side"', body)
+
+    def test_semi_account_upgrade_unlocks_full_client_sidebar(self):
+        opener, _cookies = self._opener()
+        status, _url, _body = self._post(opener, '/criar-conta', {
+            'nome': 'Cliente Upgrade', 'telefone': '51977776666', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        status, _url, body = self._post(opener, '/conta', {
+            'cpf': '111.444.777-35', 'email': 'upgrade@example.test',
+            'senha': 'SenhaMuitoSegura123', 'confirmar_senha': 'SenhaMuitoSegura123',
+            **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('class="app-side"', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            row = connection.execute(
+                'SELECT * FROM public_accounts WHERE phone_normalized=?',
+                ('51977776666',)).fetchone()
+            self.assertEqual(row['status'], 'full')
+            self.assertTrue(row['v9_usuario_id'])
+            client = connection.execute('SELECT * FROM clientes WHERE id=?',
+                                        (row['client_id'],)).fetchone()
+            self.assertEqual(client['dados_incompletos'], 0)
+            self.assertEqual(client['documento'], '11144477735')
+            self.assertEqual(client['email'], 'upgrade@example.test')
+            user = connection.execute('SELECT * FROM v9_usuarios WHERE id=?',
+                                      (row['v9_usuario_id'],)).fetchone()
+            self.assertEqual(user['cliente_pf_id'], row['client_id'])
+        # Full login works with the new credentials and shows the sidebar.
+        token = self._token('upgrade@example.test', 'SenhaMuitoSegura123')
+        status, _headers, body = self.request('/', token=token)
+        self.assertEqual(200, status)
+        self.assertIn('class="app-side"', body)
+
+    def test_provider_upgrades_semi_account_and_os_conclusion_requires_full_account(self):
+        opener, _cookies = self._opener()
+        status, _url, _body = self._post(opener, '/criar-conta', {
+            'nome': 'Cliente Provider', 'telefone': '51966665555', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        status, _url, body = self._post(opener, '/pedido/novo', {
+            'request_key': 'F' * 43,
+            'descricao': 'Instalar cerca elétrica.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'nome': 'Cliente Provider',
+            'telefone': '51966665555',
+            **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            semi = connection.execute(
+                'SELECT * FROM public_accounts WHERE phone_normalized=?',
+                ('51966665555',)).fetchone()
+            os_id = connection.execute(
+                'SELECT os_id FROM public_service_request_links WHERE client_id=?',
+                (semi['client_id'],)).fetchone()['os_id']
+        from officina.core import portal_negocios as neg
+        with self.assertRaisesRegex(ValueError, 'conta simplificada'):
+            neg.os_salvar(self.database, {
+                'cliente_id': str(semi['client_id']),
+                'descricao': 'Instalar cerca elétrica.',
+                'forma_pagamento': 'PIX', 'acao_status': 'Concluída',
+                'relatorio_tecnico': 'Serviço concluído.', 'valor_mao_obra': '100',
+                'valor_materiais_manual': '0', 'materiais_presentes': '1',
+            }, self.provider_id, os_id)
+        csrf = web_session.resolve(self.database, self.provider_token).csrf
+        status, _headers, _body = self.request(
+            f'/clientes/{semi["client_id"]}/upgrade-public-account', token=self.provider_token,
+            method='POST', data={
+                'csrf': csrf, 'cpf': '111.444.777-35',
+                'email': 'provider-upgrade@example.test',
+                'senha': 'SenhaMuitoSegura123',
+            })
+        self.assertIn(status, (200, 303))
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            upgraded = connection.execute(
+                'SELECT * FROM public_accounts WHERE id=?', (semi['id'],)).fetchone()
+            self.assertEqual(upgraded['status'], 'full')
+            client = connection.execute('SELECT * FROM clientes WHERE id=?',
+                                        (semi['client_id'],)).fetchone()
+            self.assertEqual(client['dados_incompletos'], 0)
+            self.assertEqual(client['documento'], '11144477735')
+        token = self._token('provider-upgrade@example.test', 'SenhaMuitoSegura123')
+        status, _headers, body = self.request('/', token=token)
+        self.assertEqual(200, status)
+        self.assertIn('class="app-side"', body)
 
     def test_no_public_post_route_is_added(self):
         status, _headers, _body = self.request(

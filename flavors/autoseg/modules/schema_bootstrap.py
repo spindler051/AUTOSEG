@@ -14,6 +14,7 @@ from flavors.autoseg.modules import feedback_portal
 from flavors.autoseg.modules import prestador_auth
 from flavors.autoseg.modules import solicitacoes_pj
 from flavors.autoseg.modules import web_session
+from flavors.autoseg.modules import public_accounts
 from officina.core import public_service_requests
 
 
@@ -94,6 +95,7 @@ def preparar_esquema_compartilhado(banco=None) -> str:
         _record_version(caminho, next_version)
         version = next_version
 
+    public_accounts.install(caminho)
     composicao.instalar()
     return caminho
 

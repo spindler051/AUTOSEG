@@ -351,6 +351,18 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
                     cliente_id=original['cliente_id']
                 descricao=original['descricao_original']
                 observacoes=old['observacoes'] or original['observacoes_originais']
+            if acao == 'Concluída':
+                has_public_accounts = c.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_accounts'"
+                ).fetchone()
+                if has_public_accounts:
+                    linked = c.execute(
+                        "SELECT status FROM public_accounts WHERE client_id=?",
+                        (cliente_id,)).fetchone()
+                    if linked is not None and linked['status'] != 'full':
+                        raise ValueError(
+                            'Cliente com conta simplificada. Complete a conta '
+                            '(CPF, e-mail, endereço e senha) antes de concluir a OS.')
             atual=ext.responsavel_atual(c,oid)
             admin=bool(c.execute('SELECT 1 FROM v9_admin_prestadores WHERE prestador_id=?',(pid,)).fetchone())
             if atual not in (None,pid) and not admin:

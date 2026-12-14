@@ -19,11 +19,12 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import prestadores_ext as ext
+from flavors.autoseg.modules import public_accounts, web_cookie
 
 
 PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
                          '/pedido/novo', '/pedido/recebido', '/acompanhar',
-                         '/criar-conta'))
+                         '/criar-conta', '/conta'))
 _WHATSAPP_URL = ('https://wa.me/5551992692007?text='
                  + quote('ola gostaria de saber sobre os serviços disponiveis'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
@@ -805,7 +806,7 @@ def _nav(active: str = '') -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=6" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=7" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1072,24 +1073,116 @@ def _cart(authenticated: bool = False) -> str:
     return _frame(content, 'cart', authenticated)
 
 
-def _create_account_page(authenticated: bool = False) -> str:
+def _address_defaults(source: dict | None) -> dict:
+    source = source or {}
+    return {
+        'nome': source.get('display_name') or source.get('nome') or '',
+        'telefone': source.get('phone_normalized') or source.get('telefone') or '',
+        'cep': source.get('postal_code') or source.get('cep') or '',
+        'endereco': source.get('street') or source.get('endereco') or '',
+        'numero': source.get('number') or source.get('numero') or '',
+        'complemento': source.get('complement') or source.get('complemento') or '',
+        'bairro': source.get('neighborhood') or source.get('bairro') or '',
+        'cidade': source.get('city') or source.get('cidade') or '',
+        'uf': source.get('state') or source.get('uf') or '',
+    }
+
+
+def _address_fields(values: dict, *, prefix: str = '') -> str:
+    def val(key):
+        return _e(values.get(key, ''))
+    return (
+        '<div class="pub-request-fields">'
+        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input value="{val("cep")}"></label>'
+        f'<label class="pub-request-wide">Endereço<input name="endereco" maxlength="220" autocomplete="street-address" value="{val("endereco")}"></label>'
+        f'<label>Número<input name="numero" maxlength="30" value="{val("numero")}"></label>'
+        f'<label>Complemento<input name="complemento" maxlength="100" value="{val("complemento")}"></label>'
+        f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood value="{val("bairro")}"></label>'
+        f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city value="{val("cidade")}"></label>'
+        f'<label>UF<input name="uf" maxlength="2" autocomplete="address-level1" data-cep-state value="{val("uf")}"></label>'
+        '</div>'
+    )
+
+
+def _create_account_page(*, authenticated: bool = False, error: str = '',
+                         data: dict | None = None) -> str:
+    values = _address_defaults(data)
+    error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     content = (
-        '<div class="pub-request">'
+        _REQUEST_CSS + '<div class="pub-request">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Conta AUTOSEG</p>'
         '<h1>Criar conta</h1>'
-        '<p>A criação de conta de cliente será liberada em breve. Enquanto isso, '
-        'abra um chamado ou fale com a AUTOSEG pelo WhatsApp.</p></div></div>'
-        '<section><h2>O que você pode fazer agora</h2>'
-        '<p class="pub-request-help">Abrir um chamado sem login, acompanhar pelo '
-        'mesmo navegador ou entrar com uma conta existente.</p>'
-        '<div class="pub-actions">'
-        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
-        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
-        'rel="noopener noreferrer">WhatsApp</a>'
-        '<a class="pub-button secondary" href="/login">Entrar</a></div></section></div>'
+        '<p>Conta simplificada para abrir chamados e acompanhar o atendimento '
+        'atual. Sem senha, sem histórico; você completa a conta depois.</p></div></div>'
+        + error_html
+        + '<form method="post" action="/criar-conta" data-public-account-form>'
+        '<section><h2>Seus dados</h2>'
+        '<p class="pub-request-help">Usados para abrir e acompanhar seus chamados.</p>'
+        '<div class="pub-request-fields">'
+        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" required value="{_e(values["nome"])}"></label>'
+        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{_e(values["telefone"])}"></label>'
+        '</div></section>'
+        '<section><h2>Endereço</h2>'
+        '<p class="pub-request-help">Digite o CEP para preencher rua, bairro e cidade.</p>'
+        + _address_fields(values)
+        + '</section>'
+        '<div class="pub-actions"><button class="pub-button" type="submit">Criar conta</button>'
+        '<a class="pub-button secondary" href="/login">Já tenho conta</a></div>'
+        '</form></div>'
     )
     return _frame(content, 'home', authenticated)
+
+
+def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> str:
+    values = _address_defaults(data or semi)
+    error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    full = semi.get('status') == 'full'
+    upgrade = ''
+    if full:
+        upgrade = (
+            '<section><h2>Conta completa</h2>'
+            '<p class="pub-request-help">Sua conta foi atualizada pela AUTOSEG. '
+            'Entre com seu e-mail/CPF e senha; se ainda não tem senha, fale com a AUTOSEG pelo WhatsApp.</p>'
+            '<div class="pub-actions"><a class="pub-button" href="/login">Entrar</a>'
+            f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+            'rel="noopener noreferrer">WhatsApp</a></div></section>'
+        )
+    else:
+        upgrade = (
+            '<section><h2>Completar conta</h2>'
+            '<p class="pub-request-help">Adicione CPF, e-mail e uma senha para liberar '
+            'o histórico, documentos e o painel completo.</p>'
+            '<form method="post" action="/conta" data-public-account-form>'
+            '<div class="pub-request-fields">'
+            f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" required></label>'
+            f'<label>E-mail<input name="email" type="email" maxlength="180" autocomplete="email" required></label>'
+            '<label>Senha<input name="senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
+            '<label>Confirmar senha<input name="confirmar_senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
+            '</div>'
+            + _address_fields(values)
+            + '<div class="pub-actions"><button class="pub-button" type="submit">Completar conta</button></div>'
+            '</form></section>'
+        )
+    content = (
+        _REQUEST_CSS + '<div class="pub-request">'
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Minha conta</p>'
+        f'<h1>{_e(semi["display_name"])}</h1>'
+        f'<p>Conta simplificada · {_e(semi["phone_normalized"])}</p></div></div>'
+        + error_html
+        + '<section><h2>Endereço cadastrado</h2>'
+        f'<p class="pub-request-help">{_e(semi["street"])}, {_e(semi["number"])}'
+        + (f' · {_e(semi["complement"])}' if semi.get("complement") else '')
+        + f' — {_e(semi["neighborhood"])}, {_e(semi["city"])}/{_e(semi["state"])} · CEP {_e(semi["postal_code"])}</p>'
+        '<div class="pub-actions"><a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
+        '<a class="pub-button secondary" href="/pedido/novo">Abrir chamado</a></div></section>'
+        + upgrade
+        + '<section><form method="post" action="/conta/sair">'
+        '<button class="pub-button secondary" type="submit">Sair desta conta</button>'
+        '</form></section></div>'
+    )
+    return _frame(content, 'home', False)
 
 
 def _footer() -> str:
@@ -1182,8 +1275,13 @@ def _checked_items(data: dict) -> set[int]:
 
 
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
-                  error: str = '', data: dict | None = None) -> str:
+                  error: str = '', data: dict | None = None,
+                  semi: dict | None = None) -> str:
     data = data or {}
+    defaults = _address_defaults(semi)
+    for key in defaults:
+        if data.get(key) not in (None, ''):
+            defaults[key] = data.get(key)
     checked = _checked_items(data)
     selected_urgency = str(data.get('urgencia') or 'Normal')
     request_key = str(data.get('request_key') or secrets.token_urlsafe(32))
@@ -1231,13 +1329,14 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<div class="pub-request-fields"><label>Urgência'
         f'<select name="urgencia">{urgency_options}</select></label></div></section>'
         f'<section data-public-contact{contact_hidden}><h2><span>4</span> Seus dados</h2>'
-        '<p class="pub-request-help">Só precisamos do seu nome e telefone para responder.</p>'
+        '<p class="pub-request-help">Precisamos do nome, telefone e endereço do atendimento.</p>'
         '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(data.get("nome", ""))}"></label>'
-        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(data.get("telefone", ""))}"></label>'
+        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(defaults["nome"])}"></label>'
+        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(defaults["telefone"])}"></label>'
         '</div>'
-        '<p class="pub-request-consent-text">Ao enviar, você autoriza a AUTOSEG a usar '
-        'seu nome e telefone exclusivamente para responder e organizar este pedido.</p>'
+        + _address_fields(defaults)
+        + '<p class="pub-request-consent-text">Ao enviar, você autoriza a AUTOSEG a usar '
+        'seus dados exclusivamente para responder e organizar este pedido.</p>'
         '<div class="pub-actions"><button class="pub-button" type="submit">Confirmar envio</button>'
         '<button class="pub-button secondary" type="button" data-public-request-back>Voltar</button>'
         '</div></section>'
@@ -1308,15 +1407,25 @@ def _digitos(value: Any) -> str:
     return re.sub(r'\D', '', str(value or ''))
 
 
-def _create_request(banco: str, data: dict) -> dict:
+def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
     """Create one public request, provisional client and open OS atomically."""
     descricao = _normalizar_texto(data.get('descricao'), 2000)
-    nome = _normalizar_texto(data.get('nome'), 120)
-    telefone = _digitos(data.get('telefone'))
-    if len(nome) < 3:
-        raise ValueError('Informe seu nome completo.')
-    if not 10 <= len(telefone) <= 13:
-        raise ValueError('Informe um telefone com DDD.')
+    if semi is not None:
+        nome = _normalizar_texto(semi['display_name'], 120)
+        telefone = str(semi['phone_normalized'])
+        merged = {**semi}
+        for key in ('cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf'):
+            if data.get(key) not in (None, ''):
+                merged[key] = data.get(key)
+        address = public_accounts.validate_address(merged)
+    else:
+        nome = _normalizar_texto(data.get('nome'), 120)
+        telefone = _digitos(data.get('telefone'))
+        if len(nome) < 3:
+            raise ValueError('Informe seu nome completo.')
+        if not 10 <= len(telefone) <= 13:
+            raise ValueError('Informe um telefone com DDD.')
+        address = public_accounts.validate_address(data)
     if not descricao:
         raise ValueError('Descreva o que você precisa.')
     urgencia = str(data.get('urgencia') or 'Normal')
@@ -1364,6 +1473,7 @@ def _create_request(banco: str, data: dict) -> dict:
         'urgencia': urgencia,
         'nome': nome,
         'telefone': telefone,
+        'address': address,
     }
     payload_hash = hashlib.sha256(
         json.dumps(normalized, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
@@ -1387,27 +1497,61 @@ def _create_request(banco: str, data: dict) -> dict:
                 pii_deletion_due_at,created_at,updated_at)
                VALUES(?,?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (protocol, key_hash, payload_hash, nome, telefone,
-             '', '', '', '', '', '', '', descricao, subtotal,
+             address['street'], address['number'], address['complement'],
+             address['neighborhood'], address['city'], address['state'],
+             address['postal_code'], descricao, subtotal,
              1 if has_quote else 0, now, '2026-12-11', due, now, now),
         )
         request_id = int(cursor.lastrowid)
-        client_row = None
-        for candidate in connection.execute(
-                'SELECT id,nome,telefone,dados_incompletos FROM clientes ORDER BY id'):
-            if _digitos(candidate['telefone']) == telefone:
-                client_row = candidate
-                break
-        if client_row is None:
-            client_cursor = connection.execute(
-                """INSERT INTO clientes
-                   (tipo_pessoa,documento,nome,telefone,status,criado_em,
-                    dados_incompletos,versao,atualizado_em)
-                   VALUES('Física',NULL,?,?,'Ativo',?,1,1,?)""",
-                (nome, telefone, now, now),
+        if semi is not None:
+            client_id = int(semi['client_id'])
+            connection.execute(
+                """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
+                   bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
+                   versao=COALESCE(versao,1)+1 WHERE id=?""",
+                (nome, address['street'], address['number'], address['complement'],
+                 address['neighborhood'], address['postal_code'], address['city'],
+                 address['state'], now, client_id),
             )
-            client_id = int(client_cursor.lastrowid)
+            connection.execute(
+                """UPDATE public_accounts SET display_name=?,street=?,number=?,
+                   complement=?,neighborhood=?,city=?,state=?,postal_code=?,
+                   updated_at=? WHERE id=?""",
+                (nome, address['street'], address['number'], address['complement'],
+                 address['neighborhood'], address['city'], address['state'],
+                 address['postal_code'], now, int(semi['id'])),
+            )
         else:
-            client_id = int(client_row['id'])
+            client_row = None
+            for candidate in connection.execute(
+                    'SELECT id,nome,telefone,dados_incompletos FROM clientes ORDER BY id'):
+                if _digitos(candidate['telefone']) == telefone:
+                    client_row = candidate
+                    break
+            if client_row is None:
+                client_cursor = connection.execute(
+                    """INSERT INTO clientes
+                       (tipo_pessoa,documento,nome,telefone,endereco,numero,complemento,
+                        bairro,cep,cidade,uf,status,criado_em,dados_incompletos,
+                        versao,atualizado_em)
+                       VALUES('Física',NULL,?,?,?,?,?,?,?,?,?,'Ativo',?,1,1,?)""",
+                    (nome, telefone, address['street'], address['number'],
+                     address['complement'], address['neighborhood'],
+                     address['postal_code'], address['city'], address['state'],
+                     now, now),
+                )
+                client_id = int(client_cursor.lastrowid)
+            else:
+                client_id = int(client_row['id'])
+                if candidate['dados_incompletos']:
+                    connection.execute(
+                        """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
+                           bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
+                           versao=COALESCE(versao,1)+1 WHERE id=?""",
+                        (nome, address['street'], address['number'], address['complement'],
+                         address['neighborhood'], address['postal_code'], address['city'],
+                         address['state'], now, client_id),
+                    )
         from officina.core.banco import proximo_numero_os
         numero_os = proximo_numero_os(connection.cursor())
         os_cursor = connection.execute(
@@ -1446,22 +1590,67 @@ def _create_request(banco: str, data: dict) -> dict:
 
 def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> None:
     authenticated = session is not None
-    if path != '/pedido/novo' or not switch_enabled(banco):
+    semi = public_accounts.from_request(handler, banco)
+    secure = public_accounts.secure_request(handler.headers)
+    if not switch_enabled(banco):
+        return handler.erro('Página não encontrada.', 404, session)
+    if path == '/criar-conta':
+        try:
+            _account, token = public_accounts.create_semi(banco, data)
+        except ValueError as error:
+            return handler.pagina(
+                'Criar conta',
+                _create_account_page(authenticated=authenticated,
+                                     error=str(error), data=data),
+                session, status=400)
+        return handler.redir('/conta', public_accounts.set_cookie(token, secure))
+    if path == '/conta':
+        if semi is None:
+            return handler.redir('/criar-conta')
+        if semi['status'] != 'semi':
+            return handler.redir('/conta')
+        if str(data.get('senha') or '') != str(data.get('confirmar_senha') or ''):
+            return handler.pagina(
+                'Minha conta',
+                _account_page(semi, error='A confirmação da senha não corresponde.', data=data),
+                session, status=400)
+        try:
+            result = public_accounts.upgrade_self(banco, semi, data)
+        except ValueError as error:
+            return handler.pagina(
+                'Minha conta', _account_page(semi, error=str(error), data=data),
+                session, status=400)
+        token = public_accounts.full_session_token(banco, result['public_account_id'])
+        if token is None:
+            return handler.pagina(
+                'Minha conta',
+                _account_page(public_accounts.by_id(banco, semi['id']),
+                              error='Conta atualizada, mas não foi possível iniciar a sessão. Entre pelo login.'),
+                session, status=400)
+        cookies = (
+            public_accounts.clear_cookie(secure),
+            web_cookie.set_cookie(token, secure=secure),
+        )
+        return handler.redir('/', cookies)
+    if path == '/conta/sair':
+        if semi is not None:
+            public_accounts.logout(banco, semi['id'])
+        return handler.redir('/', (
+            public_accounts.clear_cookie(secure),
+            web_cookie.clear_cookie(secure),
+        ))
+    if path != '/pedido/novo':
         return handler.erro('Página não encontrada.', 404, session)
     try:
-        result = _create_request(banco, data)
+        result = _create_request(banco, data, semi=semi)
     except ValueError as error:
         return handler.pagina(
             'Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          error=str(error), data=data),
+                          error=str(error), data=data, semi=semi),
             session, status=400)
-    secure = ''
-    if (handler.headers.get('X-Forwarded-Proto', '').lower() == 'https'
-            or handler.headers.get('CF-Ray')):
-        secure = ' Secure;'
     cookie = (f'autoseg_public_request={result["protocol"]}; Path=/; HttpOnly; '
-              f'SameSite=Lax; Max-Age=2592000;{secure}')
+              f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
     return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookie=cookie)
 
 
@@ -1484,9 +1673,27 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.send_bytes(image_path.read_bytes(), image[1])
         except OSError:
             return handler.erro('Imagem não encontrada.', 404, None)
+    semi = None if authenticated else public_accounts.from_request(handler, banco)
+    if path == '/criar-conta':
+        if semi is not None and semi['status'] == 'semi':
+            return handler.redir('/conta')
+        return handler.pagina('Criar conta', _create_account_page(authenticated=authenticated), session)
+    if path == '/conta':
+        if semi is None:
+            content = (
+                _REQUEST_CSS + '<div class="pub-request"><section class="pub-request-success">'
+                '<p class="pub-kicker">Minha conta</p>'
+                '<h1>Nenhuma conta neste navegador.</h1>'
+                '<p class="pub-request-help">Crie uma conta simplificada ou entre com sua conta completa.</p>'
+                '<a class="pub-button" href="/criar-conta">Criar conta</a> '
+                '<a class="pub-button secondary" href="/login">Entrar</a>'
+                '</section></div>'
+            )
+            return handler.pagina('Minha conta', _frame(content, 'home', authenticated), session)
+        return handler.pagina('Minha conta', _account_page(semi), session)
     if path == '/pedido/novo':
         return handler.pagina('Abrir chamado',
-            _request_page(public_services(banco), authenticated=authenticated),
+            _request_page(public_services(banco), authenticated=authenticated, semi=semi),
             session)
     if path == '/pedido/recebido':
         protocol = parse_qs(urlsplit(handler.path).query).get('protocol', [''])[0][:32]
@@ -1501,6 +1708,23 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             str(row['protocol']), str(os_row['numero_os']) if os_row else '',
             str(os_row['status']) if os_row else '', authenticated), session)
     if path == '/acompanhar':
+        if semi is not None:
+            with ext.db(banco) as connection:
+                request_row = connection.execute(
+                    """SELECT r.id, r.protocol
+                         FROM public_service_request_links l
+                         JOIN public_service_requests r ON r.id=l.request_id
+                        WHERE l.client_id=? ORDER BY r.id DESC LIMIT 1""",
+                    (int(semi['client_id']),)).fetchone()
+                os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
+            if request_row is None:
+                return handler.pagina('Acompanhar chamado',
+                    _status_page(authenticated=authenticated), session)
+            return handler.pagina('Acompanhar chamado', _status_page(
+                protocol=str(request_row['protocol']),
+                number_os=str(os_row['numero_os']) if os_row else '',
+                status=str(os_row['status']) if os_row else '',
+                authenticated=authenticated), session)
         query = parse_qs(urlsplit(handler.path).query)
         protocol = str(query.get('protocol', [''])[0])[:32]
         if not protocol:
@@ -1527,8 +1751,6 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             number_os=str(os_row['numero_os']) if os_row else '',
             status=str(os_row['status']) if os_row else '',
             authenticated=authenticated), session)
-    if path == '/criar-conta':
-        return handler.pagina('Criar conta', _create_account_page(authenticated), session)
     if path == '/carrinho':
         return handler.pagina('Carrinho', _cart(authenticated), session)
     match = _DETAIL_PATH.fullmatch(path)
