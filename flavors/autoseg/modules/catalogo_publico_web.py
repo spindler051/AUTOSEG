@@ -287,6 +287,7 @@ body.ui-app .public-site {
 body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
 body.ui-app:has(.public-site) > footer { display: none; }
+body.ui-app .public-site:has(.pub-footer) { padding-bottom: 0; }
 body.ui-app:has(.public-site) > header { display: none !important; }
 .pub-nav-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
@@ -346,7 +347,7 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
 .pub-footer { width: 100vw; margin: 54px 0 0 calc(50% - 50vw) !important; padding: 0; border: 0; border-top: 1px solid var(--pub-line); border-radius: 0; background: var(--pub-surface); text-align: left; }
-.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.15fr) minmax(0, 2.85fr); gap: 48px; max-width: 1160px; margin: 0 auto; padding: 48px 26px 32px; }
+.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.15fr) minmax(0, 2.85fr); gap: 48px; max-width: 1160px; margin: 0 auto; padding: 48px 0 32px; }
 .pub-footer-brand-mark svg { display: block; width: 150px; height: auto; }
 .pub-footer-brand p { max-width: 36ch; margin: 14px 0 0; color: var(--pub-muted); font-size: 14px; line-height: 1.5; }
 .pub-footer-whatsapp { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; margin: 18px 0 0; padding: 10px 16px; border: 1px solid var(--pub-accent); border-radius: 7px; background: var(--pub-accent); color: var(--pub-accent-ink); font-size: 13px; font-weight: 750; text-decoration: none; }
@@ -357,7 +358,7 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 10px; color: var(--pub-muted); font-size: 14px; line-height: 1.35; text-decoration: none; }
 .pub-footer-col a:hover { color: var(--pub-ink); }
 .pub-footer-bottom { border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 12px; }
-.pub-footer-bottom-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1160px; margin: 0 auto; padding: 16px 26px; }
+.pub-footer-bottom-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1160px; margin: 0 auto; padding: 16px 0; }
 .pub-footer-social { display: flex; align-items: center; gap: 10px; }
 .pub-footer-social a { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--pub-line); border-radius: 8px; color: var(--pub-muted); }
 .pub-footer-social a:hover { color: var(--pub-ink); border-color: var(--pub-accent); }
@@ -618,9 +619,9 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-benefit-icon svg { width: 21px; height: 21px; }
   .pub-benefit strong { font-size: 11px; }
   .pub-benefit small { font-size: 9px; }
-  .pub-footer-inner { grid-template-columns: 1fr; gap: 30px; padding: 36px 18px 26px; }
+  .pub-footer-inner { grid-template-columns: 1fr; gap: 30px; padding: 36px 14px 26px; }
   .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
-  .pub-footer-bottom-inner { padding: 14px 18px; }
+  .pub-footer-bottom-inner { padding: 14px; }
   .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
   body.ui-app .public-site .pub-mobile-tabs a { display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px; border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none; }
   .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
