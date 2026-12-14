@@ -1408,9 +1408,8 @@ _REQUEST_CSS = """
 .pub-request h1 { margin: 0 0 8px; }
 .pub-request .pub-request-lede { max-width: 62ch; color: var(--pub-muted); margin: 0 0 26px; }
 .pub-request section { border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); padding: 22px; margin: 0 0 14px; }
-.pub-request h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 18px; }
-.pub-request h2 span { color: var(--pub-accent); font: 700 12px/1 var(--u-mono, monospace); }
-.pub-request .pub-request-help { color: var(--pub-muted); font-size: 12px; margin: 0 0 16px; }
+body.ui-app .public-site .pub-request h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--pub-ink); font: 650 20px/1.25 var(--u-font, "Avenir Next", "Segoe UI", system-ui, sans-serif); letter-spacing: -0.015em; }
+.pub-request .pub-request-help { color: var(--pub-muted); font-size: 13px; line-height: 1.55; margin: 0 0 16px; }
 body.ui-app .public-site .pub-request textarea { width: 100%; min-height: 116px; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-input); color: var(--pub-ink); font: inherit; resize: vertical; }
 body.ui-app .public-site .pub-request textarea:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 .pub-request-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
@@ -1456,7 +1455,7 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-card .pub-price { font-size: 13px; }
 body.ui-app .public-site .request-description-head { gap: 10px; }
 body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
-body.ui-app .public-site .pub-request-alter-check input { width: 17px; height: 17px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); }
+body.ui-app .public-site .pub-request-alter-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); cursor: pointer; }
 body.ui-app .public-site .pub-request textarea[readonly] { opacity: .72; cursor: default; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
