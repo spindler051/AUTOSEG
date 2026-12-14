@@ -1128,8 +1128,9 @@ def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dic
         with ext.db(banco) as connection:
             if semi is not None:
                 rows = connection.execute(
-                    """SELECT os.numero_os, os.status
+                    """SELECT os.numero_os, os.status, r.contact_name
                          FROM public_service_request_links l
+                         JOIN public_service_requests r ON r.id=l.request_id
                          JOIN ordens_servico os ON os.id=l.os_id
                         WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
                     (int(semi['client_id']),)).fetchall()
@@ -1144,12 +1145,14 @@ def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dic
                 if not os_number:
                     return []
                 rows = connection.execute(
-                    """SELECT os.numero_os, os.status
+                    """SELECT os.numero_os, os.status, r.contact_name
                          FROM ordens_servico os
                          JOIN public_service_request_links l ON l.os_id=os.id
+                         JOIN public_service_requests r ON r.id=l.request_id
                         WHERE os.numero_os=? LIMIT 1""",
                     (os_number,)).fetchall()
-        return [{'number': str(row['numero_os']), 'status': str(row['status'] or '')}
+        return [{'number': str(row['numero_os']), 'status': str(row['status'] or ''),
+                 'contact_name': str(row['contact_name'] or '')}
                 for row in rows if row['numero_os']]
     except Exception:
         return []
@@ -1174,6 +1177,18 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
     else:
         heading = 'Abra seu chamado.'
         status_attr = ''
+    hero_whatsapp = _whatsapp_url()
+    if has_request and statuses:
+        if len(statuses) == 1:
+            hero_whatsapp = _whatsapp_tracking_url(statuses[0]['number'])
+        else:
+            client_name = ((semi or {}).get('display_name') or '').strip()
+            if not client_name:
+                client_name = next((str(item.get('contact_name') or '').strip()
+                                    for item in statuses if item.get('contact_name')), '')
+            message = (f'Olá, quero acompanhar as OSs de {client_name}'
+                       if client_name else 'Olá, quero acompanhar as minhas OSs')
+            hero_whatsapp = _whatsapp_url(message)
     content = (
         '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
         '<div class="pub-hero-copy">'
@@ -1187,7 +1202,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
             'Abrir chamado</a>') if has_request and not authenticated else
            ('<a class="pub-button" href="/pedido/novo">Abrir chamado '
             '<span aria-hidden="true">→</span></a>'))
-        + f'<a class="pub-button secondary pub-whatsapp-home" href="{_whatsapp_url()}" target="_blank" '
+        + f'<a class="pub-button secondary pub-whatsapp-home" href="{hero_whatsapp}" target="_blank" '
         'rel="noopener noreferrer">' + _whatsapp_icon() + 'WhatsApp</a></div></div>'
         '</section>'
         + (('<dialog class="feedback-dialog cancel-dialog pub-confirm-dialog" '

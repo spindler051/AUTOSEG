@@ -895,6 +895,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Abrir mais um chamado', home)
         self.assertIn('Status da OS-', home)
         self.assertIn('data-os-statuses=', home)
+        self.assertIn('quero%20acompanhar%20a%20minha%20OS', home)
         self.assertIn('initHeroOsStatus', self.request('/static/catalogo_publico.js')[2])
         self.assertLess(home.index('href="/acompanhar"'), home.index('href="/pedido/novo"'))
         self.assertLess(home.index('href="/pedido/novo"'), home.index('https://wa.me/'))
@@ -913,6 +914,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 ('51955554444',)).fetchone()[0], 1)
             numbers = [row[0] for row in connection.execute(
                 'SELECT numero_os FROM ordens_servico ORDER BY id')]
+        with opener.open(self.base + '/', timeout=20) as response:
+            home_multi = response.read().decode('utf-8', 'replace')
+        self.assertIn('quero%20acompanhar%20as%20OSs%20de%20Cliente%20Multi', home_multi)
         with opener.open(self.base + '/pedido/novo', timeout=20) as response:
             request_page = response.read().decode('utf-8', 'replace')
         self.assertIn('<h2>Endereço</h2>', request_page)
