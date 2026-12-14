@@ -1031,7 +1031,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=25" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=26" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1123,31 +1123,41 @@ def _frame(content: str, active: str, authenticated: bool,
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
-def _has_public_request(handler, banco: str, semi: dict | None) -> bool:
+def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dict[str, str]]:
     try:
         with ext.db(banco) as connection:
             if semi is not None:
-                row = connection.execute(
-                    'SELECT 1 FROM public_service_request_links WHERE client_id=? LIMIT 1',
-                    (int(semi['client_id']),)).fetchone()
-                return row is not None
-            cookie = handler.headers.get('Cookie', '')
-            for part in cookie.split(';'):
-                key, _, value = part.strip().partition('=')
-                if key == 'autoseg_public_os' and value.strip():
-                    row = connection.execute(
-                        """SELECT 1 FROM ordens_servico os
-                             JOIN public_service_request_links l ON l.os_id=os.id
-                            WHERE os.numero_os=? LIMIT 1""",
-                        (value.strip()[:40],)).fetchone()
-                    return row is not None
+                rows = connection.execute(
+                    """SELECT os.numero_os, os.status
+                         FROM public_service_request_links l
+                         JOIN ordens_servico os ON os.id=l.os_id
+                        WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
+                    (int(semi['client_id']),)).fetchall()
+            else:
+                cookie = handler.headers.get('Cookie', '')
+                os_number = ''
+                for part in cookie.split(';'):
+                    key, _, value = part.strip().partition('=')
+                    if key == 'autoseg_public_os' and value.strip():
+                        os_number = value.strip()[:40]
+                        break
+                if not os_number:
+                    return []
+                rows = connection.execute(
+                    """SELECT os.numero_os, os.status
+                         FROM ordens_servico os
+                         JOIN public_service_request_links l ON l.os_id=os.id
+                        WHERE os.numero_os=? LIMIT 1""",
+                    (os_number,)).fetchall()
+        return [{'number': str(row['numero_os']), 'status': str(row['status'] or '')}
+                for row in rows if row['numero_os']]
     except Exception:
-        return False
-    return False
+        return []
 
 
 def _home(services: list[dict[str, Any]], authenticated: bool = False,
-          semi: dict | None = None, has_request: bool = False) -> str:
+          semi: dict | None = None, has_request: bool = False,
+          request_statuses: list[dict[str, str]] | None = None) -> str:
     cards = ''.join(_service_card(item, index, action='request')
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -1156,10 +1166,18 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
             '<p>Não há serviços publicados no momento. Consulte os canais oficiais '
             'da AUTOSEG para obter informações.</p></div>'
         )
+    statuses = request_statuses or []
+    if has_request and statuses:
+        first_status = statuses[0]
+        heading = f'Status da {first_status["number"]}: {first_status["status"].strip().lower()}'
+        status_attr = f' data-os-statuses="{_e(json.dumps(statuses, ensure_ascii=False))}"'
+    else:
+        heading = 'Abra seu chamado.'
+        status_attr = ''
     content = (
         '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
         '<div class="pub-hero-copy">'
-        '<h1 id="pub-home-title">Abra seu chamado.</h1>'
+        f'<h1 id="pub-home-title"{status_attr}>{_e(heading)}</h1>'
         '<p>Instalação e manutenção de portões eletrônicos, CFTV, cercas elétricas, '
         'alarmes, portas automáticas e interfones.</p>'
         '<div class="pub-actions">'
@@ -2703,13 +2721,15 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Detalhes do serviço', _detail(service, authenticated, semi), session)
     services = public_services(banco)
     if path == '/':
-        has_request = (not authenticated) and _has_public_request(handler, banco, semi)
+        statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
         return handler.pagina('Início',
-            _home(services, authenticated, semi, has_request=has_request), session)
+            _home(services, authenticated, semi, has_request=bool(statuses),
+                  request_statuses=statuses), session)
     if path == '/loja':
-        has_request = (not authenticated) and _has_public_request(handler, banco, semi)
+        statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
         return handler.pagina('Loja',
-            _home(services, authenticated, semi, has_request=has_request), session)
+            _home(services, authenticated, semi, has_request=bool(statuses),
+                  request_statuses=statuses), session)
     if path == '/servicos':
         search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
         return handler.pagina('Catálogo de serviços',

@@ -873,6 +873,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Acompanhar chamado', home)
         self.assertIn('Você já tem um chamado aberto', home)
         self.assertIn('Abrir mais um chamado', home)
+        self.assertIn('Status da OS-', home)
+        self.assertIn('data-os-statuses=', home)
+        self.assertIn('initHeroOsStatus', self.request('/static/catalogo_publico.js')[2])
         self.assertLess(home.index('href="/acompanhar"'), home.index('href="/pedido/novo"'))
         self.assertLess(home.index('href="/pedido/novo"'), home.index('https://wa.me/'))
         payload['request_key'] = 'H' * 43

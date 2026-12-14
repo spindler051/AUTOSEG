@@ -877,6 +877,72 @@
   }
 
 
+  function initHeroOsStatus() {
+    const title = document.getElementById('pub-home-title');
+    if (!title || !title.dataset.osStatuses) return;
+    let items;
+    try {
+      items = JSON.parse(title.dataset.osStatuses);
+    } catch (_error) {
+      return;
+    }
+    if (!Array.isArray(items) || !items.length) return;
+    const SEEN_PREFIX = 'autoseg.public.os-status-cancel-seen.v1.';
+    const CANCEL_HOLD_MS = 3 * 60 * 1000;
+    const CYCLE_MS = 5000;
+    const isCanceled = (item) => String(item.status || '').trim().toLowerCase() === 'cancelada';
+    const label = (item) => `Status da ${item.number}: ${String(item.status || '').trim().toLowerCase()}`;
+    const show = (item) => { title.textContent = label(item); };
+    for (const item of items) {
+      if (isCanceled(item)) continue;
+      try { localStorage.removeItem(SEEN_PREFIX + item.number); } catch (_error) {}
+    }
+    const lockedCanceled = () => {
+      const now = Date.now();
+      for (const item of items) {
+        if (!isCanceled(item)) continue;
+        const key = SEEN_PREFIX + item.number;
+        let seenAt = 0;
+        try { seenAt = Number(localStorage.getItem(key) || 0) || 0; } catch (_error) {}
+        if (!seenAt) {
+          seenAt = now;
+          try { localStorage.setItem(key, String(now)); } catch (_error) {}
+        }
+        const until = seenAt + CANCEL_HOLD_MS;
+        if (until > now) return { item, until };
+      }
+      return null;
+    };
+    let index = 0;
+    const step = () => {
+      const locked = lockedCanceled();
+      if (locked) {
+        show(locked.item);
+        index = (items.indexOf(locked.item) + 1) % items.length;
+        window.setTimeout(step, Math.max(50, locked.until - Date.now()));
+        return;
+      }
+      if (items.length > 1) {
+        show(items[index % items.length]);
+        index = (index + 1) % items.length;
+        window.setTimeout(step, CYCLE_MS);
+      } else {
+        show(items[0]);
+      }
+    };
+    const locked = lockedCanceled();
+    if (locked) {
+      show(locked.item);
+      index = (items.indexOf(locked.item) + 1) % items.length;
+      window.setTimeout(step, Math.max(50, locked.until - Date.now()));
+      return;
+    }
+    show(items[0]);
+    index = 1 % items.length;
+    if (items.length > 1) window.setTimeout(step, CYCLE_MS);
+  }
+
+
   function init() {
     initRequestFlow();
     initCepLookup();
@@ -888,6 +954,7 @@
     initServiceSuggestionFilter();
     initCatalogSearch();
     initHomeRequestDialog();
+    initHeroOsStatus();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
