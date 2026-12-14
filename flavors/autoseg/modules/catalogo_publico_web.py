@@ -386,7 +386,9 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
 .pub-nav .pub-cart-count { color: var(--pub-accent); font-variant-numeric: tabular-nums; }
 
 .pub-hero {
+  --pub-hero-fade: linear-gradient(90deg, rgba(12,12,11,.92) 0%, rgba(12,12,11,.78) 40%, rgba(12,12,11,.18) 72%, rgba(12,12,11,.02) 100%);
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   min-height: 360px;
@@ -394,28 +396,34 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
   padding: clamp(30px, 5vw, 62px);
   border: 1px solid var(--pub-line);
   border-radius: 10px;
-  background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
+  background: #111;
   color: var(--pub-ink);
+}
+.pub-hero::before {
+  position: absolute;
+  inset: -18px;
+  z-index: 0;
+  background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
+  filter: blur(3px);
+  transform: scale(1.04);
+  content: "";
+  pointer-events: none;
 }
 .pub-hero::after {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(12,12,11,.92) 0%, rgba(12,12,11,.78) 40%, rgba(12,12,11,.18) 72%, rgba(12,12,11,.02) 100%);
+  inset: -1px;
+  z-index: 1;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--pub-accent), var(--pub-accent)) left / 5px 100% no-repeat,
+    var(--pub-hero-fade);
   content: "";
+  pointer-events: none;
 }
-html[data-tema="claro"] body.ui-app .public-site .pub-hero::after {
-  background: linear-gradient(90deg, rgba(255,254,250,.96) 0%, rgba(255,254,250,.84) 40%, rgba(255,254,250,.18) 72%, rgba(255,254,250,.02) 100%);
+html[data-tema="claro"] body.ui-app .public-site .pub-hero {
+  --pub-hero-fade: linear-gradient(90deg, rgba(255,254,250,.96) 0%, rgba(255,254,250,.84) 40%, rgba(255,254,250,.18) 72%, rgba(255,254,250,.02) 100%);
 }
-.pub-hero-copy { position: relative; z-index: 1; max-width: min(620px, 58%); }
-.pub-hero::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 5px;
-  background: var(--pub-accent);
-  content: "";
-}
+.pub-hero-copy { position: relative; z-index: 2; max-width: min(620px, 58%); }
 .pub-hero-copy { position: relative; min-width: 0; }
 body.ui-app .public-site .pub-kicker {
   display: inline-flex;
