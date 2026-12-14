@@ -316,6 +316,20 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, _body = self.request('/carrinho', token=self.provider_token)
         self.assertEqual(404, status)
 
+    def test_public_nav_has_icons_theme_first_and_create_account(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        nav = body.split('<nav class="pub-nav"', 1)[1].split('</nav>', 1)[0]
+        for label in ('Serviços', 'Carrinho', 'Entrar', 'Criar conta'):
+            self.assertIn(label, nav)
+        self.assertIn('href="/criar-conta"', nav)
+        self.assertGreaterEqual(nav.count('class="pub-nav-icon"'), 5)
+        self.assertLess(nav.index('data-public-theme'), nav.index('href="/servicos"'))
+        status, _headers, body = self.request('/criar-conta')
+        self.assertEqual(200, status)
+        self.assertIn('Criar conta', body)
+        self.assertIn('href="/pedido/novo"', body)
+
     def test_home_primary_cta_opens_request_and_secondary_is_whatsapp(self):
         status, _headers, body = self.request('/')
         self.assertEqual(200, status)

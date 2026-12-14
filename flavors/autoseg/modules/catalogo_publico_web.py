@@ -22,7 +22,8 @@ from officina.core import prestadores_ext as ext
 
 
 PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
-                         '/pedido/novo', '/pedido/recebido', '/acompanhar'))
+                         '/pedido/novo', '/pedido/recebido', '/acompanhar',
+                         '/criar-conta'))
 _WHATSAPP_URL = ('https://wa.me/5551992692007?text='
                  + quote('ola gostaria de saber sobre os serviços disponiveis'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
@@ -255,6 +256,9 @@ body.ui-app .public-site {
 body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
 body.ui-app:has(.public-site) > footer { display: none; }
+.pub-nav-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body.ui-app .public-site .pub-nav-actions a.pub-nav-create { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
+body.ui-app .public-site .pub-nav-actions a.pub-nav-create:hover { border-color: var(--u-hover); background: var(--u-hover); color: var(--pub-ink); }
 body.ui-app .public-site h1,
 body.ui-app .public-site h2,
 body.ui-app .public-site h3,
@@ -744,6 +748,18 @@ body.ui-app .public-site .pub-footer {
 </style>'''
 
 
+def _nav_icon(name: str) -> str:
+    paths = {
+        'services': '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+        'cart': '<path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
+        'login': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+        'theme': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+        'create': '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M19 8v6M22 11h-6"/>',
+    }
+    return (f'<svg class="pub-nav-icon" viewBox="0 0 24 24" aria-hidden="true">'
+            f'{paths[name]}</svg>')
+
+
 def _nav(active: str = '') -> str:
     services_class = 'pub-nav-current' if active == 'services' else ''
     cart_class = 'pub-nav-current' if active == 'cart' else ''
@@ -757,14 +773,19 @@ def _nav(active: str = '') -> str:
         '<a class="pub-brand" href="/" aria-label="AUTOSEG — página inicial">'
         + _logo_svg() + '</a>'
         '<div class="pub-nav-actions">'
-        f'<a class="{services_class}" href="/servicos">Serviços</a>'
-        f'<a class="{cart_class}" href="/carrinho">Carrinho '
-        '<span class="pub-cart-count" aria-live="polite"></span></a>'
-        '<a href="/login">Entrar</a>'
         '<button class="pub-theme-toggle" type="button" data-public-theme '
         'aria-label="Tema: Auto. Clique para alternar." title="Alternar tema">'
-        '<span class="pub-theme-toggle-label" data-public-theme-label>Auto</span>'
+        + _nav_icon('theme')
+        + '<span class="pub-theme-toggle-label" data-public-theme-label>Auto</span>'
         '</button>'
+        f'<a class="{services_class}" href="/servicos">'
+        + _nav_icon('services') + 'Serviços</a>'
+        f'<a class="{cart_class}" href="/carrinho">'
+        + _nav_icon('cart') + 'Carrinho '
+        '<span class="pub-cart-count" aria-live="polite"></span></a>'
+        '<a href="/login">' + _nav_icon('login') + 'Entrar</a>'
+        '<a class="pub-nav-create" href="/criar-conta">' + _nav_icon('create')
+        + 'Criar conta</a>'
         '</div></div></nav>'
         '<nav class="pub-mobile-tabs" aria-label="Navegação móvel">'
         f'<a class="{home_class}" href="/">'
@@ -1049,6 +1070,26 @@ def _cart(authenticated: bool = False) -> str:
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
     )
     return _frame(content, 'cart', authenticated)
+
+
+def _create_account_page(authenticated: bool = False) -> str:
+    content = (
+        '<div class="pub-request">'
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Conta AUTOSEG</p>'
+        '<h1>Criar conta</h1>'
+        '<p>A criação de conta de cliente será liberada em breve. Enquanto isso, '
+        'abra um chamado ou fale com a AUTOSEG pelo WhatsApp.</p></div></div>'
+        '<section><h2>O que você pode fazer agora</h2>'
+        '<p class="pub-request-help">Abrir um chamado sem login, acompanhar pelo '
+        'mesmo navegador ou entrar com uma conta existente.</p>'
+        '<div class="pub-actions">'
+        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
+        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+        'rel="noopener noreferrer">WhatsApp</a>'
+        '<a class="pub-button secondary" href="/login">Entrar</a></div></section></div>'
+    )
+    return _frame(content, 'home', authenticated)
 
 
 def _footer() -> str:
@@ -1486,6 +1527,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             number_os=str(os_row['numero_os']) if os_row else '',
             status=str(os_row['status']) if os_row else '',
             authenticated=authenticated), session)
+    if path == '/criar-conta':
+        return handler.pagina('Criar conta', _create_account_page(authenticated), session)
     if path == '/carrinho':
         return handler.pagina('Carrinho', _cart(authenticated), session)
     match = _DETAIL_PATH.fullmatch(path)
