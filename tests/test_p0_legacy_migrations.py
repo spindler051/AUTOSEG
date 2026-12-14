@@ -74,7 +74,7 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         visitor = self.browser()
         status, _, login_html = self.req(visitor, '/login')
         self.assertEqual(status, 200)
-        self.assertIn(b'Officina Web', login_html)
+        self.assertIn(b'AUTOSEG', login_html)
         self.assertIn(b'name="identificador"', login_html)
         browser, code, headers, _ = self.login('customer@example.test', self.client_pass)
         self.assertEqual(code, 303)
@@ -153,7 +153,7 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         for route in ('/', '/os', '/os/rapida'):
             status, _, page = self.req(provider, route)
             self.assertEqual(status, 200, route)
-            self.assertIn(b'Officina Web', page)
+            self.assertIn(b'AUTOSEG', page)
         code, headers, detail = self.req(provider, f'/os/{oid}')
         if code == 303:
             code, _, detail = self.req(provider, headers['Location'])

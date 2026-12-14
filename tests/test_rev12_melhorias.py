@@ -137,7 +137,7 @@ class MelhoriasRev12(unittest.TestCase):
             'csrf': token, 'senha_atual': old, 'nova_senha': new,
             'confirmar_senha': new})
         self.assertEqual(status, 200)
-        self.assertIn('Officina Web', html)
+        self.assertIn('AUTOSEG', html)
         outro = browser()
         _, html = req(outro, base, '/login', {'identificador': document, 'senha': old})
         self.assertNotIn('Minhas ordens de serviço', html)

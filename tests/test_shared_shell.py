@@ -42,7 +42,7 @@ class SharedShellContractTest(unittest.TestCase):
 
     def test_client_reuses_chrome_but_reduces_links(self):
         html = self._html(_context('client'))
-        self.assertIn('Portal do cliente', html)
+        self.assertIn('<span>Cliente</span>', html)
         self.assertIn('href="/os"', html)
         self.assertIn('href="/documentos"', html)
         self.assertNotIn('href="/financeiro"', html)
@@ -147,9 +147,9 @@ class SharedShellHttpTest(unittest.TestCase):
             status, _, html = self.req(browser, '/')
             self.assertEqual(200, status)
             for marker in (b'class="app-side"', b'class="side-nav"',
-                           b'<header>', b'<footer>', b'Officina Web'):
+                           b'<header>', b'<footer>', b'AUTOSEG'):
                 self.assertIn(marker, html)
-        self.assertIn(b'Portal do cliente', self.req(client, '/')[2])
+        self.assertIn(b'<span>Cliente</span>', self.req(client, '/')[2])
         self.assertNotIn(b'href="/prestadores"', self.req(client, '/')[2])
 
     def test_customer_alias_redirect_and_module(self):

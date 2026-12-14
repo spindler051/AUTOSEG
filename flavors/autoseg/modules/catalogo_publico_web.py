@@ -220,21 +220,20 @@ def _logo_svg() -> str:
 
 _STYLE = r'''
 <style>
-body.ui-app main:has(.public-site) { background: #12110f; }
-html[data-tema="claro"] body.ui-app main:has(.public-site) { background: #f5f2ea; }
+/* The storefront uses the same AUTOSEG app tokens as the logged-in shell. */
 body.ui-app .public-site {
-  --pub-bg: #12110f;
-  --pub-surface: #1b1a17;
-  --pub-surface-raised: #23211d;
-  --pub-ink: #f3f0e8;
-  --pub-muted: #bcb5a8;
-  --pub-line: #403d36;
-  --pub-accent: #ffd400;
-  --pub-accent-ink: #17140a;
-  --pub-input: #12110f;
-  --pub-note: #2a2416;
-  --pub-note-ink: #f4e7bc;
-  --pub-danger: #e7a19a;
+  --pub-bg: var(--u-bg);
+  --pub-surface: var(--u-card);
+  --pub-surface-raised: var(--u-card-2);
+  --pub-ink: var(--u-text);
+  --pub-muted: var(--u-muted);
+  --pub-line: var(--u-line-2);
+  --pub-accent: var(--u-accent);
+  --pub-accent-ink: var(--u-accent-ink);
+  --pub-input: var(--u-input);
+  --pub-note: var(--u-card-2);
+  --pub-note-ink: var(--u-text);
+  --pub-danger: var(--u-bad);
   width: 100%;
   max-width: 1160px;
   margin: 0 auto;
@@ -244,22 +243,9 @@ body.ui-app .public-site {
   font-size: 14px;
   line-height: 1.55;
 }
-html[data-tema="claro"] body.ui-app .public-site {
-  --pub-bg: #f5f2ea;
-  --pub-surface: #fffefa;
-  --pub-surface-raised: #efebe1;
-  --pub-ink: #201e19;
-  --pub-muted: #625e55;
-  --pub-line: #d9d2c5;
-  --pub-accent: #e3bd00;
-  --pub-accent-ink: #17140a;
-  --pub-input: #fffefa;
-  --pub-note: #fff6d9;
-  --pub-note-ink: #594600;
-  --pub-danger: #9a3f37;
-}
 body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
+body.ui-app:has(.public-site) > footer { display: none; }
 body.ui-app .public-site h1,
 body.ui-app .public-site h2,
 body.ui-app .public-site h3,
@@ -310,7 +296,7 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 
 .pub-benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; }
 .pub-benefit { display: flex; min-height: 102px; align-items: center; gap: 15px; padding: 17px; border: 1px solid var(--pub-line); border-radius: 13px; background: var(--pub-surface); box-shadow: 0 5px 15px rgba(25,22,13,.035); }
-.pub-benefit-icon { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border-radius: 13px; background: rgba(255,212,0,.15); color: #9a7900; }
+.pub-benefit-icon { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border-radius: 13px; background: var(--u-accent-soft); color: var(--u-accent); }
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
@@ -325,9 +311,8 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 6px; color: var(--pub-muted); font-size: 11px; line-height: 1.3; }
 .pub-footer-col a:hover { color: var(--pub-ink); }
 .pub-footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 7px 26px 10px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 9px; }
-body.ui-app .public-site .pub-brand { --pub-logo-auto: #fff; }
-html[data-tema="claro"] body.ui-app .public-site .pub-brand,
-html[data-tema="claro"] body.ui-app .public-site .pub-footer-brand-mark { --pub-logo-auto: #17140a; }
+body.ui-app .public-site .pub-brand { --pub-logo-auto: var(--u-text); }
+body.ui-app .public-site .pub-footer-brand-mark { --pub-logo-auto: var(--u-text); }
 
 .pub-nav {
   display: flex;
@@ -345,9 +330,9 @@ html[data-tema="claro"] body.ui-app .public-site .pub-footer-brand-mark { --pub-
   min-width: 0;
   min-height: 42px;
   padding: 7px 12px;
-  border: 1px solid #34312a;
-  border-radius: 7px;
-  background: #0b0b0a;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
 }
 .pub-brand img { display: block; width: 142px; max-width: 100%; height: auto; }
 .pub-nav-links { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -382,10 +367,10 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
   min-height: 360px;
   overflow: hidden;
   padding: clamp(30px, 5vw, 62px);
-  border: 1px solid #34312a;
+  border: 1px solid var(--pub-line);
   border-radius: 10px;
-  background: #0c0c0b;
-  color: #f3f0e8;
+  background: var(--pub-surface);
+  color: var(--pub-ink);
 }
 .pub-hero::before {
   position: absolute;
@@ -410,8 +395,8 @@ body.ui-app .public-site .pub-kicker {
 }
 .pub-kicker::before { width: 20px; height: 2px; background: currentColor; content: ""; }
 body.ui-app .public-site .pub-hero h1,
-body.ui-app .public-site .pub-hero h2 { max-width: 14ch; margin: 0 0 18px; color: #f5f2ea; font-size: clamp(35px, 5vw, 58px); line-height: 1.02; }
-body.ui-app .public-site .pub-hero p:not(.pub-kicker) { max-width: 54ch; color: #c6c0b4; font-size: 15px; line-height: 1.75; }
+body.ui-app .public-site .pub-hero h2 { max-width: 14ch; margin: 0 0 18px; color: var(--pub-ink); font-size: clamp(35px, 5vw, 58px); line-height: 1.02; }
+body.ui-app .public-site .pub-hero p:not(.pub-kicker) { max-width: 54ch; color: var(--u-text-2); font-size: 15px; line-height: 1.75; }
 .pub-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 27px; }
 body.ui-app .public-site .pub-button {
   display: inline-flex;
@@ -431,30 +416,29 @@ body.ui-app .public-site .pub-button {
   cursor: pointer;
   transition: background .16s ease, border-color .16s ease, transform .16s ease;
 }
-body.ui-app .public-site .pub-button:hover { border-color: #ffe45c; background: #ffe45c; color: #17140a; transform: translateY(-1px); }
+body.ui-app .public-site .pub-button:hover { border-color: var(--pub-accent); background: var(--u-hover); color: var(--pub-ink); transform: translateY(-1px); }
 body.ui-app .public-site .pub-button.secondary {
-  border-color: #5a554a;
+  border-color: var(--pub-line);
   background: transparent;
   color: var(--pub-ink);
 }
-body.ui-app .public-site .pub-hero .pub-button.secondary { color: #f1ede4; }
-body.ui-app .public-site .pub-button.secondary:hover { border-color: var(--pub-accent); background: rgba(255,212,0,.08); color: #fff; }
+body.ui-app .public-site .pub-button.secondary:hover { border-color: var(--pub-accent); background: var(--pub-surface-raised); color: var(--pub-ink); }
 .pub-hero-visual {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   min-height: 245px;
   padding: 24px;
-  border: 1px solid #36332d;
+  border: 1px solid var(--pub-line);
   border-radius: 7px;
   background:
-    linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px),
-    #141310;
+    linear-gradient(var(--pub-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--pub-line) 1px, transparent 1px),
+    var(--pub-surface-raised);
   background-size: 30px 30px;
 }
 .pub-hero-visual img { display: block; width: min(100%, 270px); height: auto; margin: 0 auto 20px; }
-.pub-hero-visual-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid #39352d; color: #c6c0b4; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.pub-hero-visual-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 .pub-hero-visual-caption span:last-child { color: var(--pub-accent); }
 
 .pub-section { margin: clamp(38px, 5vw, 58px) 0 0; }
@@ -484,7 +468,6 @@ body.ui-app .public-site .pub-family h3 { font-size: 16px; }
 body.ui-app .public-site .pub-card h3 { max-width: 24ch; font-size: 19px; }
 .pub-card-foot { display: flex; align-items: end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--pub-line); }
 body.ui-app .public-site .pub-price { display: block; color: var(--pub-accent); font-size: 16px; font-weight: 800; line-height: 1.3; font-variant-numeric: tabular-nums; }
-html[data-tema="claro"] body.ui-app .public-site .pub-price { color: #765d00; }
 .pub-price-caption { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; }
 body.ui-app .public-site .pub-card .pub-button { min-height: 39px; padding: 9px 12px; font-size: 12px; }
 body.ui-app .public-site .pub-card .pub-button.secondary { border-color: var(--pub-line); background: transparent; color: var(--pub-ink); }
@@ -512,7 +495,6 @@ body.ui-app .public-site .pub-detail-copy h2 { max-width: 19ch; margin: 10px 0 1
 .pub-detail-summary { position: sticky; top: 20px; padding: 21px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
 .pub-detail-summary-label { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 body.ui-app .public-site .pub-price-large { margin: 8px 0 17px; color: var(--pub-accent); font-size: 26px; font-weight: 850; line-height: 1.2; font-variant-numeric: tabular-nums; }
-html[data-tema="claro"] body.ui-app .public-site .pub-price-large { color: #765d00; }
 .pub-summary-divider { height: 1px; margin: 16px 0; background: var(--pub-line); }
 .pub-quantity-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin: 0; }
 .pub-quantity-row label { display: block; margin-bottom: 7px; color: var(--pub-muted); font-size: 12px; font-weight: 700; }
@@ -588,8 +570,7 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
   body.ui-app .public-site .pub-mobile-tabs a { display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px; border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none; }
   .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  html[data-tema="claro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: #765d00; }
-  html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
+    html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
 }
 
 @media (max-width: 620px) {
@@ -646,9 +627,8 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
 }
 
 /* V2 overrides: placed last to win over legacy shell/public selectors. */
-body.ui-app .public-site { --pub-logo-auto: #fff; }
-html[data-tema="claro"] body.ui-app .public-site { --pub-logo-auto: #17140a; }
-body.ui-app .public-site .pub-hero-visual { --pub-logo-auto: #fff; }
+body.ui-app .public-site { --pub-logo-auto: var(--u-text); }
+body.ui-app .public-site .pub-hero-visual { --pub-logo-auto: var(--u-text); }
 body.ui-app .public-site .pub-nav {
   display: block; min-height: 0; margin: 0 0 28px; padding: 10px 0 14px;
   border-bottom: 1px solid var(--pub-line);
@@ -694,7 +674,7 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
 }
 .pub-benefit-icon {
   display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center;
-  border-radius: 13px; background: rgba(255,212,0,.15); color: #9a7900;
+  border-radius: 13px; background: var(--u-accent-soft); color: var(--u-accent);
 }
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
@@ -749,8 +729,7 @@ body.ui-app .public-site .pub-footer {
     border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none;
   }
   .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  html[data-tema="claro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: #765d00; }
-  html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
+    html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
 }
 
 </style>'''
@@ -852,7 +831,14 @@ def _service_card(service: dict[str, Any], index: int = 0) -> str:
     )
 
 
-def _home(services: list[dict[str, Any]]) -> str:
+def _frame(content: str, active: str, authenticated: bool) -> str:
+    """Render storefront content; logged users get the app sidebar, not public nav."""
+    nav = '' if authenticated else _nav(active)
+    footer = '' if authenticated else _footer()
+    return _STYLE + '<div class="public-site">' + nav + content + footer + _script() + '</div>'
+
+
+def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -861,9 +847,8 @@ def _home(services: list[dict[str, Any]]) -> str:
             '<p>Não há serviços publicados no momento. Consulte os canais oficiais '
             'da AUTOSEG para obter informações.</p></div>'
         )
-    return (
-        _STYLE + '<div class="public-site">' + _nav('home')
-        + '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
+    content = (
+        '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
         '<div class="pub-hero-copy">'
         '<h1 id="pub-home-title">Abra seu chamado.</h1>'
         '<p>Instalação e manutenção de portões eletrônicos, CFTV, cercas elétricas, '
@@ -905,11 +890,11 @@ def _home(services: list[dict[str, Any]]) -> str:
         '<p class="pub-help">Adicionar itens ao carrinho apenas organiza uma lista local '
         'de interesse. Nenhuma solicitação é enviada e valores sob orçamento serão '
         'confirmados posteriormente.</p>'
-        + _footer() + _script() + '</div>'
     )
+    return _frame(content, 'home', authenticated)
 
 
-def _services_page(services: list[dict[str, Any]]) -> str:
+def _services_page(services: list[dict[str, Any]], authenticated: bool = False) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services))
     if not cards:
@@ -918,9 +903,8 @@ def _services_page(services: list[dict[str, Any]]) -> str:
             '<p>O catálogo não possui serviços disponíveis no momento.</p></div>'
         )
     count_label = 'serviço publicado' if len(services) == 1 else 'serviços publicados'
-    return (
-        _STYLE + '<div class="public-site">' + _nav('services')
-        + '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+    content = (
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Catálogo AUTOSEG</p>'
         '<h1>Serviços disponíveis</h1>'
         '<p>Consulte os detalhes, opções e valores informados no catálogo.</p>'
@@ -930,8 +914,8 @@ def _services_page(services: list[dict[str, Any]]) -> str:
         f'<div class="pub-grid">{cards}</div>'
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
-        + _footer() + _script() + '</div>'
     )
+    return _frame(content, 'services', authenticated)
 
 def _option_group(group: dict[str, Any]) -> str:
     group_id = int(group['id'])
@@ -973,7 +957,7 @@ def _option_group(group: dict[str, Any]) -> str:
     return f'<fieldset class="pub-group" {attrs}><legend>{_e(group["label"])}</legend>{body}</fieldset>'
 
 
-def _detail(service: dict[str, Any]) -> str:
+def _detail(service: dict[str, Any], authenticated: bool = False) -> str:
     price_label = _money(service['price_cents'])
     warning = ''
     if 'referência dev' in service['name'].casefold():
@@ -992,9 +976,8 @@ def _detail(service: dict[str, Any]) -> str:
         )
     quantity_min = int(service['min_quantity'])
     quantity_max = int(service['max_quantity'])
-    return (
-        _STYLE + '<div class="public-site">' + _nav('services')
-        + f'<div class="pub-detail" data-public-service-form data-service-id="{service["id"]}" '
+    content = (
+        f'<div class="pub-detail" data-public-service-form data-service-id="{service["id"]}" '
         f'data-service-name="{_e(service["name"])}" data-category="{_e(service["category"])}" '
         f'data-price-mode="{_e(service["mode"])}" '
         f'data-base-price-cents="{service["price_cents"] if service["price_cents"] is not None else ""}" '
@@ -1024,14 +1007,13 @@ def _detail(service: dict[str, Any]) -> str:
         + options
         + '<p class="pub-help">A lista fica armazenada nesta aba do navegador. '
         'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
-        + _footer() + _script() + '</div>'
     )
+    return _frame(content, 'services', authenticated)
 
 
-def _cart() -> str:
-    return (
-        _STYLE + '<div class="public-site">' + _nav('cart')
-        + '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+def _cart(authenticated: bool = False) -> str:
+    content = (
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
         '<p>Revise os serviços que você selecionou nesta aba do navegador.</p>'
         '</div><a class="pub-button secondary" href="/servicos">'
@@ -1040,8 +1022,8 @@ def _cart() -> str:
         '<div class="pub-cart-empty">Carregando lista…</div></div>'
         '<p class="pub-help">Esta lista é apenas uma referência local. Nenhuma solicitação '
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
-        + _footer() + _script() + '</div>'
     )
+    return _frame(content, 'cart', authenticated)
 
 
 def _footer() -> str:
@@ -1079,8 +1061,9 @@ def _footer() -> str:
         '</footer>'
     )
 
-def dispatch(handler, banco: str, path: str) -> None:
+def dispatch(handler, banco: str, path: str, session=None) -> None:
     """Render public pages and explicitly allowlisted category images."""
+    authenticated = session is not None
     image = _PUBLIC_IMAGES.get(path)
     if image is not None:
         image_path = (Path(__file__).resolve().parent.parent / 'web'
@@ -1090,7 +1073,7 @@ def dispatch(handler, banco: str, path: str) -> None:
         except OSError:
             return handler.erro('Imagem não encontrada.', 404, None)
     if path == '/carrinho':
-        return handler.pagina('Carrinho', _cart(), None)
+        return handler.pagina('Carrinho', _cart(authenticated), session)
     match = _DETAIL_PATH.fullmatch(path)
     if match:
         identifier = int(match.group(1))
@@ -1102,11 +1085,11 @@ def dispatch(handler, banco: str, path: str) -> None:
                 _STYLE + '<div class="public-site"><section class="pub-cart-empty">'
                 '<h2>Serviço não encontrado</h2><p>Este serviço não está disponível no catálogo público.</p>'
                 '<a href="/servicos">Voltar ao catálogo</a></section></div>',
-                None, status=404)
-        return handler.pagina('Detalhes do serviço', _detail(service), None)
+                session, status=404)
+        return handler.pagina('Detalhes do serviço', _detail(service, authenticated), session)
     services = public_services(banco)
     if path == '/':
-        return handler.pagina('AUTOSEG · Serviços', _home(services), None)
+        return handler.pagina('AUTOSEG · Serviços', _home(services, authenticated), session)
     if path == '/servicos':
-        return handler.pagina('Catálogo de serviços', _services_page(services), None)
+        return handler.pagina('Catálogo de serviços', _services_page(services, authenticated), session)
     return handler.erro('Página não encontrada.', 404, None)

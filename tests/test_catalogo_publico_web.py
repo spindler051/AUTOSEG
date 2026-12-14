@@ -261,7 +261,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/servicos', token=self.client_token)
         self.assertEqual(200, status)
         self.assertIn('Catálogo AUTOSEG', body)
-        self.assertNotIn('Client Private Name', body)
+        self.assertIn('class="app-side"', body)
+        self.assertIn('Client Private Name', body)
+        self.assertNotIn('<nav class="pub-nav"', body)
 
         status, _headers, body = self.request('/', token=self.client_token)
         self.assertEqual(200, status)

@@ -16,7 +16,7 @@ class ShellTest(unittest.TestCase):
         rendered = officina_web.render_page(ShellPage('Customer', '<p>Trusted body</p>',
                                           context, context.navigation))
         self.assertEqual(rendered.count('<aside class="app-side">'), 1)
-        self.assertIn('Officina Web', rendered)
+        self.assertIn('AUTOSEG', rendered)
         self.assertIn('&lt;script&gt;', rendered)
         self.assertNotIn('<script>', rendered)
         self.assertNotIn('href="/financeiro"', rendered)
@@ -165,7 +165,7 @@ class OfficinaWebHttpTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b'Vis\xc3\xa3o geral', body)
         self.assertIn(b'Ordens de servi\xc3\xa7o', body)
-        self.assertIn(b'Officina Web', body)
+        self.assertIn(b'AUTOSEG', body)
 
     def test_customer_gets_own_home_same_origin_cookie(self):
         browser, status, headers, _ = self.login('customer@example.test', self.client_pass)
@@ -175,7 +175,7 @@ class OfficinaWebHttpTest(unittest.TestCase):
         self.assertTrue(any('autosseg_unified=' in c and 'SameSite=Strict' in c for c in cookie))
         status, _, page = self.req(browser, '/')
         self.assertEqual(status, 200)
-        self.assertIn(b'Portal do cliente', page)
+        self.assertIn(b'<span>Cliente</span>', page)
         self.assertNotIn(b'href="/financeiro"', page)
         self.assertNotIn(b'href="/prestadores"', page)
         self.assertNotIn(b'href="/estoque"', page)
@@ -234,7 +234,7 @@ class OfficinaWebHttpTest(unittest.TestCase):
             self.assertEqual(headers['Location'], '/')
             status, _, page = self.req(browser, '/')
             self.assertEqual(status, 200)
-            self.assertIn(b'Portal do cliente', page)
+            self.assertIn(b'<span>Cliente</span>', page)
 
     def test_legacy_provider_login_still_works(self):
         browser = self.browser()

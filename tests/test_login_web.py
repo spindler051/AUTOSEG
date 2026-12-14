@@ -275,7 +275,7 @@ class UnifiedLoginHttpTest(unittest.TestCase):
                 _browser(), self.base, '/',
                 headers={'Cookie': cookie.split(';', 1)[0]})
         self.assertEqual(200, status)
-        self.assertIn('Portal do cliente', body)
+        self.assertIn('<span>Cliente</span>', body)
 
     def test_entrar_is_removed(self):
         for flag in ('1', '', '0'):
@@ -434,7 +434,7 @@ class UnifiedLoginHttpTest(unittest.TestCase):
             denied, _deny_headers, private_body = _request(
                 _browser(follow=False), self.base, '/financeiro', headers=headers)
         self.assertEqual(200, status)
-        self.assertIn('Portal do cliente', body)
+        self.assertIn('<span>Cliente</span>', body)
         self.assertNotIn('Visão geral', body)
         self.assertEqual(403, denied)
         self.assertNotIn('Financeiro', private_body)

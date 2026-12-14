@@ -237,7 +237,7 @@ class CorrecoesRev12(unittest.TestCase):
         ext.atribuir(self.db, oid, pid)
         _, base = self._servidor()
         _, login = req(browser(), base, '/login')
-        self.assertIn('Portal do prestador', login)
+        self.assertIn('AUTOSEG', login)
         self.assertNotIn('Ativar app', login)
         self.assertNotIn('Desativar app', login)
         cliente = self._login(base, 'padrao@exemplo.com.br')

@@ -5,8 +5,8 @@ from officina.application.policy import load_policy
 from officina.web import Brand, PageContext, ShellPage, render_shell
 from flavors.autoseg.modules.autoseg_web_navigation import navigation_for, canonical_client_path, client_path_allowed
 
-BRAND = Brand(product_name='Officina Web', provider_label='Portal do prestador',
-              client_label='Portal do cliente')
+BRAND = Brand(product_name='AUTOSEG', provider_label='AUTOSEG',
+              client_label='AUTOSEG')
 
 def context_for(session, csrf: str = '') -> PageContext:
     if session is None:
@@ -44,11 +44,6 @@ def render_chrome(page: ShellPage) -> str:
     html = layout_app(page.title, page.content, user, path=page.path,
                       cliente=ctx.kind == 'client', banco=page.banco,
                       page_context=ctx, navigation=page.navigation)
-    html = html.replace(' · AUTOSEG</title>', ' · Officina Web</title>', 1)
-    html = html.replace('>Gestão de Serviços</span>', '>Officina Web</span>', 1)
-    if ctx.kind == 'provider':
-        html = html.replace('AUTOMAÇÃO E SEGURANÇA · Portal de Serviços',
-                            'Officina Web · Portal do prestador', 1)
     return html
 
 

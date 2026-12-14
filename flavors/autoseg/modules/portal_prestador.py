@@ -930,7 +930,7 @@ def layout_app(titulo,corpo,usuario=None,nonce=None,path='/',cliente=False,banco
     return base
 
 
-def login_shell_markup(*, form_html, lede, note='', links='', kicker='Officina Web',
+def login_shell_markup(*, form_html, lede, note='', links='', kicker='AUTOSEG',
                        headline='A OS, o relatório e o recebimento do prestador no mesmo lugar',
                        description='Prestadores registram o serviço; clientes acompanham as ordens, '
                                    'documentos e o que já foi recebido.',
@@ -1278,7 +1278,7 @@ class PortalPrestador:
                         lede='Use seu e-mail e senha de prestador.',
                         note='O cadastro de prestadores é realizado somente pelo aplicativo desktop.',
                         links=v9.barra_links('prestador'),
-                        kicker='Portal do prestador',
+                        kicker='AUTOSEG',
                         description='Acompanhe as ordens atribuídas, registre o serviço e '
                                     'consulte o que já foi recebido.')
                     return self.pagina('Acesso do prestador',corpo)
@@ -3836,7 +3836,8 @@ class PortalPrestador:
                         return self.redir('/')
                     if path != '/' and catalogo_publico_web.is_public_path(path):
                         if catalogo_publico_web.switch_enabled(banco):
-                            return catalogo_publico_web.dispatch(self, banco, path)
+                            return catalogo_publico_web.dispatch(
+                                self, banco, path, session=customer)
                         return self.erro('Recurso indisponível.', 404)
                     try:
                         if officina_web.client_path_allowed(path):
