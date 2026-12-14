@@ -562,6 +562,10 @@ html[data-tema="claro"] body.ui-app .public-site .pub-hero {
   border-color: #fff;
 }
 .pub-hero-copy { position: relative; z-index: 2; max-width: min(620px, 58%); }
+@keyframes pub-hero-pan {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
 .pub-hero-copy { position: relative; min-width: 0; }
 body.ui-app .public-site .pub-kicker {
   display: inline-flex;
@@ -745,6 +749,7 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-nav-links { gap: 3px; }
   body.ui-app .public-site .pub-nav a:not(.pub-brand) { min-height: 38px; padding: 8px 9px; font-size: 12px; }
   .pub-hero { min-height: 300px; padding: 27px 21px 21px 25px; border-radius: 7px; }
+  .pub-hero::before { background-size: auto 100%; background-position: 0% 50%; transform: scale(1.02); animation: pub-hero-pan 22s ease-in-out infinite alternate; }
   .pub-hero-copy { max-width: 100%; }
   body.ui-app .public-site .pub-hero h1,
   body.ui-app .public-site .pub-hero h2 { max-width: 13ch; margin-bottom: 14px; font-size: clamp(36px, 10vw, 47px); }
