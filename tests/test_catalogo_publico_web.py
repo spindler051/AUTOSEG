@@ -522,6 +522,12 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Seus dados', step2)
         self.assertIn('data-use-location', step2)
         self.assertIn('data-address-fields', step2)
+        self.assertLess(step2.index('data-address-fields'),
+                        step2.index('data-use-location'))
+        self.assertLess(step2.index('data-use-location'),
+                        step2.index('Enviar chamado'))
+        self.assertLess(step2.index('data-request-back'),
+                        step2.index('Enviar chamado'))
         self.assertNotIn('name="uf"', form)
 
         data = {

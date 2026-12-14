@@ -1784,14 +1784,13 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<section><h2>Seus dados</h2>'
         '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
         + identity
-        + '<div class="pub-actions" style="margin-top:12px">'
-        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button></div>'
-        '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
         + _request_address_fields(defaults, unlocked=unlocked)
         + account_note
+        + '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
         + '<div class="pub-actions">'
-        '<button class="pub-button" type="submit">Enviar chamado</button>'
+        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
         '<button class="pub-button secondary" type="button" data-request-back>Voltar</button>'
+        '<button class="pub-button" type="submit">Enviar chamado</button>'
         '</div></section></div>'
         '</form></div>'
     )
