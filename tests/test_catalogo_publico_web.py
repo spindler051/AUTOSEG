@@ -307,6 +307,16 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotIn(url, body)
         self.assertIn('/catalogo-publico/interfones.png', body)
 
+    def test_footer_links_open_real_pages(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        for path in ('/sobre', '/privacidade', '/termos'):
+            page_status, _headers, page = self.request(path)
+            self.assertEqual(200, page_status, path)
+            self.assertIn('class="pub-footer"', page)
+        for text in ('Privacidade', 'Termos de uso', 'LGPD', '© AUTOSEG'):
+            self.assertIn(text, body)
+
     def test_cart_shell_and_same_origin_javascript_security_headers(self):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
@@ -320,7 +330,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('rel="noopener noreferrer"', footer)
         self.assertNotIn('pendente', footer)
         self.assertNotIn('configurar', footer)
-        self.assertIn('pub-footer-minimal', footer)
+        self.assertIn('pub-footer-cols', footer)
+        self.assertIn('href="/sobre"', footer)
+        self.assertIn('href="/privacidade"', footer)
+        self.assertIn('href="/termos"', footer)
         self.assertIn('© AUTOSEG', footer)
         self.assertNotRegex(body, r'(?:href|src)=\"http://')
 
@@ -591,9 +604,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('<span>Minha conta</span>', body)
         with opener.open(self.base + '/', timeout=20) as response:
             home = response.read().decode('utf-8', 'replace')
-        self.assertIn('href="/conta"', home)
-        self.assertNotIn('href="/criar-conta"', home)
-        self.assertNotIn('href="/login"', home)
+        home_nav = home.split('<nav class="pub-nav"', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('href="/conta"', home_nav)
+        self.assertNotIn('href="/criar-conta"', home_nav)
+        self.assertNotIn('href="/login"', home_nav)
         with sqlite3.connect(self.database) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(

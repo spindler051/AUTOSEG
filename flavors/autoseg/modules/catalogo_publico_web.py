@@ -24,7 +24,8 @@ from flavors.autoseg.modules import public_accounts, web_cookie
 
 PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
                          '/pedido/novo', '/pedido/recebido', '/acompanhar',
-                         '/criar-conta', '/conta'))
+                         '/criar-conta', '/conta', '/sobre', '/privacidade',
+                         '/termos'))
 _WHATSAPP_URL = ('https://wa.me/5551992692007?text='
                  + quote('ola gostaria de saber sobre os serviços disponiveis'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
@@ -344,17 +345,23 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
-.pub-footer { margin: 54px 0 0 !important; border-top: 1px solid var(--pub-line); background: var(--pub-surface); border-radius: 0 0 16px 16px; text-align: left; }
-.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(0, 2.3fr); gap: 28px; padding: 16px 26px 13px; }
-.pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
-.pub-footer-brand p { max-width: 42ch; margin: 8px 0 0; color: var(--pub-muted); font-size: 10.5px; line-height: 1.4; }
-.pub-footer-contact { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 9px 0 0; }
-.pub-footer-contact span, .pub-footer-contact a { display: flex; align-items: center; gap: 7px; color: var(--pub-muted); font-size: 10px; line-height: 1.3; }
-.pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.pub-footer-col h3 { margin: 0 0 7px; color: var(--pub-ink); font: 750 9px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
-.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 6px; color: var(--pub-muted); font-size: 11px; line-height: 1.3; }
+.pub-footer { width: 100vw; margin: 54px 0 0 calc(50% - 50vw) !important; padding: 0; border: 0; border-top: 1px solid var(--pub-line); border-radius: 0; background: var(--pub-surface); text-align: left; }
+.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.15fr) minmax(0, 2.85fr); gap: 48px; max-width: 1160px; margin: 0 auto; padding: 48px 26px 32px; }
+.pub-footer-brand-mark svg { display: block; width: 150px; height: auto; }
+.pub-footer-brand p { max-width: 36ch; margin: 14px 0 0; color: var(--pub-muted); font-size: 14px; line-height: 1.5; }
+.pub-footer-whatsapp { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; margin: 18px 0 0; padding: 10px 16px; border: 1px solid var(--pub-accent); border-radius: 7px; background: var(--pub-accent); color: var(--pub-accent-ink); font-size: 13px; font-weight: 750; text-decoration: none; }
+.pub-footer-whatsapp:hover { filter: brightness(.94); color: var(--pub-accent-ink); }
+.pub-footer-note { display: block; margin: 10px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.45; }
+.pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+.pub-footer-col h3 { margin: 0 0 14px; color: var(--pub-ink); font: 750 12px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
+.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 10px; color: var(--pub-muted); font-size: 14px; line-height: 1.35; text-decoration: none; }
 .pub-footer-col a:hover { color: var(--pub-ink); }
-.pub-footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 7px 26px 10px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 9px; }
+.pub-footer-bottom { border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 12px; }
+.pub-footer-bottom-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1160px; margin: 0 auto; padding: 16px 26px; }
+.pub-footer-social { display: flex; align-items: center; gap: 10px; }
+.pub-footer-social a { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--pub-line); border-radius: 8px; color: var(--pub-muted); }
+.pub-footer-social a:hover { color: var(--pub-ink); border-color: var(--pub-accent); }
+.pub-footer-social svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-brand { --pub-logo-auto: var(--u-text); }
 body.ui-app .public-site .pub-footer-brand-mark { --pub-logo-auto: var(--u-text); }
 
@@ -611,10 +618,9 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-benefit-icon svg { width: 21px; height: 21px; }
   .pub-benefit strong { font-size: 11px; }
   .pub-benefit small { font-size: 9px; }
-  .pub-footer-inner { grid-template-columns: 1fr; gap: 18px; padding: 18px 16px 14px; }
-  body.ui-app .public-site .pub-footer-minimal { justify-content: center; text-align: center; }
-  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
-  .pub-footer-bottom { padding: 8px 16px 12px; }
+  .pub-footer-inner { grid-template-columns: 1fr; gap: 30px; padding: 36px 18px 26px; }
+  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
+  .pub-footer-bottom-inner { padding: 14px 18px; }
   .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
   body.ui-app .public-site .pub-mobile-tabs a { display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px; border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none; }
   .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -1239,16 +1245,61 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
     return _frame(content, 'home', False, semi)
 
 
+def _footer_icon(name: str) -> str:
+    paths = {
+        'github': '<path d="M9 19c-4.3 1.4-4.3-2.2-6-2.6m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.2a4.8 4.8 0 0 0-1.3-3.4 4.5 4.5 0 0 0-.1-3.4s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.4 0C6.5 2.6 5.4 2.9 5.4 2.9a4.5 4.5 0 0 0-.1 3.4A4.8 4.8 0 0 0 4 9.7c0 4.8 2.9 5.9 5.7 6.2-.6.6-.6 1.2-.5 2V21"/>',
+        'whatsapp': '<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 9.5c.5 3 2 4.5 4.8 5.2l1.2-1.2 1.7.8"/>',
+    }
+    return (f'<svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>')
+
+
 def _footer(semi: dict | None = None) -> str:
-    """Minimal footer with only real, ready items."""
+    """Full-width footer with readable columns and only real destinations."""
+    service_links = ''.join(
+        f'<a href="/servicos">{name}</a>'
+        for name in ('Portões eletrônicos', 'CFTV', 'Cerca elétrica',
+                     'Alarmes', 'Portas automáticas', 'Interfones'))
+    account_links = (
+        '<a href="/conta">Minha conta</a>' if semi is not None
+        else '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>'
+    )
     return (
         '<footer class="pub-footer" aria-label="Rodapé AUTOSEG">'
-        '<div class="pub-footer-inner pub-footer-minimal">'
+        '<div class="pub-footer-inner">'
+        '<section class="pub-footer-brand">'
         '<div class="pub-footer-brand-mark">' + _logo_svg() + '</div>'
+        '<p>Automação e segurança para portões, CFTV, cercas elétricas, alarmes, '
+        'portas automáticas e interfones.</p>'
         f'<a class="pub-footer-whatsapp" href="{_WHATSAPP_URL}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a>'
-        '<span class="pub-footer-copy">© AUTOSEG</span>'
-        '</div></footer>'
+        '<span class="pub-footer-note">Atendimento e orçamento pelo WhatsApp.</span>'
+        '</section>'
+        '<div class="pub-footer-cols">'
+        '<section class="pub-footer-col"><h3>Serviços</h3>'
+        + service_links + '<a href="/servicos">Ver catálogo completo</a></section>'
+        '<section class="pub-footer-col"><h3>Atendimento</h3>'
+        '<a href="/pedido/novo">Abrir chamado</a>'
+        '<a href="/acompanhar">Acompanhar chamado</a>'
+        + account_links
+        + '<a href="/carrinho">Lista de interesse</a></section>'
+        '<section class="pub-footer-col"><h3>Empresa</h3>'
+        '<a href="/sobre">Sobre</a>'
+        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">Contato</a>'
+        '<a href="/login">Área do prestador</a></section>'
+        '<section class="pub-footer-col"><h3>Legal</h3>'
+        '<a href="/privacidade">Privacidade</a>'
+        '<a href="/termos">Termos de uso</a>'
+        '<a href="/privacidade#lgpd">LGPD</a></section>'
+        '</div></div>'
+        '<div class="pub-footer-bottom"><div class="pub-footer-bottom-inner">'
+        '<span>© AUTOSEG</span>'
+        '<div class="pub-footer-social">'
+        '<a href="https://github.com/spindler051/AUTOSEG" target="_blank" '
+        'rel="noopener noreferrer" aria-label="GitHub">' + _footer_icon('github') + '</a>'
+        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer" '
+        'aria-label="WhatsApp">' + _footer_icon('whatsapp') + '</a>'
+        '</div></div></div>'
+        '</footer>'
     )
 
 
@@ -1288,10 +1339,7 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .account-logout { margin: 12px 0 0; }
 body.ui-app .public-site .pub-link-button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--pub-muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); background: transparent; transform: none; }
-body.ui-app .public-site .pub-footer-minimal { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 26px; }
-.pub-footer-minimal .pub-footer-whatsapp { color: var(--pub-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
-.pub-footer-minimal .pub-footer-whatsapp:hover { color: var(--pub-ink); }
-.pub-footer-minimal .pub-footer-copy { color: var(--pub-muted); font-size: 11px; }
+
 .pub-request-consent-text { margin: 16px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
 .pub-request-error { border-left: 4px solid var(--pub-danger); background: rgba(163,60,53,.08); color: var(--pub-danger); padding: 12px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; }
 .pub-request .pub-actions { margin-top: 18px; }
@@ -1716,6 +1764,71 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
     return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookie=cookie)
 
 
+def _info_page(title: str, kicker: str, body: str, *,
+               authenticated: bool = False, semi: dict | None = None) -> str:
+    content = (
+        _REQUEST_CSS + '<div class="pub-request info-page">'
+        f'<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        f'<p class="pub-kicker">{_e(kicker)}</p><h1>{_e(title)}</h1></div></div>'
+        '<section>' + body + '</section></div>'
+    )
+    return _frame(content, 'home', authenticated, semi)
+
+
+def _about_page(**kwargs) -> str:
+    body = (
+        '<p>A AUTOSEG atua em instalação e manutenção de portões eletrônicos, '
+        'CFTV, cercas elétricas, alarmes, portas automáticas e interfones.</p>'
+        '<p>O catálogo público permite conhecer os serviços e abrir um chamado sem '
+        'criar conta. O chamado vira uma ordem de serviço para análise da AUTOSEG.</p>'
+        '<p>Valores e prazos são confirmados pelo WhatsApp antes da execução.</p>'
+        '<div class="pub-actions">'
+        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a> '
+        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+        'rel="noopener noreferrer">WhatsApp</a></div>'
+    )
+    return _info_page('Sobre a AUTOSEG', 'Empresa', body, **kwargs)
+
+
+def _privacy_page(**kwargs) -> str:
+    body = (
+        '<p>Esta página explica quais dados o site da AUTOSEG coleta e para quê.</p>'
+        '<p><strong>Chamados:</strong> nome, telefone e endereço informados ao abrir '
+        'um chamado são usados para responder, organizar e executar o atendimento.</p>'
+        '<p><strong>Conta simplificada:</strong> nome e telefone ficam vinculados a um '
+        'cookie de acesso deste navegador. Ao completar a conta, CPF, e-mail e senha '
+        'passam a integrar o cadastro de cliente.</p>'
+        '<p><strong>Compartilhamento:</strong> os dados não são vendidos. O CEP pode ser '
+        'consultado em serviço público de endereço e a localização aproximada, quando '
+        'autorizada no navegador, é usada apenas para preencher o endereço do chamado.</p>'
+        '<h2 id="lgpd">Seus direitos (LGPD)</h2>'
+        '<p>Você pode solicitar acesso, correção ou exclusão dos seus dados pelo '
+        'WhatsApp da AUTOSEG.</p>'
+        '<div class="pub-actions">'
+        f'<a class="pub-button" href="{_WHATSAPP_URL}" target="_blank" '
+        'rel="noopener noreferrer">Falar no WhatsApp</a></div>'
+    )
+    return _info_page('Privacidade', 'Legal', body, **kwargs)
+
+
+def _terms_page(**kwargs) -> str:
+    body = (
+        '<p>O uso deste site e dos chamados abertos pelo catálogo segue as condições abaixo.</p>'
+        '<p><strong>Catálogo:</strong> preços fixos e valores estimados são referências. '
+        'Serviços sob orçamento dependem de avaliação. A confirmação de valor, prazo e '
+        'disponibilidade acontece pelo WhatsApp.</p>'
+        '<p><strong>Chamado:</strong> abrir um chamado não garante execução imediata; '
+        'a AUTOSEG analisa a solicitação e entra em contato pelo telefone informado.</p>'
+        '<p><strong>Conta:</strong> a conta simplificada permite acompanhar o chamado '
+        'atual. O histórico completo e os documentos ficam disponíveis após completar '
+        'a conta com CPF, e-mail e senha.</p>'
+        '<div class="pub-actions">'
+        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a> '
+        '<a class="pub-button secondary" href="/servicos">Ver serviços</a></div>'
+    )
+    return _info_page('Termos de uso', 'Legal', body, **kwargs)
+
+
 def _linked_os(connection, request_id):
     return connection.execute(
         """SELECT os.numero_os, os.status
@@ -1823,6 +1936,15 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             number_os=str(os_row['numero_os']) if os_row else '',
             status=str(os_row['status']) if os_row else '',
             authenticated=authenticated, semi=semi), session)
+    if path == '/sobre':
+        return handler.pagina('Sobre a AUTOSEG',
+            _about_page(authenticated=authenticated, semi=semi), session)
+    if path == '/privacidade':
+        return handler.pagina('Privacidade',
+            _privacy_page(authenticated=authenticated, semi=semi), session)
+    if path == '/termos':
+        return handler.pagina('Termos de uso',
+            _terms_page(authenticated=authenticated, semi=semi), session)
     if path == '/carrinho':
         return handler.pagina('Carrinho', _cart(authenticated, semi), session)
     match = _DETAIL_PATH.fullmatch(path)
