@@ -1162,15 +1162,16 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         + f'<a class="pub-button secondary pub-whatsapp-home" href="{_whatsapp_url()}" target="_blank" '
         'rel="noopener noreferrer">' + _whatsapp_icon() + 'WhatsApp</a></div></div>'
         '</section>'
-        + (('<dialog class="pub-confirm-dialog" data-new-request-dialog '
-            'aria-labelledby="pub-confirm-title">'
+        + (('<dialog class="feedback-dialog cancel-dialog pub-confirm-dialog" '
+            'data-new-request-dialog aria-labelledby="pub-confirm-title">'
+            '<div class="cancel-step">'
             '<h2 id="pub-confirm-title">Você já tem um chamado aberto</h2>'
-            '<p>Acompanhe o chamado existente ou abra mais um chamado.</p>'
-            '<div class="pub-actions">'
+            '<p class="muted">Acompanhe o chamado existente ou abra mais um chamado.</p>'
+            '<div class="feedback-actions">'
             '<a class="pub-button" href="/acompanhar">Acompanhar chamado</a>'
             '<a class="pub-button secondary" href="/pedido/novo">Abrir mais um chamado</a>'
             '<button class="pub-button secondary" type="button" data-close-new-request>Fechar</button>'
-            '</div></dialog>') if has_request and not authenticated else '')
+            '</div></div></dialog>') if has_request and not authenticated else '')
         +
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
         '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
@@ -1621,11 +1622,9 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .pub-address-grid .pub-address-details > label { min-width: 0; }
 .pub-field-optional { color: var(--pub-muted); font-weight: 400; font-size: 11px; }
 .pub-location-action { margin-top: 16px; }
-.pub-confirm-dialog { width: min(440px, calc(100vw - 28px)); padding: 24px; border: 1px solid var(--pub-line); border-radius: 14px; background: var(--pub-surface); color: var(--pub-ink); box-shadow: 0 24px 70px rgba(0,0,0,.45); }
-.pub-confirm-dialog::backdrop { background: rgba(0,0,0,.55); }
-.pub-confirm-dialog h2 { margin: 0 0 10px; color: var(--pub-ink); font-size: 22px; line-height: 1.2; }
-.pub-confirm-dialog p { margin: 0; color: var(--pub-muted); font-size: 14px; line-height: 1.6; }
-.pub-confirm-dialog .pub-actions { margin-top: 20px; }
+body.ui-app .public-site .pub-confirm-dialog h2 { margin: 0 0 8px; color: var(--u-text); font: 500 20px/1.2 var(--u-font); letter-spacing: 0; text-transform: none; }
+body.ui-app .public-site .pub-confirm-dialog p { margin: 0 0 12px; color: var(--u-text-2); font-size: 13px; line-height: 1.55; }
+.pub-confirm-dialog .feedback-actions { justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--u-line); }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
 .pub-auth-card .pub-kicker { margin-bottom: 10px; }
