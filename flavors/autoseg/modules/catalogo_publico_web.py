@@ -52,6 +52,8 @@ def is_detail_path(path: str) -> bool:
 
 def is_public_path(path: str) -> bool:
     return (path in PUBLIC_PATHS or is_detail_path(path)
+            or path == '/acompanhar/relatorio'
+            or bool(re.fullmatch(r'/acompanhar/foto/[0-9]{1,19}', path))
             or path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path)))
 
 
@@ -1471,6 +1473,17 @@ body.ui-app .public-site .payment-option input { width: 17px; height: 17px; min-
 .payment-option strong { display: block; font-size: 14px; line-height: 1.3; }
 .payment-option small { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; line-height: 1.4; }
 .pub-request-account-line { margin: 0 0 12px; color: var(--pub-ink); font-size: 13px; }
+.request-status-head { text-align: left; padding: 28px; }
+.request-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 18px; color: var(--pub-muted); font-size: 13px; }
+.request-meta strong { color: var(--pub-ink); font-weight: 650; }
+.request-items-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.request-items-list li { display: flex; justify-content: space-between; gap: 14px; padding: 10px 12px; border: 1px solid var(--pub-line); border-radius: 8px; background: var(--pub-surface-raised); font-size: 13px; }
+.request-items-list li strong { white-space: nowrap; color: var(--pub-ink); }
+.info-block { margin: 16px 0 0; }
+.info-block > span { display: block; margin-bottom: 4px; color: var(--pub-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.info-block p { margin: 0; color: var(--pub-ink); font-size: 14px; line-height: 1.6; white-space: pre-line; }
+.request-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 8px; }
+.request-photo-grid img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--pub-line); background: var(--pub-surface-raised); }
 @media (max-width: 620px) { .payment-options { grid-template-columns: 1fr; } }
 .pub-request-success { text-align: center; padding: 44px 24px; border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); }
 .pub-request-success .pub-request-os { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
@@ -1683,21 +1696,179 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     return _frame(content, 'home', authenticated, semi)
 
 
+def _whatsapp_tracking_url(numero_os: str) -> str:
+    message = f'Olá, quero acompanhar a minha OS, número da OS {numero_os}'
+    return 'https://wa.me/5551992692007?text=' + quote(message)
+
+
+def _public_os_details(banco: str, numero_os: str) -> dict | None:
+    from officina.core import fluxo_os
+    with ext.db(banco) as c:
+        os_row = c.execute(
+            """SELECT os.id, os.numero_os, os.status, os.descricao, os.urgencia,
+                      os.data_abertura, os.data_conclusao, os.tecnico,
+                      os.observacoes, os.texto_adicional, os.valor_total,
+                      os.forma_pagamento, l.request_id, l.client_id
+                 FROM ordens_servico os
+                 JOIN public_service_request_links l ON l.os_id=os.id
+                WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
+        if os_row is None:
+            return None
+        os_id = int(os_row['id'])
+        request = c.execute(
+            'SELECT * FROM public_service_requests WHERE id=?',
+            (int(os_row['request_id']),)).fetchone()
+        items = c.execute(
+            """SELECT name_snapshot, quantity, unit_snapshot, price_mode_snapshot,
+                      total_cents FROM public_service_request_items
+                WHERE request_id=? ORDER BY id""",
+            (int(os_row['request_id']),)).fetchall() if request else []
+        payment = c.execute(
+            'SELECT method FROM public_service_request_payments WHERE request_id=?',
+            (int(os_row['request_id']),)).fetchone() if request else None
+        solicitacao = c.execute(
+            'SELECT descricao_original FROM os_solicitacoes WHERE os_id=?',
+            (os_id,)).fetchone()
+        atendimento = c.execute(
+            'SELECT rascunho FROM os_atendimentos WHERE os_id=?',
+            (os_id,)).fetchone()
+        encerramento = c.execute(
+            'SELECT situacao, motivo, relatorio, encerrado_em FROM os_encerramentos WHERE os_id=?',
+            (os_id,)).fetchone()
+        photos = c.execute(
+            'SELECT id, nome_original FROM os_anexos WHERE os_id=? ORDER BY ordem, id',
+            (os_id,)).fetchall()
+    pdf = fluxo_os.ultimo_documento(banco, os_id)
+    if pdf is not None and str(os_row['status'] or '') not in fluxo_os.PUBLICAVEIS:
+        pdf = None
+    return {
+        'os': dict(os_row), 'request': dict(request) if request else {},
+        'items': [dict(item) for item in items],
+        'payment': str(payment['method'] or '') if payment else '',
+        'solicitacao_original': str(solicitacao['descricao_original'] or '') if solicitacao else '',
+        'rascunho': str(atendimento['rascunho'] or '') if atendimento else '',
+        'encerramento': dict(encerramento) if encerramento else {},
+        'photos': [dict(photo) for photo in photos],
+        'pdf': bool(pdf),
+    }
+
+
 def _status_page(*, numero_os: str = '', status: str = '',
                  authenticated: bool = False, error: str = '',
-                 semi: dict | None = None) -> str:
+                 semi: dict | None = None, details: dict | None = None) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     if numero_os:
+        info = details or {}
+        os_data = info.get('os') or {}
+        request = info.get('request') or {}
+        status_text = status or str(os_data.get('status') or 'Solicitação recebida')
+        urgency = str(os_data.get('urgencia') or 'Normal')
+        opened = str(os_data.get('data_abertura') or '')
+        closed = str(os_data.get('data_conclusao') or '')
+        description = str(request.get('notes') or os_data.get('descricao') or '')
+        payment = info.get('payment') or ''
+        items = info.get('items') or []
+        item_rows = []
+        for item in items:
+            qty = int(item.get('quantity') or 1)
+            unit = str(item.get('unit_snapshot') or 'un')
+            name = str(item.get('name_snapshot') or '')
+            if item.get('price_mode_snapshot') == 'fixo' and item.get('total_cents') is not None:
+                price = _money(int(item['total_cents']))
+            else:
+                price = 'Sob orçamento'
+            item_rows.append(
+                f'<li><span>{qty} {_e(unit)} · {_e(name)}</span><strong>{_e(price)}</strong></li>')
+        request_items = (f'<ul class="request-items-list">{"".join(item_rows)}</ul>'
+                         if item_rows else '')
+        address_parts = []
+        if request:
+            street = ' '.join(x for x in (str(request.get('street') or '').strip(),
+                                          str(request.get('number') or '').strip()) if x)
+            if street:
+                address_parts.append(street)
+            extra = str(request.get('complement') or '').strip()
+            if extra:
+                address_parts.append(extra)
+            district = str(request.get('neighborhood') or '').strip()
+            if district:
+                address_parts.append(district)
+            city = str(request.get('city') or '').strip()
+            state = str(request.get('state') or '').strip()
+            if city:
+                address_parts.append(city + (f'/{state}' if state else ''))
+            cep = str(request.get('postal_code') or '').strip()
+            if cep:
+                address_parts.append('CEP ' + cep)
+        address_text = ' · '.join(address_parts)
+        meta = [f'<span>Urgência: <strong>{_e(urgency)}</strong></span>']
+        if opened:
+            meta.append(f'<span>Aberta em: <strong>{_e(opened[:16])}</strong></span>')
+        if closed:
+            meta.append(f'<span>Encerrada em: <strong>{_e(closed[:16])}</strong></span>')
+        if payment:
+            meta.append(f'<span>Pagamento: <strong>{_e(payment)}</strong></span>')
+        followup = []
+        original = info.get('solicitacao_original') or ''
+        if original and original != description:
+            followup.append(
+                '<div class="info-block"><span>Solicitação original</span>'
+                f'<p>{_e(original)}</p></div>')
+        report = str((info.get('encerramento') or {}).get('relatorio') or '')
+        draft = info.get('rascunho') or ''
+        report_text = report or draft
+        if report_text:
+            label = 'Relatório técnico' if report else 'Relatório técnico em andamento'
+            followup.append(
+                f'<div class="info-block"><span>{label}</span>'
+                f'<p>{_e(report_text)}</p></div>')
+        reason = str((info.get('encerramento') or {}).get('motivo') or '')
+        if reason:
+            followup.append(
+                '<div class="info-block"><span>Motivo</span>'
+                f'<p>{_e(reason)}</p></div>')
+        photos = info.get('photos') or []
+        if photos:
+            photo_links = ''.join(
+                f'<a href="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}" target="_blank" '
+                'rel="noopener noreferrer">'
+                f'<img src="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}&thumb=1" '
+                f'alt="{_e(photo.get("nome_original") or "Foto do atendimento")}" loading="lazy"></a>'
+                for photo in photos)
+            followup.append(
+                '<div class="info-block"><span>Fotos</span>'
+                f'<div class="request-photo-grid">{photo_links}</div></div>')
+        if info.get('pdf'):
+            followup.append(
+                '<div class="info-block"><span>Relatório em PDF</span>'
+                f'<a class="pub-button secondary" href="/acompanhar/relatorio?os={quote(numero_os)}" '
+                'target="_blank" rel="noopener noreferrer">Abrir relatório PDF</a></div>')
+        followup_html = ''
+        if status_text != 'Aberta' or followup:
+            followup_html = (
+                '<section><h2>Atendimento</h2>'
+                + (''.join(followup) if followup else
+                   '<p class="pub-request-help">Ainda não há relatório ou documentos disponíveis.</p>')
+                + '</section>'
+            )
         body = (
-            '<section class="pub-request-success">'
+            '<section class="pub-request-success request-status-head">'
             '<p class="pub-kicker">Acompanhar chamado</p>'
-            f'<h1>{_e(status or "Solicitação recebida")}</h1>'
+            f'<h1>{_e(status_text)}</h1>'
             f'<p class="pub-request-os">{_e(numero_os)}</p>'
-            '<p class="pub-request-help">Esta página mostra apenas o chamado criado neste navegador. '
-            'Para ver o histórico completo, crie sua conta de cliente.</p>'
-            '<a class="pub-button" href="/loja">Loja</a> '
+            f'<div class="request-meta">{"".join(meta)}</div>'
+            '<div class="pub-actions">'
+            f'<a class="pub-button" href="{_whatsapp_tracking_url(numero_os)}" target="_blank" '
+            'rel="noopener noreferrer">Acompanhar no WhatsApp</a>'
             '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
-            '</section>'
+            '</div></section>'
+            '<section><h2>Solicitação</h2>'
+            + (f'<div class="info-block"><span>Descrição</span><p>{_e(description)}</p></div>' if description else '')
+            + (f'<div class="info-block"><span>Endereço de atendimento</span><p>{_e(address_text)}</p></div>'
+               if address_text else '')
+            + request_items
+            + '</section>'
+            + followup_html
         )
     else:
         body = (
@@ -2157,10 +2328,11 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             if request_row is None:
                 return handler.pagina('Acompanhar chamado',
                     _status_page(authenticated=authenticated, semi=semi), session)
+            numero_os = str(request_row['numero_os'])
             return handler.pagina('Acompanhar chamado', _status_page(
-                numero_os=str(request_row['numero_os']),
-                status=str(request_row['status']),
-                authenticated=authenticated, semi=semi), session)
+                numero_os=numero_os, status=str(request_row['status']),
+                authenticated=authenticated, semi=semi,
+                details=_public_os_details(banco, numero_os)), session)
         query = track_query
         numero_os = str(query.get('os', [''])[0])[:40]
         if not numero_os:
@@ -2184,9 +2356,74 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 _status_page(authenticated=authenticated,
                              error='Chamado não encontrado.', semi=semi),
                 session, status=404)
+        numero_os = str(row['numero_os'])
         return handler.pagina('Acompanhar chamado', _status_page(
-            numero_os=str(row['numero_os']), status=str(row['status']),
-            authenticated=authenticated, semi=semi), session)
+            numero_os=numero_os, status=str(row['status']),
+            authenticated=authenticated, semi=semi,
+            details=_public_os_details(banco, numero_os)), session)
+    def _public_os_allowed(numero_os: str) -> bool:
+        if semi is not None:
+            with ext.db(banco) as connection:
+                row = connection.execute(
+                    """SELECT 1 FROM public_service_request_links l
+                         JOIN ordens_servico os ON os.id=l.os_id
+                        WHERE l.client_id=? AND os.numero_os=? LIMIT 1""",
+                    (int(semi['client_id']), numero_os)).fetchone()
+            return row is not None
+        cookie = handler.headers.get('Cookie', '')
+        for part in cookie.split(';'):
+            key, _, value = part.strip().partition('=')
+            if key == 'autoseg_public_os':
+                return value.strip() == numero_os
+        return False
+
+    if path == '/acompanhar/relatorio':
+        os_number = parse_qs(urlsplit(handler.path).query).get('os', [''])[0][:40]
+        if not os_number or not _public_os_allowed(os_number):
+            return handler.erro('Relatório não encontrado.', 404, session)
+        with ext.db(banco) as connection:
+            row = connection.execute(
+                'SELECT id FROM ordens_servico WHERE numero_os=?', (os_number,)).fetchone()
+        if row is None:
+            return handler.erro('Relatório não encontrado.', 404, session)
+        from officina.core import fluxo_os
+        documento = fluxo_os.ultimo_documento(banco, int(row['id']))
+        try:
+            if documento is None:
+                raise ValueError('Relatório não encontrado.')
+            from pathlib import Path as _Path
+            filename = _Path(fluxo_os.validar_pdf_publicado(documento))
+            return handler.send_bytes(filename.read_bytes(), 'application/pdf',
+                                      filename='relatorio.pdf', inline=True)
+        except Exception:
+            return handler.erro('Relatório não encontrado.', 404, session)
+    photo_match = re.fullmatch(r'/acompanhar/foto/([0-9]{1,19})', path)
+    if photo_match:
+        photo_id = int(photo_match.group(1))
+        query = parse_qs(urlsplit(handler.path).query)
+        os_number = query.get('os', [''])[0][:40]
+        if not os_number or not _public_os_allowed(os_number):
+            return handler.erro('Foto não encontrada.', 404, session)
+        with ext.db(banco) as connection:
+            photo = connection.execute(
+                """SELECT a.caminho, a.nome_original FROM os_anexos a
+                     JOIN ordens_servico os ON os.id=a.os_id
+                    WHERE a.id=? AND os.numero_os=?""",
+                (photo_id, os_number)).fetchone()
+        if photo is None:
+            return handler.erro('Foto não encontrada.', 404, session)
+        try:
+            if query.get('thumb') == ['1']:
+                return handler.send_bytes(ext.thumb_imagem(photo['caminho']), 'image/jpeg')
+            from pathlib import Path as _Path
+            caminho = _Path(photo['caminho']).resolve()
+            if not caminho.is_relative_to(ext.ANEXOS.resolve()) or not caminho.is_file():
+                raise ValueError('not found')
+            tipo = 'image/png' if caminho.suffix.lower() == '.png' else (
+                'image/webp' if caminho.suffix.lower() == '.webp' else 'image/jpeg')
+            return handler.send_bytes(caminho.read_bytes(), tipo)
+        except Exception:
+            return handler.erro('Foto não encontrada.', 404, session)
     if path == '/sobre':
         return handler.pagina('Sobre a AUTOSEG',
             _about_page(authenticated=authenticated, semi=semi), session)

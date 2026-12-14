@@ -620,6 +620,27 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Aberta', body)
         self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
         self.assertNotIn('Cliente Acompanhar', body)
+        self.assertIn('Cerca elétrica com estouro de tensão.', body)
+        self.assertIn('Urgência:', body)
+        self.assertIn('Sob orçamento', body)
+        self.assertIn('Pagamento:', body)
+        self.assertIn('Proprietário ou imobiliária', body)
+        self.assertIn('Acompanhar no WhatsApp', body)
+        self.assertNotIn('>Loja<', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            os_row = connection.execute(
+                'SELECT id FROM ordens_servico WHERE numero_os=?', (protocol,)).fetchone()
+            connection.execute(
+                """INSERT INTO os_encerramentos
+                   (os_id, situacao, motivo, relatorio, ator, prestador_id, encerrado_em)
+                   VALUES (?, 'Pendente', '', 'Diagnóstico técnico: cabo rompido.', 'Prestador', 1, '2026-12-14')""",
+                (os_row['id'],))
+        status, _headers, body = self.request(f'/acompanhar?os={protocol}')
+        self.assertEqual(200, status)
+        self.assertIn('Atendimento', body)
+        self.assertIn('Relatório técnico', body)
+        self.assertIn('Diagnóstico técnico: cabo rompido.', body)
         status, _headers, body = self.request('/acompanhar?os=OS-999999')
         self.assertEqual(404, status)
         self.assertIn('Chamado não encontrado.', body)
