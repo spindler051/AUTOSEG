@@ -239,7 +239,7 @@ def _logo_variant(filename: str, variant: str) -> str:
         markup = re.sub(r'\s+style="fill:#000000;fill-opacity:1"', '', markup)
         markup = _logo_group_fill(markup, 'auto', '#ffffff')
         markup = _logo_group_fill(markup, 'seg', '#ffc701')
-        detail = '#000000' if variant == 'light' else '#ffc701'
+        detail = 'var(--u-muted)' if variant == 'light' else '#ffc701'
         markup = _logo_group_fill(markup, 'tagline', detail)
         markup = _logo_group_fill(markup, 'rules', detail)
         markup = re.sub(r'\s+id="[^"]*"', '', markup)
