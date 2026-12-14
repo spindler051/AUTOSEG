@@ -623,6 +623,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/acompanhar?os=OS-999999')
         self.assertEqual(404, status)
         self.assertIn('Chamado não encontrado.', body)
+        status, _headers, body = self.request('/acompanhar?protocol=AS-F1F18A374994986D')
+        self.assertEqual(404, status)
+        self.assertIn('Chamado não encontrado.', body)
+        status, _headers, body = self.request('/pedido/recebido?protocol=AS-F1F18A374994986D')
+        self.assertEqual(404, status)
         with sqlite3.connect(self.database) as connection:
             payment = connection.execute(
                 'SELECT timing, method FROM public_service_request_payments').fetchone()

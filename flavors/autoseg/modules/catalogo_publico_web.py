@@ -2125,7 +2125,10 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                           semi=semi, data=preselect),
             session)
     if path == '/pedido/recebido':
-        numero_os = parse_qs(urlsplit(handler.path).query).get('os', [''])[0][:40]
+        receipt_query = parse_qs(urlsplit(handler.path).query)
+        if set(receipt_query) - {'os'}:
+            return handler.erro('Solicitação não encontrada.', 404, session)
+        numero_os = receipt_query.get('os', [''])[0][:40]
         with ext.db(banco) as connection:
             row = connection.execute(
                 """SELECT os.numero_os, os.status
@@ -2137,6 +2140,12 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Solicitação recebida', _receipt_page(
             str(row['numero_os']), str(row['status']), authenticated, semi), session)
     if path == '/acompanhar':
+        track_query = parse_qs(urlsplit(handler.path).query)
+        if 'protocol' in track_query or set(track_query) - {'os'}:
+            return handler.pagina('Acompanhar chamado',
+                _status_page(authenticated=authenticated,
+                             error='Chamado não encontrado.', semi=semi),
+                session, status=404)
         if semi is not None:
             with ext.db(banco) as connection:
                 request_row = connection.execute(
@@ -2152,7 +2161,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 numero_os=str(request_row['numero_os']),
                 status=str(request_row['status']),
                 authenticated=authenticated, semi=semi), session)
-        query = parse_qs(urlsplit(handler.path).query)
+        query = track_query
         numero_os = str(query.get('os', [''])[0])[:40]
         if not numero_os:
             cookie = handler.headers.get('Cookie', '')
