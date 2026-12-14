@@ -1629,10 +1629,21 @@ class PortalPrestador:
                     itens=[{'nome':n,'quantidade':q,'valor_unitario':v} for n,q,v in zip(normal(dados.get('material_nome[]',[])),normal(dados.get('material_qtd[]',[])),normal(dados.get('material_valor[]',[])))]
                 else:
                     itens=json.loads(dados.get('materiais_json') or '[]')
-                form=(f'<form method="post" action="/servicos/salvar" id="form-servico">{self.hidden(s)}'
+                foto_atual = str(dados.get('public_image') or '')
+                foto_preview = ''
+                if foto_atual:
+                    foto_preview = (f'<img src="/catalogo-publico/{esc(foto_atual)}" alt="Foto atual do serviço" '
+                                    'style="display:block;max-width:260px;max-height:160px;object-fit:cover;border-radius:10px;margin:0 0 10px">'
+                                    '<label class="foto-incluir"><input type="checkbox" name="remover_foto_publica" value="1"> Remover foto atual</label>')
+                form=(f'<form method="post" action="/servicos/salvar" id="form-servico" enctype="multipart/form-data">{self.hidden(s)}'
                    +f'<input type="hidden" name="servico_id" value="{identificador or ""}">'
                    +campos_escuros('Nome do serviço','nome',dados.get('nome') or '',required=True)
                    +textarea('Descrição para o cliente','descricao',dados.get('descricao') or '')
+                   +'<fieldset><legend>Foto do serviço na loja</legend>'
+                   +foto_preview
+                   +'<label for="foto-publica">Enviar foto (opcional)</label>'
+                   +'<input type="file" id="foto-publica" name="foto_publica" accept="image/jpeg,image/png,image/webp">'
+                   +'<p class="muted">JPG, PNG ou WEBP até 8 MB. Sem foto própria, a loja usa a foto padrão da categoria.</p></fieldset>'
                    +campos_escuros('Preço base da mão de obra (R$)','preco_servico',
                        dados.get('preco_servico',str((dados.get('preco_servico_centavos') or 0)/100).replace('.',',')),required=True)
                    +'<fieldset><legend>Materiais — opcionais</legend><p class="muted">Preencha os três campos, sem usar barras ou separadores. Remova linhas que não precisar.</p>'
@@ -4712,7 +4723,13 @@ class PortalPrestador:
                     if path=='/servicos/salvar':
                         if not s.get('admin'): raise PermissionError('Somente administradores podem alterar o catálogo.')
                         sid=str(d.get('servico_id','')).strip()
-                        try:catalogo.salvar(banco,d,int(sid) if sid else None)
+                        try:
+                            service_id=catalogo.salvar(banco,d,int(sid) if sid else None)
+                            if str(d.get('remover_foto_publica','')) in ('1','on'):
+                                catalogo.remover_imagem_publica(banco,service_id)
+                            upload=d.get('foto_publica')
+                            if isinstance(upload,tuple) and upload[1]:
+                                catalogo.salvar_imagem_publica(banco,service_id,upload)
                         except ValueError as e:return self.servico_form(s,int(sid) if sid else None,preenchimento=d,erro=str(e))
                         return self.redir('/servicos')
                     if len(partes)==3 and partes[0]=='servicos' and partes[1].isdigit() and partes[2]=='arquivar':

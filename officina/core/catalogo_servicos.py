@@ -9,6 +9,8 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 from datetime import datetime
 import json
+import re
+import secrets
 from officina.core import prestadores_ext as ext
 from officina.core import composicao
 from officina.core import pdf_identidade as marca
@@ -23,6 +25,71 @@ def instalar(banco):
           ativo INTEGER NOT NULL DEFAULT 1,
           criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL
         )''')
+
+
+def garantir_coluna_imagem_publica(banco):
+    with ext.db(banco) as c:
+        cols = {row['name'] for row in c.execute('PRAGMA table_info(catalogo_servicos)')}
+        if 'public_image' not in cols:
+            c.execute("ALTER TABLE catalogo_servicos ADD COLUMN public_image TEXT NOT NULL DEFAULT ''")
+
+
+_PUBLIC_IMAGE_NAME = re.compile(r'^servico-([0-9]{1,19})-[a-f0-9]{12}\.(jpg|png|webp)$')
+
+
+def _public_image_dir():
+    caminho = ext.BASE / 'catalogo_publico'
+    caminho.mkdir(parents=True, exist_ok=True)
+    return caminho
+
+
+def caminho_imagem_publica(nome):
+    if not isinstance(nome, str) or not _PUBLIC_IMAGE_NAME.fullmatch(nome):
+        return None
+    pasta = (ext.BASE / 'catalogo_publico').resolve()
+    arquivo = (pasta / nome).resolve()
+    if arquivo.parent != pasta or not arquivo.is_file():
+        return None
+    return arquivo
+
+
+def salvar_imagem_publica(banco, identificador, arquivo):
+    if not isinstance(arquivo, tuple) or len(arquivo) != 2:
+        raise ValueError('Selecione uma imagem válida.')
+    _nome_original, conteudo = arquivo
+    if not conteudo:
+        return ''
+    formato, extensao = ext.validar_imagem(conteudo)
+    servico = obter(banco, int(identificador))
+    if not servico:
+        raise ValueError('Serviço não encontrado.')
+    nome = f'servico-{int(identificador)}-{secrets.token_hex(6)}{extensao}'
+    pasta = _public_image_dir()
+    (pasta / nome).write_bytes(conteudo)
+    antigo = str(servico.get('public_image') or '')
+    with ext.db(banco) as c:
+        c.execute('UPDATE catalogo_servicos SET public_image=?,atualizado_em=? WHERE id=?',
+                  (nome, ext.agora(), int(identificador)))
+    if antigo and antigo != nome:
+        velho = caminho_imagem_publica(antigo)
+        if velho is not None:
+            try: velho.unlink()
+            except OSError: pass
+    return nome
+
+
+def remover_imagem_publica(banco, identificador):
+    servico = obter(banco, int(identificador))
+    if not servico:
+        raise ValueError('Serviço não encontrado.')
+    antigo = str(servico.get('public_image') or '')
+    with ext.db(banco) as c:
+        c.execute("UPDATE catalogo_servicos SET public_image='',atualizado_em=? WHERE id=?",
+                  (ext.agora(), int(identificador)))
+    velho = caminho_imagem_publica(antigo)
+    if velho is not None:
+        try: velho.unlink()
+        except OSError: pass
 
 
 def _centavos(valor, nome='Valor'):

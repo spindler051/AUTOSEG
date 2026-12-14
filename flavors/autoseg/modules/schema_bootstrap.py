@@ -9,6 +9,7 @@ from officina.core.banco import BANCO
 from officina.core import prestadores_ext as ext
 from officina.core import portal_negocios as negocios
 from officina.core import composicao
+from officina.core import catalogo_servicos
 from flavors.autoseg.modules import api_financeiro
 from flavors.autoseg.modules import feedback_portal
 from flavors.autoseg.modules import prestador_auth
@@ -96,6 +97,7 @@ def preparar_esquema_compartilhado(banco=None) -> str:
         version = next_version
 
     public_accounts.install(caminho)
+    catalogo_servicos.garantir_coluna_imagem_publica(caminho)
     composicao.instalar()
     return caminho
 

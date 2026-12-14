@@ -28,6 +28,8 @@ PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
 _WHATSAPP_URL = ('https://wa.me/5551992692007?text='
                  + quote('ola gostaria de saber sobre os serviços disponiveis'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
+_PUBLIC_UPLOAD_PATH = re.compile(
+    r'^/catalogo-publico/servico-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
 _ASSET_PATH = '/static/catalogo_publico.js'
 
 # Exact, same-origin image allowlist.  Do not turn this into a generic static
@@ -47,7 +49,8 @@ def is_detail_path(path: str) -> bool:
 
 
 def is_public_path(path: str) -> bool:
-    return path in PUBLIC_PATHS or is_detail_path(path) or path in _PUBLIC_IMAGES
+    return (path in PUBLIC_PATHS or is_detail_path(path)
+            or path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path)))
 
 
 def switch_enabled(banco: str) -> bool:
@@ -134,7 +137,8 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                 rows = connection.execute(
                     '''SELECT id, nome, ativo, published, public_category,
                               public_price_mode, quantity_unit,
-                              min_quantity, max_quantity, public_order
+                              min_quantity, max_quantity, public_order,
+                              public_image
                          FROM catalogo_servicos
                         WHERE ativo=1 AND published=1
                         ORDER BY public_order, nome COLLATE NOCASE, id
@@ -144,7 +148,8 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                 rows = connection.execute(
                     '''SELECT id, nome, ativo, published, public_category,
                               public_price_mode, quantity_unit,
-                              min_quantity, max_quantity, public_order
+                              min_quantity, max_quantity, public_order,
+                              public_image
                          FROM catalogo_servicos
                         WHERE ativo=1 AND published=1 AND id=?
                         LIMIT 1''', (int(identifier),)
@@ -169,6 +174,12 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     price_cents = int(quote['total'])
                     if price_cents < 0:
                         continue
+                public_image = str(row['public_image'] or '') if 'public_image' in row.keys() else ''
+                image_url = (_category_image_url(row['public_category'] or '', row['nome'] or '')
+                             if not public_image
+                             else '/catalogo-publico/' + public_image)
+                if public_image and catalogo.caminho_imagem_publica(public_image) is None:
+                    image_url = _category_image_url(row['public_category'] or '', row['nome'] or '')
                 services.append({
                     'id': service_id,
                     'name': str(row['nome'] or ''),
@@ -179,6 +190,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     'max_quantity': maximum,
                     'price_cents': price_cents,
                     'groups': groups.get(service_id, []),
+                    'image_url': image_url,
                 })
             except (KeyError, TypeError, ValueError, ArithmeticError):
                 # Malformed catalogue rows are not exposed as public content.
@@ -475,7 +487,10 @@ body.ui-app .public-site .pub-section-head > a { color: var(--pub-ink); font-siz
 .pub-family-marker { width: 18px; height: 2px; flex: 0 0 18px; background: var(--pub-accent); }
 body.ui-app .public-site .pub-family h3 { font-size: 16px; }
 .pub-family p { max-width: 30ch; font-size: 12px; }
-.pub-card { display: flex; flex-direction: column; min-height: 195px; padding: 20px; gap: 14px; }
+.pub-card { display: flex; flex-direction: column; min-height: 195px; padding: 0; gap: 0; overflow: hidden; }
+.pub-card-image { display: block; width: 100%; aspect-ratio: 1.72 / 1; height: auto; object-fit: cover; background: var(--pub-surface-raised); border-bottom: 1px solid var(--pub-line); }
+.pub-card-body { display: flex; flex: 1; flex-direction: column; padding: 20px; gap: 14px; }
+.pub-detail-image { display: block; width: 100%; max-height: 360px; aspect-ratio: 1.72 / 1; object-fit: cover; border: 1px solid var(--pub-line); border-radius: 10px; margin: 0 0 20px; background: var(--pub-surface-raised); }
 .pub-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pub-category { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .pub-card-number { color: var(--pub-muted); font: 500 11px/1 var(--u-mono, ui-monospace, monospace); }
@@ -606,7 +621,8 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .pub-family-image { aspect-ratio: 1.95 / 1; }
   .pub-family-copy { min-height: 0; padding: 14px 15px 16px; }
-  .pub-card { min-height: 0; padding: 17px; gap: 12px; }
+  .pub-card { min-height: 0; }
+  .pub-card-body { padding: 17px; gap: 12px; }
   .pub-card-foot { align-items: center; }
   .pub-page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 18px; }
   .pub-page-kpi { width: 100%; justify-content: space-between; }
@@ -839,8 +855,12 @@ def _service_card(service: dict[str, Any], index: int = 0) -> str:
     price_label = _money(service['price_cents'])
     price_note = ('Valor de referência DEV' if service['price_cents'] is not None
                   and 'referência dev' in service['name'].casefold() else '')
+    image = service.get('image_url') or _category_image_url(
+        service.get('category') or '', service.get('name') or '')
     return (
         '<article class="pub-card">'
+        f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
+        '<div class="pub-card-body">'
         '<div class="pub-card-top">'
         f'<span class="pub-category">{_e(service["category"] or "Serviço")}</span>'
         f'<span class="pub-card-number">{index + 1:02d}</span></div>'
@@ -850,7 +870,7 @@ def _service_card(service: dict[str, Any], index: int = 0) -> str:
         f'<span class="pub-price-caption">{_e(price_note)}</span>'
         '</div>'
         f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
-        'Ver detalhes <span aria-hidden="true">→</span></a></div></article>'
+        'Ver detalhes <span aria-hidden="true">→</span></a></div></div></article>'
     )
 
 
@@ -1032,6 +1052,7 @@ def _detail(service: dict[str, Any], authenticated: bool = False) -> str:
         f'data-unit="{_e(service["unit"])}"><p class="pub-breadcrumb">'
         '<a href="/servicos">Serviços</a> / Detalhes</p>'
         '<div class="pub-detail-shell"><div class="pub-detail-copy">'
+        f'<img class="pub-detail-image" src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" alt="" decoding="async">'
         f'<p class="pub-kicker">{_e(service["category"] or "Serviço")}</p>'
         f'<h1>{_e(service["name"])}</h1>'
         f'<div class="pub-detail-meta"><span>Quantidade: {quantity_min}–{quantity_max} '
@@ -1288,7 +1309,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     cards = []
     for service in services:
         label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
-        image = _category_image_url(service['category'], service['name'])
+        image = service.get('image_url') or _category_image_url(service['category'], service['name'])
         is_checked = ' checked' if int(service['id']) in checked else ''
         cards.append(
             '<label class="pub-request-item">'
@@ -1673,6 +1694,16 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.send_bytes(image_path.read_bytes(), image[1])
         except OSError:
             return handler.erro('Imagem não encontrada.', 404, None)
+    if _PUBLIC_UPLOAD_PATH.fullmatch(path):
+        arquivo = catalogo.caminho_imagem_publica(path.rsplit('/', 1)[-1])
+        if arquivo is not None:
+            tipo = {'jpg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'}[
+                arquivo.suffix.lstrip('.').lower()]
+            try:
+                return handler.send_bytes(arquivo.read_bytes(), tipo)
+            except OSError:
+                pass
+        return handler.erro('Imagem não encontrada.', 404, None)
     semi = None if authenticated else public_accounts.from_request(handler, banco)
     if path == '/criar-conta':
         if semi is not None and semi['status'] == 'semi':

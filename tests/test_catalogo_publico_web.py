@@ -244,6 +244,48 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Sob orçamento', body)
         self.assertNotIn('R$ 0,00', body)
 
+    def test_service_cards_have_photos_with_fallback_and_provider_upload(self):
+        status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('class="pub-card-image"', body)
+        self.assertIn('/catalogo-publico/interfones.png', body)
+        self.assertIn('/catalogo-publico/cerca-eletrica.png', body)
+
+        status, _headers, body = self.request(
+            f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('name="foto_publica"', body)
+        self.assertIn('enctype="multipart/form-data"', body)
+
+        from io import BytesIO
+        from PIL import Image
+        from officina.core import catalogo_servicos as catalogo
+        buffer = BytesIO()
+        Image.new('RGB', (320, 200), (255, 212, 0)).save(buffer, format='PNG')
+        filename = catalogo.salvar_imagem_publica(
+            self.database, self.fixed_id, ('foto.png', buffer.getvalue()))
+        self.assertRegex(filename, r'^servico-[0-9]+-[a-f0-9]{12}\.png$')
+        url = '/catalogo-publico/' + filename
+        status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn(url, body)
+        status, headers, image = self.request(url)
+        self.assertEqual(200, status)
+        self.assertEqual('image/png', headers['Content-Type'])
+        self.assertGreater(len(image), 100)
+        from flavors.autoseg.modules import catalogo_publico_web
+        self.assertTrue(catalogo_publico_web.is_public_path(url))
+        self.assertFalse(catalogo_publico_web.is_public_path(
+            '/catalogo-publico/../branding/logo.png'))
+        status, _headers, body = self.request(f'/servicos/{self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertIn('class="pub-detail-image"', body)
+        self.assertIn(url, body)
+        catalogo.remover_imagem_publica(self.database, self.fixed_id)
+        status, _headers, body = self.request('/servicos')
+        self.assertNotIn(url, body)
+        self.assertIn('/catalogo-publico/interfones.png', body)
+
     def test_cart_shell_and_same_origin_javascript_security_headers(self):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
