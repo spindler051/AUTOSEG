@@ -1502,7 +1502,29 @@ def _format_phone(phone: str) -> str:
     return str(phone or "")
 
 
-def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> str:
+def _account_tracking(banco: str, semi: dict) -> list[dict[str, Any]]:
+    entries = []
+    with ext.db(banco) as connection:
+        rows = connection.execute(
+            """SELECT os.numero_os, os.status
+                 FROM public_service_request_links l
+                 JOIN ordens_servico os ON os.id=l.os_id
+                WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
+            (int(semi['client_id']),)).fetchall()
+    for row in rows:
+        numero_os = str(row['numero_os'] or '')
+        if not numero_os:
+            continue
+        entries.append({
+            'numero_os': numero_os,
+            'status': str(row['status'] or ''),
+            'details': _public_os_details(banco, numero_os) or {},
+        })
+    return entries
+
+
+def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
+                  tracking: list[dict[str, Any]] | None = None) -> str:
     values = data or {}
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     full = semi.get("status") == "full"
@@ -1532,8 +1554,32 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
             '</form></section>'
         )
     status_label = 'Conta completa' if full else 'Conta simplificada'
+    tracker_items = []
+    for entry in tracking or []:
+        numero = entry['numero_os']
+        status_text = entry.get('status') or 'Pendente'
+        tracker_items.append(
+            f'<article class="account-track-item" data-account-os="{_e(numero)}">'
+            + _tracking_detail_sections(numero, status_text, entry.get('details') or {})
+            + '</article>')
+    if tracker_items:
+        tracker = (
+            '<aside class="account-tracker" aria-label="Acompanhamento dos chamados">'
+            '<div class="account-tracker-head"><h2>Acompanhamento</h2>'
+            '<p class="pub-request-help">Status dos seus chamados.</p></div>'
+            + ''.join(tracker_items) + '</aside>'
+        )
+    else:
+        tracker = (
+            '<aside class="account-tracker" aria-label="Acompanhamento dos chamados">'
+            '<section class="account-track-empty"><h2>Acompanhamento</h2>'
+            '<p class="pub-request-help">Você ainda não abriu nenhum chamado.</p>'
+            '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
+            '</div></section></aside>'
+        )
     content = (
         _REQUEST_CSS + '<div class="pub-request account-page">'
+        '<div class="account-layout"><div class="account-main">'
         '<div class="account-head">'
         '<div><h1>' + _e(semi["display_name"]) + '</h1>'
         f'<p class="account-sub">{status_label} · {_e(_format_phone(semi["phone_normalized"]))}</p></div></div>'
@@ -1545,6 +1591,7 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
         '</div>'
         + '<form method="post" action="/conta/sair" class="account-logout">'
         '<button class="pub-link-button" type="submit">Sair desta conta</button></form>'
+        + '</div>' + tracker + '</div>'
         '</div>'
     )
     return _frame(content, 'home', False, semi, footer_cta=True)
@@ -1670,6 +1717,21 @@ body.ui-app .public-site .pub-auth-option:hover { border-color: var(--pub-accent
 .pub-auth-option-icon .pub-nav-icon { width: 20px; height: 20px; }
 .pub-auth-option strong { display: block; font-size: 15px; line-height: 1.25; }
 .pub-auth-option small { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 12px; line-height: 1.45; }
+.account-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .95fr); gap: 24px; align-items: start; }
+.account-main { min-width: 0; }
+.account-tracker { min-width: 0; display: grid; gap: 14px; }
+.account-tracker-head h2 { margin: 0 0 4px; }
+.account-track-item { padding: 18px; border: 1px solid var(--pub-line); border-radius: 14px; background: var(--pub-surface); }
+.account-track-item > section { margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.account-track-item > .pub-request-success { margin: 0; padding: 0; text-align: left; }
+.account-track-item .pub-request-success h1 { font-size: 24px; margin-bottom: 6px; }
+.account-track-item .pub-actions { margin-top: 12px; }
+.account-track-empty { padding: 20px; border: 1px solid var(--pub-line); border-radius: 14px; background: var(--pub-surface); }
+.account-track-empty h2 { margin: 0 0 4px; }
+.tracking-os-switcher { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+body.ui-app .public-site .tracking-os-link { display: inline-flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--pub-line); border-radius: 9px; background: var(--pub-surface); color: var(--pub-ink); font-size: 12px; }
+body.ui-app .public-site .tracking-os-link span { color: var(--pub-muted); font-size: 11px; }
+body.ui-app .public-site .tracking-os-link.active { border-color: var(--pub-accent); background: var(--pub-surface-raised); }
 .account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 22px; }
 .account-head h1 { margin: 0 0 5px; font-size: clamp(28px, 4vw, 42px); }
 .account-sub { margin: 0; color: var(--pub-muted); font-size: 12px; }
@@ -1732,6 +1794,10 @@ body.ui-app .public-site .payment-option input { width: 17px; height: 17px; min-
 @media (max-width: 620px) { .payment-options { grid-template-columns: 1fr; } }
 .pub-request-success { text-align: center; padding: 44px 24px; border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); }
 .pub-request-success .pub-request-os { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
+@media (max-width: 760px) {
+  .account-layout { grid-template-columns: minmax(0, 1fr); }
+  .account-tracker { order: -1; }
+}
 @media (max-width: 700px) {
   .pub-request section { padding: 17px; border-radius: 13px; }
   .pub-request-items { grid-template-columns: 1fr; }
@@ -2007,123 +2073,140 @@ def _public_os_details(banco: str, numero_os: str) -> dict | None:
     }
 
 
+def _tracking_detail_sections(numero_os: str, status_text: str, info: dict) -> str:
+    os_data = info.get('os') or {}
+    request = info.get('request') or {}
+    urgency = str(os_data.get('urgencia') or 'Normal')
+    opened = str(os_data.get('data_abertura') or '')
+    closed = str(os_data.get('data_conclusao') or '')
+    description = str(request.get('notes') or os_data.get('descricao') or '')
+    payment = info.get('payment') or ''
+    items = info.get('items') or []
+    item_rows = []
+    for item in items:
+        qty = int(item.get('quantity') or 1)
+        unit = str(item.get('unit_snapshot') or 'un')
+        name = str(item.get('name_snapshot') or '')
+        if item.get('price_mode_snapshot') == 'fixo' and item.get('total_cents') is not None:
+            price = _money(int(item['total_cents']))
+        else:
+            price = 'Sob orçamento'
+        item_rows.append(
+            f'<li><span>{qty} {_e(unit)} · {_e(name)}</span><strong>{_e(price)}</strong></li>')
+    request_items = (f'<ul class="request-items-list">{"".join(item_rows)}</ul>'
+                     if item_rows else '')
+    address_parts = []
+    if request:
+        street = ' '.join(x for x in (str(request.get('street') or '').strip(),
+                                      str(request.get('number') or '').strip()) if x)
+        if street:
+            address_parts.append(street)
+        extra = str(request.get('complement') or '').strip()
+        if extra:
+            address_parts.append(extra)
+        district = str(request.get('neighborhood') or '').strip()
+        if district:
+            address_parts.append(district)
+        city = str(request.get('city') or '').strip()
+        state = str(request.get('state') or '').strip()
+        if city:
+            address_parts.append(city + (f'/{state}' if state else ''))
+        cep = str(request.get('postal_code') or '').strip()
+        if cep:
+            address_parts.append('CEP ' + cep)
+    address_text = ' · '.join(address_parts)
+    meta = [f'<span>Urgência: <strong>{_e(urgency)}</strong></span>']
+    if opened:
+        meta.append(f'<span>Aberta em: <strong>{_e(opened[:16])}</strong></span>')
+    if closed:
+        meta.append(f'<span>Encerrada em: <strong>{_e(closed[:16])}</strong></span>')
+    if payment:
+        meta.append(f'<span>Pagamento: <strong>{_e(payment)}</strong></span>')
+    followup = []
+    original = info.get('solicitacao_original') or ''
+    if original and original != description:
+        followup.append(
+            '<div class="info-block"><span>Solicitação original</span>'
+            f'<p>{_e(original)}</p></div>')
+    report = str((info.get('encerramento') or {}).get('relatorio') or '')
+    draft = info.get('rascunho') or ''
+    report_text = report or draft
+    if report_text:
+        label = 'Relatório técnico' if report else 'Relatório técnico em andamento'
+        followup.append(
+            f'<div class="info-block"><span>{label}</span>'
+            f'<p>{_e(report_text)}</p></div>')
+    reason = str((info.get('encerramento') or {}).get('motivo') or '')
+    if reason:
+        followup.append(
+            '<div class="info-block"><span>Motivo</span>'
+            f'<p>{_e(reason)}</p></div>')
+    photos = info.get('photos') or []
+    if photos:
+        photo_links = ''.join(
+            f'<a href="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}" target="_blank" '
+            'rel="noopener noreferrer">'
+            f'<img src="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}&thumb=1" '
+            f'alt="{_e(photo.get("nome_original") or "Foto do atendimento")}" loading="lazy"></a>'
+            for photo in photos)
+        followup.append(
+            '<div class="info-block"><span>Fotos</span>'
+            f'<div class="request-photo-grid">{photo_links}</div></div>')
+    if info.get('pdf'):
+        followup.append(
+            '<div class="info-block"><span>Relatório em PDF</span>'
+            f'<a class="pub-button secondary" href="/acompanhar/relatorio?os={quote(numero_os)}" '
+            'target="_blank" rel="noopener noreferrer">Abrir relatório PDF</a></div>')
+    followup_html = ''
+    if status_text != 'Aberta' or followup:
+        followup_html = (
+            '<section><h2>Atendimento</h2>'
+            + (''.join(followup) if followup else
+               '<p class="pub-request-help">Ainda não há relatório ou documentos disponíveis.</p>')
+            + '</section>'
+        )
+    return (
+        '<section class="pub-request-success request-status-head">'
+        '<p class="pub-kicker">Acompanhar chamado</p>'
+        f'<h1>{_e(status_text)}</h1>'
+        f'<p class="pub-request-os">{_e(numero_os)}</p>'
+        f'<div class="request-meta">{"".join(meta)}</div>'
+        '<div class="pub-actions">'
+        f'<a class="pub-button" href="{_whatsapp_tracking_url(numero_os)}" target="_blank" '
+        'rel="noopener noreferrer">' + _whatsapp_icon() + 'Acompanhar no WhatsApp</a>'
+        '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
+        '</div></section>'
+        '<section><h2>Solicitação</h2>'
+        + (f'<div class="info-block"><span>Descrição</span><p>{_e(description)}</p></div>' if description else '')
+        + (f'<div class="info-block"><span>Endereço de atendimento</span><p>{_e(address_text)}</p></div>'
+           if address_text else '')
+        + request_items
+        + '</section>'
+        + followup_html
+    )
+
+
 def _status_page(*, numero_os: str = '', status: str = '',
                  authenticated: bool = False, error: str = '',
-                 semi: dict | None = None, details: dict | None = None) -> str:
+                 semi: dict | None = None, details: dict | None = None,
+                 os_list: list[dict[str, str]] | None = None) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     if numero_os:
         info = details or {}
         os_data = info.get('os') or {}
-        request = info.get('request') or {}
         status_text = status or str(os_data.get('status') or 'Solicitação recebida')
-        urgency = str(os_data.get('urgencia') or 'Normal')
-        opened = str(os_data.get('data_abertura') or '')
-        closed = str(os_data.get('data_conclusao') or '')
-        description = str(request.get('notes') or os_data.get('descricao') or '')
-        payment = info.get('payment') or ''
-        items = info.get('items') or []
-        item_rows = []
-        for item in items:
-            qty = int(item.get('quantity') or 1)
-            unit = str(item.get('unit_snapshot') or 'un')
-            name = str(item.get('name_snapshot') or '')
-            if item.get('price_mode_snapshot') == 'fixo' and item.get('total_cents') is not None:
-                price = _money(int(item['total_cents']))
-            else:
-                price = 'Sob orçamento'
-            item_rows.append(
-                f'<li><span>{qty} {_e(unit)} · {_e(name)}</span><strong>{_e(price)}</strong></li>')
-        request_items = (f'<ul class="request-items-list">{"".join(item_rows)}</ul>'
-                         if item_rows else '')
-        address_parts = []
-        if request:
-            street = ' '.join(x for x in (str(request.get('street') or '').strip(),
-                                          str(request.get('number') or '').strip()) if x)
-            if street:
-                address_parts.append(street)
-            extra = str(request.get('complement') or '').strip()
-            if extra:
-                address_parts.append(extra)
-            district = str(request.get('neighborhood') or '').strip()
-            if district:
-                address_parts.append(district)
-            city = str(request.get('city') or '').strip()
-            state = str(request.get('state') or '').strip()
-            if city:
-                address_parts.append(city + (f'/{state}' if state else ''))
-            cep = str(request.get('postal_code') or '').strip()
-            if cep:
-                address_parts.append('CEP ' + cep)
-        address_text = ' · '.join(address_parts)
-        meta = [f'<span>Urgência: <strong>{_e(urgency)}</strong></span>']
-        if opened:
-            meta.append(f'<span>Aberta em: <strong>{_e(opened[:16])}</strong></span>')
-        if closed:
-            meta.append(f'<span>Encerrada em: <strong>{_e(closed[:16])}</strong></span>')
-        if payment:
-            meta.append(f'<span>Pagamento: <strong>{_e(payment)}</strong></span>')
-        followup = []
-        original = info.get('solicitacao_original') or ''
-        if original and original != description:
-            followup.append(
-                '<div class="info-block"><span>Solicitação original</span>'
-                f'<p>{_e(original)}</p></div>')
-        report = str((info.get('encerramento') or {}).get('relatorio') or '')
-        draft = info.get('rascunho') or ''
-        report_text = report or draft
-        if report_text:
-            label = 'Relatório técnico' if report else 'Relatório técnico em andamento'
-            followup.append(
-                f'<div class="info-block"><span>{label}</span>'
-                f'<p>{_e(report_text)}</p></div>')
-        reason = str((info.get('encerramento') or {}).get('motivo') or '')
-        if reason:
-            followup.append(
-                '<div class="info-block"><span>Motivo</span>'
-                f'<p>{_e(reason)}</p></div>')
-        photos = info.get('photos') or []
-        if photos:
-            photo_links = ''.join(
-                f'<a href="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}" target="_blank" '
-                'rel="noopener noreferrer">'
-                f'<img src="/acompanhar/foto/{int(photo["id"])}?os={quote(numero_os)}&thumb=1" '
-                f'alt="{_e(photo.get("nome_original") or "Foto do atendimento")}" loading="lazy"></a>'
-                for photo in photos)
-            followup.append(
-                '<div class="info-block"><span>Fotos</span>'
-                f'<div class="request-photo-grid">{photo_links}</div></div>')
-        if info.get('pdf'):
-            followup.append(
-                '<div class="info-block"><span>Relatório em PDF</span>'
-                f'<a class="pub-button secondary" href="/acompanhar/relatorio?os={quote(numero_os)}" '
-                'target="_blank" rel="noopener noreferrer">Abrir relatório PDF</a></div>')
-        followup_html = ''
-        if status_text != 'Aberta' or followup:
-            followup_html = (
-                '<section><h2>Atendimento</h2>'
-                + (''.join(followup) if followup else
-                   '<p class="pub-request-help">Ainda não há relatório ou documentos disponíveis.</p>')
-                + '</section>'
-            )
-        body = (
-            '<section class="pub-request-success request-status-head">'
-            '<p class="pub-kicker">Acompanhar chamado</p>'
-            f'<h1>{_e(status_text)}</h1>'
-            f'<p class="pub-request-os">{_e(numero_os)}</p>'
-            f'<div class="request-meta">{"".join(meta)}</div>'
-            '<div class="pub-actions">'
-            f'<a class="pub-button" href="{_whatsapp_tracking_url(numero_os)}" target="_blank" '
-            'rel="noopener noreferrer">' + _whatsapp_icon() + 'Acompanhar no WhatsApp</a>'
-            '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
-            '</div></section>'
-            '<section><h2>Solicitação</h2>'
-            + (f'<div class="info-block"><span>Descrição</span><p>{_e(description)}</p></div>' if description else '')
-            + (f'<div class="info-block"><span>Endereço de atendimento</span><p>{_e(address_text)}</p></div>'
-               if address_text else '')
-            + request_items
-            + '</section>'
-            + followup_html
-        )
+        switcher = ''
+        if os_list and len(os_list) > 1:
+            links = ''.join(
+                '<a class="tracking-os-link' +
+                (' active' if str(row.get('numero_os')) == numero_os else '') +
+                f'" href="/acompanhar?os={quote(str(row.get("numero_os") or ""))}">'
+                f'<strong>{_e(row.get("numero_os"))}</strong>'
+                f'<span>{_e(str(row.get("status") or "").lower())}</span></a>'
+                for row in os_list)
+            switcher = ('<nav class="tracking-os-switcher" aria-label="Seus chamados">'
+                        + links + '</nav>')
+        body = switcher + _tracking_detail_sections(numero_os, status_text, info)
     else:
         body = (
             '<section class="pub-request-success" data-public-status-empty>'
@@ -2378,20 +2461,23 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
         if str(data.get('senha') or '') != str(data.get('confirmar_senha') or ''):
             return handler.pagina(
                 'Minha conta',
-                _account_page(semi, error='A confirmação da senha não corresponde.', data=data),
+                _account_page(semi, error='A confirmação da senha não corresponde.', data=data,
+                              tracking=_account_tracking(banco, semi)),
                 session, status=400)
         try:
             result = public_accounts.upgrade_self(banco, semi, data)
         except ValueError as error:
             return handler.pagina(
-                'Minha conta', _account_page(semi, error=str(error), data=data),
+                'Minha conta', _account_page(semi, error=str(error), data=data,
+                              tracking=_account_tracking(banco, semi)),
                 session, status=400)
         token = public_accounts.full_session_token(banco, result['public_account_id'])
         if token is None:
             return handler.pagina(
                 'Minha conta',
                 _account_page(public_accounts.by_id(banco, semi['id']),
-                              error='Conta atualizada, mas não foi possível iniciar a sessão. Entre pelo login.'),
+                              error='Conta atualizada, mas não foi possível iniciar a sessão. Entre pelo login.',
+                              tracking=_account_tracking(banco, semi)),
                 session, status=400)
         cookies = (
             public_accounts.clear_cookie(secure),
@@ -2538,7 +2624,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
     if path == '/conta':
         if semi is None:
             return handler.pagina('Minha conta', _account_chooser_page(), session)
-        return handler.pagina('Minha conta', _account_page(semi), session)
+        return handler.pagina('Minha conta',
+            _account_page(semi, tracking=_account_tracking(banco, semi)), session)
     if path == '/pedido/novo':
         query = parse_qs(urlsplit(handler.path).query)
         selected = [value for value in query.get('item', []) if str(value).isdigit()]
@@ -2590,20 +2677,25 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 session, status=404)
         if semi is not None:
             with ext.db(banco) as connection:
-                request_row = connection.execute(
+                rows = connection.execute(
                     """SELECT os.numero_os, os.status
                          FROM public_service_request_links l
                          JOIN ordens_servico os ON os.id=l.os_id
-                        WHERE l.client_id=? ORDER BY l.request_id DESC LIMIT 1""",
-                    (int(semi['client_id']),)).fetchone()
-            if request_row is None:
+                        WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
+                    (int(semi['client_id']),)).fetchall()
+            os_list = [{'numero_os': str(row['numero_os']), 'status': str(row['status'] or '')}
+                       for row in rows]
+            if not os_list:
                 return handler.pagina('Acompanhar chamado',
                     _status_page(authenticated=authenticated, semi=semi), session)
-            numero_os = str(request_row['numero_os'])
+            wanted_os = str(track_query.get('os', [''])[0])[:40]
+            selected = next((row for row in os_list if row['numero_os'] == wanted_os),
+                            os_list[0])
+            numero_os = selected['numero_os']
             return handler.pagina('Acompanhar chamado', _status_page(
-                numero_os=numero_os, status=str(request_row['status']),
+                numero_os=numero_os, status=selected['status'],
                 authenticated=authenticated, semi=semi,
-                details=_public_os_details(banco, numero_os)), session)
+                details=_public_os_details(banco, numero_os), os_list=os_list), session)
         query = track_query
         numero_os = str(query.get('os', [''])[0])[:40]
         if not numero_os:

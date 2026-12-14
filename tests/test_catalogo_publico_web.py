@@ -891,6 +891,21 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertEqual(connection.execute(
                 'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
                 ('51955554444',)).fetchone()[0], 1)
+            numbers = [row[0] for row in connection.execute(
+                'SELECT numero_os FROM ordens_servico ORDER BY id')]
+        with opener.open(self.base + '/conta', timeout=20) as response:
+            account_page = response.read().decode('utf-8', 'replace')
+        self.assertIn('class="account-layout"', account_page)
+        self.assertIn('class="account-tracker"', account_page)
+        self.assertIn('Acompanhamento', account_page)
+        self.assertIn('Interfone sem áudio.', account_page)
+        for number in numbers:
+            self.assertIn(number, account_page)
+        with opener.open(self.base + '/acompanhar', timeout=20) as response:
+            tracking_page = response.read().decode('utf-8', 'replace')
+        self.assertIn('class="tracking-os-switcher"', tracking_page)
+        for number in numbers:
+            self.assertIn(f'/acompanhar?os={number}', tracking_page)
 
     def test_semi_account_upgrade_unlocks_full_client_sidebar(self):
         opener, _cookies = self._opener()
