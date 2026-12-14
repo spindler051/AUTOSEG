@@ -251,6 +251,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Serviço selecionado', page)
         self.assertLess(page.index('Serviço selecionado'), page.index('Descreva o que você precisa'))
         self.assertIn('readonly', page)
+        selected_block = page.split('data-selected-list', 1)[1].split('Descreva o que você precisa', 1)[0]
+        self.assertIn('name="urgencia"', selected_block)
+        self.assertIn('data-urgency-slot="description"></div>', page)
         self.assertIn('name="alterar_texto"', page)
         self.assertRegex(page, r'<textarea name="descricao"[^>]*readonly[^>]*>Troca de interfone')
         self.assertIn('initRequestSelection', self.request('/static/catalogo_publico.js')[2])
@@ -341,7 +344,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=11', body)
+        self.assertIn('/static/catalogo_publico.js?v=12', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -469,6 +472,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('data-public-request-form', body)
         self.assertIn('name="request_key"', body)
+        request_html = body.split('class="pub-request request-flow"', 1)[1]
+        description_block = request_html.split('Descreva o que você precisa', 1)[1].split('</section>', 1)[0]
+        self.assertIn('name="urgencia"', description_block)
+        self.assertIn('data-urgency-slot="selected"></div>', request_html)
         self.assertIn('Olhe, o que você precisa?', body)
         self.assertIn('name="payment_method"', body)
         self.assertIn('Proprietário ou imobiliária', body)

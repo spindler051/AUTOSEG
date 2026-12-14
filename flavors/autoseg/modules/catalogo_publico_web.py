@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=11" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=12" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1582,6 +1582,9 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         f'<option value="{value}"{" selected" if selected_urgency == value else ""}>{value}</option>'
         for value in ('Baixa', 'Normal', 'Alta')
     )
+    urgency_html = ('<div class="pub-request-fields urgency-field" data-urgency-field '
+                    'style="margin-top:14px"><label>Urgência'
+                    f'<select name="urgencia">{urgency_options}</select></label></div>')
     payment_options = ''.join(
         f'<option value="{_e(value)}"{" selected" if selected_payment == value else ""}>{_e(value)}</option>'
         for value in ('Proprietário ou imobiliária', 'PIX', 'Cartão de crédito',
@@ -1627,7 +1630,10 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         + '><h2>Serviço selecionado</h2>'
         '<p class="pub-request-help">Este serviço será incluído no chamado. '
         'Marque outro abaixo se precisar.</p>'
-        f'<div class="request-selected-grid">{selected_cards}</div></section>'
+        f'<div class="request-selected-grid">{selected_cards}</div>'
+        '<div data-urgency-slot="selected">'
+        + (urgency_html if selected_services else '')
+        + '</div></section>'
         '<section><h2><span>1</span> Descreva o que você precisa</h2>'
         '<p class="pub-request-help">Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
         f'<textarea name="descricao" maxlength="2000" required '
@@ -1639,8 +1645,9 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
            if selected_services else
            '<label class="pub-request-alter" data-alter-wrap hidden><input type="checkbox" '
            'name="alterar_texto" value="1" data-alter-text> Alterar texto</label>')
-        + '<div class="pub-request-fields" style="margin-top:14px"><label>Urgência'
-        + f'<select name="urgencia">{urgency_options}</select></label></div></section>'
+        + '<div data-urgency-slot="description">'
+        + ('' if selected_services else urgency_html)
+        + '</div></section>'
         '<section><h2><span>2</span> Pagamento</h2>'
         '<div class="pub-request-fields"><label>Forma de pagamento'
         '<select name="payment_method" data-payment-method required><option value="">Selecione</option>'

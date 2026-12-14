@@ -481,6 +481,9 @@
     const alterWrap = document.querySelector('[data-alter-wrap]');
     const alter = document.querySelector('[data-alter-text]');
     const textarea = form.querySelector('textarea[name="descricao"]');
+    const urgency = document.querySelector('[data-urgency-field]');
+    const urgencySelected = document.querySelector('[data-urgency-slot="selected"]');
+    const urgencyDescription = document.querySelector('[data-urgency-slot="description"]');
     if (!picks.length) return;
     let lastAuto = '';
     const checked = () => picks.filter((item) => item.checked);
@@ -497,6 +500,10 @@
         ? 'Confira o serviço selecionado e complete os dados do chamado.'
         : 'Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.';
       if (alterWrap) alterWrap.hidden = !has;
+      if (urgency) {
+        const slot = has ? urgencySelected : urgencyDescription;
+        if (slot && urgency.parentElement !== slot) slot.appendChild(urgency);
+      }
       if (textarea) {
         if (has && !manual) {
           const auto = names();
