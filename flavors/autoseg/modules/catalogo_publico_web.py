@@ -468,6 +468,9 @@ body.ui-app footer.pub-footer .pub-footer-inner {
 body.ui-app .pub-footer-brand p {
   max-width: 34ch; margin: 18px 0 0; color: var(--f-muted); font-size: 14px; line-height: 1.6;
 }
+body.ui-app .pub-footer-brand p.pub-footer-open-source {
+  max-width: 38ch; margin-top: 14px; color: var(--f-muted); font-size: 12px; line-height: 1.6;
+}
 
 .pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
 body.ui-app .pub-footer-col h3 {
@@ -1482,7 +1485,9 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
         '<section class="pub-footer-brand">'
         '<div class="pub-footer-brand-mark">' + _logo_svg() + '</div>'
         '<p>Automação e segurança para portões, CFTV, cercas elétricas, alarmes, '
-        'portas automáticas e interfones.</p></section>'
+        'portas automáticas e interfones.</p>'
+        '<p class="pub-footer-open-source">O Software AUTOSEG é gratuito e open source. '
+        'Utilize, modifique e melhore-o, e compartilhe suas melhorias conosco apenas se quiser.</p></section>'
         '<div class="pub-footer-cols">'
         '<section class="pub-footer-col"><h3>Serviços</h3>'
         + service_links +
