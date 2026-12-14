@@ -394,9 +394,9 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
   min-height: 360px;
   overflow: hidden;
   padding: clamp(30px, 5vw, 62px);
-  border: 1px solid var(--pub-line);
+  border: 1px solid var(--pub-surface);
   border-radius: 10px;
-  background: #111;
+  background: var(--pub-surface);
   color: var(--pub-ink);
 }
 .pub-hero::before {
@@ -422,6 +422,7 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
 }
 html[data-tema="claro"] body.ui-app .public-site .pub-hero {
   --pub-hero-fade: linear-gradient(90deg, rgba(255,254,250,.96) 0%, rgba(255,254,250,.84) 40%, rgba(255,254,250,.18) 72%, rgba(255,254,250,.02) 100%);
+  border-color: #fff;
 }
 .pub-hero-copy { position: relative; z-index: 2; max-width: min(620px, 58%); }
 .pub-hero-copy { position: relative; min-width: 0; }
