@@ -108,7 +108,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.client_password, 'client@example.test')
         accounts.migrate_legacy(self.database, dry_run=False)
 
-        self.env = patch.dict(os.environ, {'AUTOSEG_UNIFIED_LOGIN': '1'})
+        self.env = patch.dict(os.environ, {'AUTOSEG_UNIFIED_LOGIN': '1', 'AUTOSEG_WHATSAPP': '5551992692007'})
         self.env.start()
         self.addCleanup(self.env.stop)
         web_session.clear()

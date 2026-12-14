@@ -12,6 +12,7 @@ import json
 import re
 import secrets
 import unicodedata
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,18 @@ PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
                          '/pedido/novo', '/pedido/recebido', '/acompanhar',
                          '/criar-conta', '/conta', '/sobre', '/privacidade',
                          '/termos'))
-_WHATSAPP_URL = ('https://wa.me/5551992692007?text='
-                 + quote('ola gostaria de saber sobre os serviços disponiveis'))
+_WHATSAPP_DEFAULT_TEXT = 'ola gostaria de saber sobre os serviços disponiveis'
+
+
+def _whatsapp_number() -> str:
+    raw = str(os.environ.get('AUTOSEG_WHATSAPP') or '5500000000000')
+    digits = re.sub(r'\D', '', raw)
+    return digits or '5500000000000'
+
+
+def _whatsapp_url(text: str | None = None) -> str:
+    message = _WHATSAPP_DEFAULT_TEXT if text is None else str(text)
+    return f'https://wa.me/{_whatsapp_number()}?text={quote(message)}'
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
 _PUBLIC_UPLOAD_PATH = re.compile(
     r'^/catalogo-publico/servico-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
@@ -1062,7 +1073,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dic
         'alarmes, portas automáticas e interfones.</p>'
         '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">'
         'Abrir chamado <span aria-hidden="true">→</span></a>'
-        f'<a class="pub-button secondary pub-whatsapp-home" href="{_WHATSAPP_URL}" target="_blank" '
+        f'<a class="pub-button secondary pub-whatsapp-home" href="{_whatsapp_url()}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a></div></div>'
         '</section>'
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
@@ -1308,7 +1319,7 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
             '<p class="pub-request-help">Sua conta foi atualizada pela AUTOSEG. '
             'Entre com seu e-mail/CPF e senha; se ainda não tem senha, fale com a AUTOSEG pelo WhatsApp.</p>'
             '<div class="pub-actions"><a class="pub-button" href="/login">Entrar</a>'
-            f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+            f'<a class="pub-button secondary" href="{_whatsapp_url()}" target="_blank" '
             'rel="noopener noreferrer">WhatsApp</a></div></section>'
         )
     else:
@@ -1373,7 +1384,7 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
             '<p>Abra um chamado ou fale direto com a gente pelo WhatsApp.</p></div>'
             '<div class="pub-footer-cta-actions">'
             '<a class="pub-footer-btn primary" href="/pedido/novo">Abrir chamado</a>'
-            f'<a class="pub-footer-btn" href="{_WHATSAPP_URL}" target="_blank" '
+            f'<a class="pub-footer-btn" href="{_whatsapp_url()}" target="_blank" '
             'rel="noopener noreferrer">WhatsApp</a></div></div></div>'
         )
     return (
@@ -1395,7 +1406,7 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
         '<a href="/carrinho">Lista de interesse</a></section>'
         '<section class="pub-footer-col"><h3>Empresa</h3>'
         '<a href="/sobre">Sobre</a>'
-        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">Contato</a>'
+        f'<a href="{_whatsapp_url()}" target="_blank" rel="noopener noreferrer">Contato</a>'
         '<a href="/login">Área do prestador</a></section>'
         '<section class="pub-footer-col"><h3>Legal</h3>'
         '<a href="/privacidade">Privacidade</a>'
@@ -1407,7 +1418,7 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
         '<div class="pub-footer-social">'
         '<a href="https://github.com/spindler051/AUTOSEG" target="_blank" '
         'rel="noopener noreferrer" aria-label="GitHub">' + _footer_icon('github') + '</a>'
-        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer" '
+        f'<a href="{_whatsapp_url()}" target="_blank" rel="noopener noreferrer" '
         'aria-label="WhatsApp">' + _footer_icon('whatsapp') + '</a>'
         '</div></div></div></footer>'
     )
@@ -1707,7 +1718,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
 
 def _whatsapp_tracking_url(numero_os: str) -> str:
     message = f'Olá, quero acompanhar a minha OS, número da OS {numero_os}'
-    return 'https://wa.me/5551992692007?text=' + quote(message)
+    return _whatsapp_url(message)
 
 
 def _public_os_details(banco: str, numero_os: str) -> dict | None:
@@ -2204,7 +2215,7 @@ def _about_page(**kwargs) -> str:
         '<p>Valores e prazos são confirmados pelo WhatsApp antes da execução.</p>'
         '<div class="pub-actions">'
         '<a class="pub-button" href="/pedido/novo">Abrir chamado</a> '
-        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+        f'<a class="pub-button secondary" href="{_whatsapp_url()}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a></div>'
     )
     return _info_page('Sobre a AUTOSEG', 'Empresa', body, **kwargs)
@@ -2225,7 +2236,7 @@ def _privacy_page(**kwargs) -> str:
         '<p>Você pode solicitar acesso, correção ou exclusão dos seus dados pelo '
         'WhatsApp da AUTOSEG.</p>'
         '<div class="pub-actions">'
-        f'<a class="pub-button" href="{_WHATSAPP_URL}" target="_blank" '
+        f'<a class="pub-button" href="{_whatsapp_url()}" target="_blank" '
         'rel="noopener noreferrer">Falar no WhatsApp</a></div>'
     )
     return _info_page('Privacidade', 'Legal', body, **kwargs)
