@@ -793,7 +793,7 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   body.ui-app .public-site .pub-hero p:not(.pub-kicker) { font-size: 14px; }
   .pub-actions { gap: 8px; margin-top: 20px; }
   body.ui-app .public-site .pub-actions .pub-button { flex: 1 1 150px; }
-  body.ui-app .public-site .pub-hero .pub-actions .pub-whatsapp-home { flex: 0 0 auto; min-height: 44px; padding: 0 13px; gap: 7px; }
+  body.ui-app .public-site .pub-hero .pub-actions .pub-button { flex: 0 0 auto; min-height: 44px; padding: 0 13px; gap: 7px; }
   .pub-section { margin-top: 34px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .pub-family-image { aspect-ratio: 1.95 / 1; }
