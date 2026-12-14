@@ -1165,12 +1165,14 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         + (('<dialog class="feedback-dialog cancel-dialog pub-confirm-dialog" '
             'data-new-request-dialog aria-labelledby="pub-confirm-title">'
             '<div class="cancel-step">'
+            '<button class="pub-confirm-close" type="button" data-close-new-request '
+            'aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true">'
+            '<path d="M6 6l12 12M18 6 6 18"/></svg></button>'
             '<h2 id="pub-confirm-title">Você já tem um chamado aberto</h2>'
             '<p class="muted">Acompanhe o chamado existente ou abra mais um chamado.</p>'
             '<div class="feedback-actions">'
             '<a class="pub-button" href="/acompanhar">Acompanhar chamado</a>'
             '<a class="pub-button secondary" href="/pedido/novo">Abrir mais um chamado</a>'
-            '<button class="pub-button secondary" type="button" data-close-new-request>Fechar</button>'
             '</div></div></dialog>') if has_request and not authenticated else '')
         +
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
@@ -1625,6 +1627,12 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 body.ui-app .public-site .pub-confirm-dialog h2 { margin: 0 0 8px; color: var(--u-text); font: 500 20px/1.2 var(--u-font); letter-spacing: 0; text-transform: none; }
 body.ui-app .public-site .pub-confirm-dialog p { margin: 0 0 12px; color: var(--u-text-2); font-size: 13px; line-height: 1.55; }
 .pub-confirm-dialog .feedback-actions { justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--u-line); }
+.pub-confirm-dialog .cancel-step { position: relative; }
+body.ui-app .public-site .pub-confirm-close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--u-muted); cursor: pointer; }
+body.ui-app .public-site .pub-confirm-close:hover { color: var(--u-text); background: var(--u-card-2); transform: none; }
+body.ui-app .public-site .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
+.pub-confirm-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pub-confirm-dialog h2 { padding-right: 34px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
 .pub-auth-card .pub-kicker { margin-bottom: 10px; }
