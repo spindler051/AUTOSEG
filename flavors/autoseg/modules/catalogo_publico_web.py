@@ -244,19 +244,6 @@ def _logo_variant(filename: str, variant: str) -> str:
         markup = _logo_group_fill(markup, 'rules', detail)
         markup = re.sub(r'\s+id="[^"]*"', '', markup)
         markup = re.sub(r'<svg\b', f'<svg class="autoseg-logo autoseg-logo-{variant}"', markup, count=1)
-        if variant == 'light':
-            defs = ('<defs>'
-                    '<filter id="logo-auto-shadow" x="-20%" y="-20%" width="140%" height="140%">'
-                    '<feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#000000" flood-opacity="0.35"/>'
-                    '</filter>'
-                    '<filter id="logo-soft-shadow" x="-20%" y="-20%" width="140%" height="140%">'
-                    '<feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#000000" flood-opacity="0.175"/>'
-                    '</filter></defs>')
-            first_end = markup.find('>') + 1
-            markup = markup[:first_end] + defs + markup[first_end:]
-            markup = markup.replace('class="logo-auto"', 'class="logo-auto" filter="url(#logo-auto-shadow)"', 1)
-            for group in ('logo-seg', 'logo-tagline', 'logo-rules'):
-                markup = markup.replace(f'class="{group}"', f'class="{group}" filter="url(#logo-soft-shadow)"', 1)
         return markup
     except (OSError, ValueError):
         return f'<img src="/logo.png" alt="AUTOSEG — Automação e Segurança">'
@@ -706,6 +693,10 @@ html[data-tema="escuro"] body.ui-app .public-site .pub-logo-dark { display: bloc
 body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; filter: none; }
 body.ui-app .public-site .pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
 html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: none; }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-auto { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-seg,
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-tagline,
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-rules { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.175)); }
 .pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 body.ui-app .public-site .pub-nav .pub-nav-actions a,
 body.ui-app .public-site .pub-nav .pub-nav-categories a,
