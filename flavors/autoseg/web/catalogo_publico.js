@@ -384,9 +384,77 @@
     }
   }
 
+
+  function initGeolocationAssist() {
+    const unlockAddress = (form) => {
+      const box = form.querySelector('[data-address-fields]');
+      if (!box) return;
+      box.hidden = false;
+      for (const field of box.querySelectorAll('input')) field.disabled = false;
+    };
+    for (const input of document.querySelectorAll('[data-cep-input]')) {
+      const form = input.closest('form');
+      if (!form) continue;
+      const button = form.querySelector('[data-use-location]');
+      const status = form.querySelector('[data-location-status]');
+      let asked = false;
+      const say = (text) => { if (status) status.textContent = text; };
+      const fill = async (lat, lon) => {
+        say('Obtendo endereço pela localização…');
+        try {
+          const response = await fetch(`/api/localizacao/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+            { headers: { 'Accept': 'application/json' } });
+          const data = await response.json();
+          if (!response.ok || !data.ok) {
+            say('Não foi possível obter o endereço. Digite o CEP.');
+            return;
+          }
+          unlockAddress(form);
+          const set = (selector, value) => {
+            const field = form.querySelector(selector);
+            if (field && value && !field.value) field.value = value;
+          };
+          set('[name="cep"]', data.postal_code);
+          set('[name="endereco"]', data.street);
+          set('[name="bairro"]', data.neighborhood);
+          set('[name="cidade"]', data.city);
+          say('Endereço preenchido pela localização. Confira e ajuste se precisar.');
+          const number = form.querySelector('[name="numero"]');
+          if (number && !number.value) number.focus();
+        } catch (_error) {
+          say('Não foi possível obter o endereço. Digite o CEP.');
+        }
+      };
+      const ask = () => {
+        if (!navigator.geolocation) {
+          say('Localização indisponível neste navegador. Digite o CEP.');
+          return;
+        }
+        say('Solicitando sua localização…');
+        navigator.geolocation.getCurrentPosition(
+          (position) => { fill(position.coords.latitude, position.coords.longitude); },
+          () => { say('Localização não autorizada. Digite o CEP.'); },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+        );
+      };
+      if (button) button.addEventListener('click', (event) => {
+        event.preventDefault();
+        asked = true;
+        ask();
+      });
+      input.addEventListener('focus', () => {
+        if (!asked) {
+          asked = true;
+          ask();
+        }
+      });
+    }
+  }
+
   function init() {
     initRequestFlow();
     initCepLookup();
+    initGeolocationAssist();
     initPublicProtocolMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

@@ -821,7 +821,7 @@ def _nav(active: str = '') -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=8" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=9" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1147,6 +1147,10 @@ def _create_account_page(*, authenticated: bool = False, error: str = '',
         f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{val("telefone")}"></label>'
         f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
         '</div>'
+        '<div class="pub-actions" style="margin-top:12px">'
+        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
+        '</div>'
+        '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
         f'<div class="pub-address-fields" data-address-fields{hidden}>'
         '<p class="pub-request-help">Endereço preenchido pelo CEP. Ajuste se precisar.</p>'
         '<div class="pub-request-fields">'

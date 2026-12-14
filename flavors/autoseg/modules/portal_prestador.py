@@ -3840,6 +3840,43 @@ class PortalPrestador:
                 if path == '/api/health':
                     return self.send_bytes(b'{"ok":true,"site":"officina"}',
                                            'application/json; charset=utf-8')
+                if path == '/api/localizacao/reverse':
+                    from urllib.parse import parse_qs as _parse_qs, urlsplit as _urlsplit
+                    query = _parse_qs(_urlsplit(self.path).query)
+                    try:
+                        lat = float(str(query.get('lat', [''])[0]).replace(',', '.'))
+                        lon = float(str(query.get('lon', [''])[0]).replace(',', '.'))
+                    except (TypeError, ValueError):
+                        lat = lon = None
+                    if (lat is None or lon is None or not -90 <= lat <= 90
+                            or not -180 <= lon <= 180):
+                        return self.send_bytes(json.dumps({'ok': False, 'error': 'Localização inválida.'}).encode(),
+                                               'application/json; charset=utf-8', status=400)
+                    try:
+                        import urllib.request as _urlreq
+                        url = ('https://nominatim.openstreetmap.org/reverse?format=jsonv2'
+                               f'&lat={lat:.7f}&lon={lon:.7f}&addressdetails=1&accept-language=pt-BR')
+                        req = _urlreq.Request(url, headers={'User-Agent': 'AUTOSEG/1.0 (contato@autoseg.app)'})
+                        with _urlreq.urlopen(req, timeout=6) as response:
+                            payload = json.loads(response.read().decode('utf-8'))
+                        addr = payload.get('address') or {}
+                        state = str(addr.get('ISO3166-2-lvl4') or '').strip().upper()
+                        state_code = state.split('-')[-1] if '-' in state else (state or 'RS')[:2]
+                        result = {
+                            'ok': True,
+                            'street': str(addr.get('road') or addr.get('pedestrian') or ''),
+                            'neighborhood': str(addr.get('suburb') or addr.get('neighbourhood')
+                                                or addr.get('city_district') or ''),
+                            'city': str(addr.get('city') or addr.get('town') or addr.get('village')
+                                        or addr.get('municipality') or ''),
+                            'state': state_code or 'RS',
+                            'postal_code': re.sub(r'\D', '', str(addr.get('postcode') or ''))[:8],
+                        }
+                        return self.send_bytes(json.dumps(result, ensure_ascii=False).encode(),
+                                               'application/json; charset=utf-8')
+                    except Exception:
+                        return self.send_bytes(json.dumps({'ok': False, 'error': 'Localização indisponível.'}).encode(),
+                                               'application/json; charset=utf-8', status=502)
                 if path.startswith('/api/cep/'):
                     cep = re.sub(r'\D', '', path.rsplit('/', 1)[-1])
                     if len(cep) != 8:

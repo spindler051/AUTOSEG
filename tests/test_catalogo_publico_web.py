@@ -295,7 +295,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=8', body)
+        self.assertIn('/static/catalogo_publico.js?v=9', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -392,6 +392,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotIn('name="uf"', form)
         self.assertIn('data-address-fields', form)
         self.assertIn('disabled', form)
+        self.assertIn('data-use-location', form)
+        self.assertIn('initGeolocationAssist', self.request('/static/catalogo_publico.js')[2])
+        loc_status, _loc_headers, loc_body = self.request('/api/localizacao/reverse?lat=abc&lon=1')
+        self.assertEqual(400, loc_status)
+        self.assertIn('Localiza', loc_body)
 
     def test_home_primary_cta_opens_request_and_secondary_is_whatsapp(self):
         status, _headers, body = self.request('/')
