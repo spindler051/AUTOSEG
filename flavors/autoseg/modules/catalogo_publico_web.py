@@ -1225,13 +1225,13 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
         _REQUEST_CSS + '<div class="pub-request account-page">'
         '<div class="account-head">'
         '<div><h1>' + _e(semi["display_name"]) + '</h1>'
-        f'<p class="account-sub">{status_label} · {_e(_format_phone(semi["phone_normalized"]))}</p></div>'
-        '<div class="account-head-actions">'
-        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
-        '<a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
-        '</div></div>'
+        f'<p class="account-sub">{status_label} · {_e(_format_phone(semi["phone_normalized"]))}</p></div></div>'
         + error_html
         + card
+        + '<div class="account-bottom-actions">'
+        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
+        '<a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
+        '</div>'
         + '<form method="post" action="/conta/sair" class="account-logout">'
         '<button class="pub-link-button" type="submit">Sair desta conta</button></form>'
         '</div>'
@@ -1281,11 +1281,11 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 22px; }
 .account-head h1 { margin: 0 0 5px; font-size: clamp(28px, 4vw, 42px); }
 .account-sub { margin: 0; color: var(--pub-muted); font-size: 12px; }
-.account-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.account-bottom-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; max-width: 480px; margin: 18px 0 0; }
 .account-card { max-width: 480px; }
 .account-form .pub-request-fields { grid-template-columns: 1fr; }
 .account-hint { display: block; margin-top: 5px; color: var(--pub-muted); font-size: 11px; font-weight: 400; }
-.account-logout { margin: 16px 0 0; }
+.account-logout { margin: 12px 0 0; }
 body.ui-app .public-site .pub-link-button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--pub-muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); background: transparent; transform: none; }
 body.ui-app .public-site .pub-footer-minimal { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 26px; }
