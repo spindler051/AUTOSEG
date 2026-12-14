@@ -1021,7 +1021,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=24" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=25" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1113,7 +1113,31 @@ def _frame(content: str, active: str, authenticated: bool,
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
-def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
+def _has_public_request(handler, banco: str, semi: dict | None) -> bool:
+    try:
+        with ext.db(banco) as connection:
+            if semi is not None:
+                row = connection.execute(
+                    'SELECT 1 FROM public_service_request_links WHERE client_id=? LIMIT 1',
+                    (int(semi['client_id']),)).fetchone()
+                return row is not None
+            cookie = handler.headers.get('Cookie', '')
+            for part in cookie.split(';'):
+                key, _, value = part.strip().partition('=')
+                if key == 'autoseg_public_os' and value.strip():
+                    row = connection.execute(
+                        """SELECT 1 FROM ordens_servico os
+                             JOIN public_service_request_links l ON l.os_id=os.id
+                            WHERE os.numero_os=? LIMIT 1""",
+                        (value.strip()[:40],)).fetchone()
+                    return row is not None
+    except Exception:
+        return False
+    return False
+
+
+def _home(services: list[dict[str, Any]], authenticated: bool = False,
+          semi: dict | None = None, has_request: bool = False) -> str:
     cards = ''.join(_service_card(item, index, action='request')
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -1128,11 +1152,26 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dic
         '<h1 id="pub-home-title">Abra seu chamado.</h1>'
         '<p>Instalação e manutenção de portões eletrônicos, CFTV, cercas elétricas, '
         'alarmes, portas automáticas e interfones.</p>'
-        '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">'
-        'Abrir chamado <span aria-hidden="true">→</span></a>'
-        f'<a class="pub-button secondary pub-whatsapp-home" href="{_whatsapp_url()}" target="_blank" '
+        '<div class="pub-actions">'
+        + (('<a class="pub-button" href="/acompanhar">Acompanhar chamado '
+            '<span aria-hidden="true">→</span></a>'
+            '<a class="pub-button secondary" href="/pedido/novo" data-confirm-new-request>'
+            'Abrir chamado</a>') if has_request and not authenticated else
+           ('<a class="pub-button" href="/pedido/novo">Abrir chamado '
+            '<span aria-hidden="true">→</span></a>'))
+        + f'<a class="pub-button secondary pub-whatsapp-home" href="{_whatsapp_url()}" target="_blank" '
         'rel="noopener noreferrer">' + _whatsapp_icon() + 'WhatsApp</a></div></div>'
         '</section>'
+        + (('<dialog class="pub-confirm-dialog" data-new-request-dialog '
+            'aria-labelledby="pub-confirm-title">'
+            '<h2 id="pub-confirm-title">Você já tem um chamado aberto</h2>'
+            '<p>Acompanhe o chamado existente ou abra mais um chamado.</p>'
+            '<div class="pub-actions">'
+            '<a class="pub-button" href="/acompanhar">Acompanhar chamado</a>'
+            '<a class="pub-button secondary" href="/pedido/novo">Abrir mais um chamado</a>'
+            '<button class="pub-button secondary" type="button" data-close-new-request>Fechar</button>'
+            '</div></dialog>') if has_request and not authenticated else '')
+        +
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
         '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
         '<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M2 20h20"/></svg>'
@@ -1582,6 +1621,11 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .pub-address-grid .pub-address-details > label { min-width: 0; }
 .pub-field-optional { color: var(--pub-muted); font-weight: 400; font-size: 11px; }
 .pub-location-action { margin-top: 16px; }
+.pub-confirm-dialog { width: min(440px, calc(100vw - 28px)); padding: 24px; border: 1px solid var(--pub-line); border-radius: 14px; background: var(--pub-surface); color: var(--pub-ink); box-shadow: 0 24px 70px rgba(0,0,0,.45); }
+.pub-confirm-dialog::backdrop { background: rgba(0,0,0,.55); }
+.pub-confirm-dialog h2 { margin: 0 0 10px; color: var(--pub-ink); font-size: 22px; line-height: 1.2; }
+.pub-confirm-dialog p { margin: 0; color: var(--pub-muted); font-size: 14px; line-height: 1.6; }
+.pub-confirm-dialog .pub-actions { margin-top: 20px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
 .pub-auth-card .pub-kicker { margin-bottom: 10px; }
@@ -2651,9 +2695,13 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Detalhes do serviço', _detail(service, authenticated, semi), session)
     services = public_services(banco)
     if path == '/':
-        return handler.pagina('Início', _home(services, authenticated, semi), session)
+        has_request = (not authenticated) and _has_public_request(handler, banco, semi)
+        return handler.pagina('Início',
+            _home(services, authenticated, semi, has_request=has_request), session)
     if path == '/loja':
-        return handler.pagina('Loja', _home(services, authenticated, semi), session)
+        has_request = (not authenticated) and _has_public_request(handler, banco, semi)
+        return handler.pagina('Loja',
+            _home(services, authenticated, semi, has_request=has_request), session)
     if path == '/servicos':
         search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
         return handler.pagina('Catálogo de serviços',

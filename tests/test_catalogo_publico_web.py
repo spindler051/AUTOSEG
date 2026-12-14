@@ -851,6 +851,44 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
                 ('51966665555',)).fetchone()[0], 1)
 
+    def test_semi_with_open_request_sees_tracking_cta_and_can_open_another(self):
+        opener, _cookies = self._opener()
+        status, _url, _body = self._post(opener, '/criar-conta', {
+            'nome': 'Cliente Multi', 'telefone': '51955554444', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        payload = {
+            'request_key': 'G' * 43,
+            'descricao': 'Portão não abre.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            **ADDRESS,
+        }
+        status, _url, body = self._post(opener, '/pedido/novo', payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with opener.open(self.base + '/', timeout=20) as response:
+            home = response.read().decode('utf-8', 'replace')
+        self.assertIn('Acompanhar chamado', home)
+        self.assertIn('Você já tem um chamado aberto', home)
+        self.assertIn('Abrir mais um chamado', home)
+        self.assertLess(home.index('href="/acompanhar"'), home.index('href="/pedido/novo"'))
+        self.assertLess(home.index('href="/pedido/novo"'), home.index('https://wa.me/'))
+        payload['request_key'] = 'H' * 43
+        payload['descricao'] = 'Interfone sem áudio.'
+        status, _url, body = self._post(opener, '/pedido/novo', payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 2)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM ordens_servico').fetchone()[0], 2)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
+                ('51955554444',)).fetchone()[0], 1)
+
     def test_semi_account_upgrade_unlocks_full_client_sidebar(self):
         opener, _cookies = self._opener()
         status, _url, _body = self._post(opener, '/criar-conta', {

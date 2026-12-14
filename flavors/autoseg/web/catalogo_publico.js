@@ -859,6 +859,24 @@
     });
   }
 
+  function initHomeRequestDialog() {
+    const trigger = document.querySelector('[data-confirm-new-request]');
+    const dialog = document.querySelector('[data-new-request-dialog]');
+    if (!trigger || !dialog) return;
+    if (typeof dialog.showModal === 'function') {
+      trigger.addEventListener('click', (event) => {
+        event.preventDefault();
+        dialog.showModal();
+      });
+    }
+    const close = dialog.querySelector('[data-close-new-request]');
+    if (close) close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
+
+
   function init() {
     initRequestFlow();
     initCepLookup();
@@ -869,6 +887,7 @@
     initRequestDraft();
     initServiceSuggestionFilter();
     initCatalogSearch();
+    initHomeRequestDialog();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
