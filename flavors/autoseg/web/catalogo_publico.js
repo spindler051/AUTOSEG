@@ -470,6 +470,162 @@
   }
 
 
+  const SUGGESTION_STOPWORDS = new Set([
+    'a', 'as', 'o', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+    'em', 'na', 'no', 'nas', 'nos', 'ao', 'aos', 'e', 'ou', 'mas', 'que', 'com',
+    'sem', 'por', 'para', 'pra', 'pro', 'se', 'meu', 'minha', 'meus', 'minhas',
+    'seu', 'sua', 'seus', 'suas', 'nosso', 'nossa', 'nao', 'na', 'sim', 'ta',
+    'esta', 'estao', 'estou', 'tem', 'tenho', 'muito', 'mais', 'ja', 'so',
+    'aqui', 'la', 'ai', 'eu', 'voce', 'ele', 'ela', 'isso', 'esse', 'essa',
+    'preciso', 'quero', 'gostaria', 'fazer', 'faz', 'fazendo', 'pode', 'poderia',
+    'estava', 'foi', 'era', 'ser', 'como', 'quando', 'onde', 'porque', 'tambem'
+  ]);
+
+  const SUGGESTION_CONCEPTS = [
+    { key: 'portao', card: ['portao', 'portoes', 'motor', 'motorizacao', 'controle'],
+      query: ['portao', 'portoes', 'motor', 'motorizacao', 'controle', 'deslizante', 'basculante',
+        'correr', 'corredico', 'abre', 'abrir', 'abertura', 'fecha', 'fechar', 'fechamento',
+        'barulho', 'emperrado', 'emperrada', 'travado', 'travada', 'parado', 'parada'] },
+    { key: 'cabo', card: ['cabo', 'aco'],
+      query: ['cabo', 'aco', 'rompido', 'rompida', 'estourado', 'estourada', 'arrebentou',
+        'tensao', 'soltou', 'esteira'] },
+    { key: 'interfone', card: ['interfone', 'interfones', 'porteiro', 'ramal', 'campainha'],
+      query: ['interfone', 'interfones', 'porteiro', 'ramal', 'campainha', 'chamada', 'audio',
+        'toca', 'tocar', 'mudo', 'muda', 'volume', 'baixo', 'zumbido', 'ruido', 'escuta',
+        'escutar', 'atende', 'atender'] },
+    { key: 'camera', card: ['camera', 'cameras', 'cftv', 'dvr', 'nvr', 'filmagem', 'monitoramento', 'gravador'],
+      query: ['camera', 'cameras', 'cftv', 'dvr', 'nvr', 'filmagem', 'filmagens', 'imagem',
+        'imagens', 'monitor', 'monitoramento', 'gravador', 'offline', 'visao', 'escura',
+        'embacada', 'interferencia', 'gravando', 'gravar'] },
+    { key: 'cerca', card: ['cerca', 'cercas', 'isolador', 'perimetro'],
+      query: ['cerca', 'cercas', 'choque', 'estalo', 'estalando', 'curto', 'fuga', 'isolador',
+        'isoladores', 'perimetro', 'muro', 'grade', 'cercamento'] },
+    { key: 'porta', card: ['porta', 'portas', 'enrolar', 'rolo', 'fechadura'],
+      query: ['porta', 'portas', 'enrolar', 'rolo', 'metalica', 'fechadura', 'automatica',
+        'travando', 'travou'] },
+    { key: 'nobreak', card: ['nobreak', 'fonte', 'bateria', 'energia'],
+      query: ['nobreak', 'energia', 'fonte', 'bateria', 'apagao', 'queda', 'luz', 'desligou',
+        'desligando', 'desliga', 'alimentacao', 'tomada'] },
+    { key: 'alarme', card: ['alarme', 'alarmes', 'sensor', 'sensores', 'central'],
+      query: ['alarme', 'alarmes', 'central', 'sensor', 'sensores', 'disparando', 'dispara',
+        'disparou', 'setor', 'setores', 'acionamento', 'acionando', 'sirene'] },
+    { key: 'caixa', card: ['caixa', 'caixinha', 'passagem', 'conector', 'conectores', 'emenda'],
+      query: ['caixa', 'caixinha', 'passagem', 'conector', 'conectores', 'emenda', 'emendas',
+        'infraestrutura', 'tubulacao'] },
+    { key: 'instalacao', card: ['instalacao', 'instalar', 'instalando'],
+      query: ['instalar', 'instalacao', 'colocar', 'novo', 'nova', 'montar', 'montagem',
+        'instalando', 'instale'] },
+    { key: 'manutencao', card: ['manutencao', 'revisao', 'revisar', 'conserto', 'corretiva', 'preventiva', 'defeito', 'problema'],
+      query: ['manutencao', 'revisao', 'revisar', 'conserto', 'consertar', 'defeito', 'problema',
+        'quebrado', 'quebrada', 'corretiva', 'preventiva', 'ajustar', 'ajuste', 'regular',
+        'regulagem', 'programacao', 'programar'] },
+    { key: 'cadastro', card: ['cadastro', 'cadastrar', 'telefone', 'telefones', 'numero'],
+      query: ['cadastro', 'cadastrar', 'telefone', 'telefones', 'numero', 'numeros', 'registrar', 'incluir'] },
+    { key: 'troca', card: ['troca', 'trocar', 'substituicao'],
+      query: ['troca', 'trocar', 'substituir', 'substituicao', 'repor', 'reposicao'] }
+  ];
+
+  function normalizeSuggestionText(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+
+  function suggestionTokenMatches(token, term) {
+    if (!token || !term) return false;
+    return token === term || token === `${term}s` || token === `${term}es` ||
+      term === `${token}s` || term === `${token}es`;
+  }
+
+  function initServiceSuggestionFilter() {
+    const form = document.getElementById('request-form');
+    const list = document.querySelector('[data-suggestion-list]');
+    const empty = document.querySelector('[data-suggestion-empty]');
+    if (!form || !list) return;
+    const textarea = form.querySelector('textarea[name="descricao"]');
+    if (!textarea) return;
+    const original = Array.from(list.querySelectorAll('.pub-service-pick'));
+    const conceptMap = new Map(SUGGESTION_CONCEPTS.map((concept) => [concept.key, concept]));
+    const concepts = SUGGESTION_CONCEPTS.map((concept) => ({
+      ...concept,
+      cardTerms: concept.card.map(normalizeSuggestionText)
+    }));
+    const cards = original.map((card) => {
+      const name = normalizeSuggestionText(card.dataset.pickName || '');
+      const category = normalizeSuggestionText(card.dataset.pickCategory || '');
+      const hint = normalizeSuggestionText(card.dataset.pickHint || '');
+      return {
+        card,
+        nameTokens: name.split(/\s+/).filter(Boolean),
+        categoryTokens: category.split(/\s+/).filter(Boolean),
+        hintTokens: hint.split(/\s+/).filter(Boolean),
+        name,
+        category,
+        hint
+      };
+    });
+    const matchesConcept = (tokens, terms) =>
+      tokens.some((token) => terms.some((term) => suggestionTokenMatches(token, term)));
+    const apply = () => {
+      const raw = textarea.value.trim();
+      if (!raw) {
+        for (const item of cards) {
+          item.card.hidden = false;
+          list.appendChild(item.card);
+        }
+        if (empty) empty.hidden = true;
+        return;
+      }
+      const queryTokens = normalizeSuggestionText(raw).split(/\s+/)
+        .filter((token) => token.length >= 2 && !SUGGESTION_STOPWORDS.has(token));
+      if (!queryTokens.length) {
+        for (const item of cards) {
+          item.card.hidden = false;
+          list.appendChild(item.card);
+        }
+        if (empty) empty.hidden = true;
+        return;
+      }
+      const queryConcepts = new Map();
+      for (const concept of concepts) {
+        const hits = queryTokens.filter((token) =>
+          concept.query.some((term) => suggestionTokenMatches(token, term))).length;
+        if (hits) queryConcepts.set(concept.key, Math.min(2, 1 + (hits - 1) * 0.5));
+      }
+      const scored = cards.map((item) => {
+        let score = 0;
+        const cardTokens = new Set([...item.nameTokens, ...item.categoryTokens, ...item.hintTokens]);
+        for (const token of queryTokens) {
+          if (token.length < 3) continue;
+          for (const cardToken of cardTokens) {
+            if (suggestionTokenMatches(token, cardToken)) { score += 1.2; break; }
+          }
+        }
+        for (const [key, weight] of queryConcepts) {
+          const concept = conceptMap.get(key);
+          if (matchesConcept(item.nameTokens, concept.cardTerms)) score += 4 * weight;
+          else if (matchesConcept(item.hintTokens, concept.cardTerms)) score += 2.5 * weight;
+          else if (matchesConcept(item.categoryTokens, concept.cardTerms)) score += 1 * weight;
+        }
+        const phrase = queryTokens.join(' ');
+        if (phrase.length >= 4 && (item.name.includes(phrase) || item.hint.includes(phrase))) score += 3;
+        return { ...item, score };
+      });
+      const matched = scored.filter((item) => item.score >= 2.5)
+        .sort((a, b) => b.score - a.score);
+      const visible = new Set(matched.map((item) => item.card));
+      for (const item of scored) item.card.hidden = !visible.has(item.card);
+      for (const item of matched) list.appendChild(item.card);
+      if (empty) empty.hidden = matched.length > 0;
+    };
+    let timer = 0;
+    textarea.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(apply, 90);
+    });
+    apply();
+  }
+
+
   function initRequestSelection() {
     const form = document.getElementById('request-form');
     if (!form) return;
@@ -659,6 +815,7 @@
     initRequestSelection();
     initRequestSteps();
     initRequestDraft();
+    initServiceSuggestionFilter();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

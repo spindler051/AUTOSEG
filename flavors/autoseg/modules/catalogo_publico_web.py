@@ -174,7 +174,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
         with ext.db(banco) as connection:
             if identifier is None:
                 rows = connection.execute(
-                    '''SELECT id, nome, ativo, published, public_category,
+                    '''SELECT id, nome, descricao, ativo, published, public_category,
                               public_price_mode, quantity_unit,
                               min_quantity, max_quantity, public_order,
                               public_image
@@ -185,7 +185,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                 ).fetchall()
             else:
                 rows = connection.execute(
-                    '''SELECT id, nome, ativo, published, public_category,
+                    '''SELECT id, nome, descricao, ativo, published, public_category,
                               public_price_mode, quantity_unit,
                               min_quantity, max_quantity, public_order,
                               public_image
@@ -230,6 +230,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     'price_cents': price_cents,
                     'groups': groups.get(service_id, []),
                     'image_url': image_url,
+                    'description': str(row['descricao'] or '').strip(),
                 })
             except (KeyError, TypeError, ValueError, ArithmeticError):
                 # Malformed catalogue rows are not exposed as public content.
@@ -994,7 +995,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=18" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=19" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1674,7 +1675,9 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
     return (
         '<label class="pub-card pub-service-pick">'
         f'<input type="checkbox" form="request-form" name="item[]" value="{int(service["id"])}" '
-        f'data-pick-id="{int(service["id"])}" data-pick-name="{_e(service["name"])}"{mark}>'
+        f'data-pick-id="{int(service["id"])}" data-pick-name="{_e(service["name"])}" '
+        f'data-pick-category="{_e(service["category"] or "")}" '
+        f'data-pick-hint="{_e(service.get("description") or "")}"{mark}>'
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="pub-card-body">'
         '<div class="pub-card-top">'
@@ -1799,7 +1802,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         'aria-label="Alterar texto"'
         + (' checked' if alter_checked else '') + '></label></h2>'
         '<p class="pub-request-help" data-description-help'
-        + (' hidden' if locked else '') + '>Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
+        + (' hidden' if locked else '') + '>Ao escrever, procure abaixo por serviços existentes.</p>'
         f'<textarea name="descricao" maxlength="2000" required '
         + ('hidden readonly ' if locked else '')
         + f'placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(description)}</textarea>'
@@ -1817,7 +1820,9 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
         '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
         '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'
-        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
+        f'<div class="pub-grid pub-service-picks" data-suggestion-list>{cards}</div>'
+        '<p class="pub-request-help" data-suggestion-empty hidden>Nenhum serviço encontrado para o texto. '
+        'Você pode enviar o chamado mesmo assim.</p></section>'
         '</div>'
         f'<div data-request-step="2"{" hidden" if step == 1 else ""}>'
         '<section><h2>Seus dados</h2>'

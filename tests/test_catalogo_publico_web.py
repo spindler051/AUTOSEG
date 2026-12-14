@@ -245,7 +245,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertRegex(
             body, rf'<input type="checkbox" form="request-form" name="item\[\]" value="{self.fixed_id}" '
-                  rf'data-pick-id="{self.fixed_id}" data-pick-name="[^"]+" checked>')
+                  rf'data-pick-id="{self.fixed_id}" data-pick-name="[^"]+"[^>]* checked>')
         page = body.split('class="pub-request request-flow"', 1)[1]
         self.assertIn('Solicitar serviço', page)
         self.assertIn('Serviço selecionado', page)
@@ -509,6 +509,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('data-remove-selected', request_js)
         self.assertIn('autoseg.public.request.draft.v1', request_js)
         self.assertIn('initRequestDraft', request_js)
+        self.assertIn('initServiceSuggestionFilter', request_js)
+        self.assertIn('data-suggestion-list', body)
+        self.assertIn('data-pick-hint', body)
+        self.assertIn('Ao escrever, procure abaixo por serviços existentes.', body)
+        self.assertNotIn('Texto livre. Não envie CPF, senha ou dados de cartão.', body)
         self.assertIn('Proprietário ou imobiliária', body)
         request_page = body.split('class="pub-request request-flow"', 1)[1]
         self.assertLess(request_page.index('Enviar chamado'),
