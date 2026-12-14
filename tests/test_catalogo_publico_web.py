@@ -503,7 +503,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Olhe, o que você precisa?', body)
         self.assertIn('name="payment_method"', body)
         self.assertIn('class="request-selected-remove"', body)
-        self.assertIn('<span>Remover</span>', body)
+        self.assertNotIn('<span>Remover</span>', body)
         self.assertIn('data-remove-selected="', body)
         request_js = self.request('/static/catalogo_publico.js')[2]
         self.assertIn('data-remove-selected', request_js)

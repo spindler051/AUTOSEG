@@ -1587,10 +1587,10 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-card > div { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
 .request-selected-card .pub-price { font-size: 13px; }
-body.ui-app .public-site .request-selected-remove { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; align-self: center; min-height: 42px; margin: 0 10px 0 0; padding: 8px 12px; border: 1px solid var(--pub-danger); border-radius: 8px; background: var(--pub-danger); color: #fff; font: 700 12px/1 var(--u-font, "Segoe UI", system-ui, sans-serif); cursor: pointer; transition: filter .15s ease; }
-body.ui-app .public-site .request-selected-remove:hover { border-color: var(--pub-danger); background: var(--pub-danger); color: #fff; filter: brightness(.92); transform: none; }
-body.ui-app .public-site .request-selected-remove:focus-visible { outline: 2px solid var(--pub-danger); outline-offset: 2px; }
-.request-selected-remove svg { width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+body.ui-app .public-site .request-selected-remove { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; align-self: center; width: 28px; height: 28px; min-height: 0; margin: 0 10px 0 0; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--pub-muted); opacity: .65; cursor: pointer; transition: opacity .15s ease, color .15s ease, background .15s ease, border-color .15s ease; }
+body.ui-app .public-site .request-selected-remove:hover { opacity: 1; border-color: rgba(163, 60, 53, .25); background: rgba(163, 60, 53, .08); color: var(--pub-danger); transform: none; }
+body.ui-app .public-site .request-selected-remove:focus-visible { opacity: 1; outline: 2px solid var(--pub-danger); outline-offset: 2px; }
+.request-selected-remove svg { width: 13px; height: 13px; flex: 0 0 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 body.ui-app .public-site .request-description-head { align-items: center; gap: 10px; }
 body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
 body.ui-app .public-site .pub-request-alter-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); cursor: pointer; }
@@ -1701,7 +1701,7 @@ def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
         f'data-remove-selected="{int(service["id"])}" '
         f'aria-label="Remover {_e(service["name"])}" title="Remover">'
         '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-        '<path d="M6 6l12 12M18 6 6 18"/></svg><span>Remover</span></button></article>'
+        '<path d="M6 6l12 12M18 6 6 18"/></svg></button></article>'
     )
 
 
