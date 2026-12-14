@@ -452,6 +452,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Olhe, o que você precisa?', body)
         self.assertIn('name="payment_method"', body)
         self.assertIn('Proprietário ou imobiliária', body)
+        self.assertLess(body.index('Enviar chamado'), body.index('pub-service-pick'))
         self.assertIn('Você não precisa pagar agora', body)
         self.assertNotIn('Pagar agora', body)
         self.assertNotIn('Pagar depois', body)

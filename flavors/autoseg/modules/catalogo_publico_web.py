@@ -1440,6 +1440,7 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .pub-request .pub-button { border: 1px solid var(--pub-accent); cursor: pointer; }
 .pub-request .pub-button.secondary { cursor: pointer; }
 .pub-service-picks { margin-top: 4px; }
+.pub-request .pub-request-suggestions { margin: 30px 0 0; padding: 0; border: 0; background: transparent; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .pub-service-pick:has(input:checked) { border-color: var(--pub-accent); box-shadow: 0 0 0 1px var(--pub-accent); }
@@ -1503,7 +1504,7 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
     mark = ' checked' if checked else ''
     return (
         '<label class="pub-card pub-service-pick">'
-        f'<input type="checkbox" name="item[]" value="{int(service["id"])}"{mark}>'
+        f'<input type="checkbox" form="request-form" name="item[]" value="{int(service["id"])}"{mark}>'
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="pub-card-body">'
         '<div class="pub-card-top">'
@@ -1576,24 +1577,21 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<h1>Olhe, o que você precisa?</h1>'
         '<p>Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.</p></div></div>'
         + error_html
-        + '<form method="post" action="/pedido/novo" data-public-request-form>'
+        + '<form method="post" action="/pedido/novo" id="request-form" data-public-request-form>'
         f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
         '<section><h2><span>1</span> Descreva o que você precisa</h2>'
         '<p class="pub-request-help">Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
         f'<textarea name="descricao" maxlength="2000" required placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(data.get("descricao", ""))}</textarea>'
         '<div class="pub-request-fields" style="margin-top:14px"><label>Urgência'
         f'<select name="urgencia">{urgency_options}</select></label></div></section>'
-        '<section><h2><span>2</span> Serviços sugeridos</h2>'
-        '<p class="pub-request-help">Opcional. Escolha um ou mais serviços para incluir no chamado.</p>'
-        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
-        '<section><h2><span>3</span> Pagamento</h2>'
+        '<section><h2><span>2</span> Pagamento</h2>'
         '<div class="pub-request-fields"><label>Forma de pagamento'
         '<select name="payment_method" data-payment-method required><option value="">Selecione</option>'
         + payment_options + '</select></label></div>'
         '<p class="payment-hint" data-payment-hint>Você não precisa pagar agora. '
         'Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.</p>'
         '</section>'
-        '<section><h2><span>4</span> Seus dados</h2>'
+        '<section><h2><span>3</span> Seus dados</h2>'
         '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
         + identity
         + '<div class="pub-actions" style="margin-top:12px">'
@@ -1604,7 +1602,11 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         + '</section>'
         '<div class="pub-actions"><button class="pub-button" type="submit">Enviar chamado</button>'
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
-        '</form></div>'
+        '</form>'
+        '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
+        '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'
+        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
+        '</div>'
     )
     return _frame(content, 'home', authenticated, semi)
 
