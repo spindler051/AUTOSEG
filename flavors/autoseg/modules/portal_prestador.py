@@ -4034,6 +4034,11 @@ class PortalPrestador:
                                 and catalogo_publico_web.switch_enabled(banco)):
                             return catalogo_publico_web.dispatch(self, banco, path)
                         return self.login()
+                    if catalogo_publico_web.is_public_asset(path):
+                        if catalogo_publico_web.switch_enabled(banco):
+                            return catalogo_publico_web.dispatch(
+                                self, banco, path, session=s)
+                        return self.erro('Recurso indisponível.', 404, s)
                     if path in ('/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar', '/conta'):
                         if catalogo_publico_web.switch_enabled(banco):
                             return catalogo_publico_web.dispatch(

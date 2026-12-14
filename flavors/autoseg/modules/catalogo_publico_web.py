@@ -61,11 +61,15 @@ def is_detail_path(path: str) -> bool:
     return _DETAIL_PATH.fullmatch(path) is not None
 
 
+def is_public_asset(path: str) -> bool:
+    return path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path))
+
+
 def is_public_path(path: str) -> bool:
     return (path in PUBLIC_PATHS or is_detail_path(path)
             or path == '/acompanhar/relatorio'
             or bool(re.fullmatch(r'/acompanhar/foto/[0-9]{1,19}', path))
-            or path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path)))
+            or is_public_asset(path))
 
 
 def switch_enabled(banco: str) -> bool:

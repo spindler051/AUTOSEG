@@ -410,6 +410,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/loja', token=self.provider_token)
         self.assertEqual(200, status)
         self.assertIn('href="/servicos"', body)
+        for token in (self.provider_token, self.client_token):
+            image_status, _image_headers, _image_body = self.request(
+                '/catalogo-publico/interfones.png', token=token)
+            self.assertEqual(200, image_status)
 
         status, _headers, body = self.request('/loja', token=self.client_token)
         self.assertEqual(200, status)
