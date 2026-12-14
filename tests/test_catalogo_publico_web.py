@@ -386,13 +386,13 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('Criar conta', body)
         self.assertIn('action="/criar-conta"', body)
-        self.assertIn('name="cep"', body)
         form = body.split('action="/criar-conta"', 1)[1].split('</form>', 1)[0]
         self.assertEqual(form.count('<section'), 1)
+        self.assertIn('name="nome"', form)
+        self.assertIn('name="telefone"', form)
+        self.assertNotIn('name="cep"', form)
+        self.assertNotIn('name="endereco"', form)
         self.assertNotIn('name="uf"', form)
-        self.assertIn('data-address-fields', form)
-        self.assertIn('disabled', form)
-        self.assertIn('data-use-location', form)
         self.assertIn('initGeolocationAssist', self.request('/static/catalogo_publico.js')[2])
         loc_status, _loc_headers, loc_body = self.request('/api/localizacao/reverse?lat=abc&lon=1')
         self.assertEqual(400, loc_status)
@@ -416,6 +416,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('data-public-request-form', body)
         self.assertIn('name="request_key"', body)
         self.assertIn('Abra seu chamado', body)
+        form = body.split('data-public-request-form', 1)[1].split('</form>', 1)[0]
+        self.assertIn('data-use-location', form)
+        self.assertIn('data-address-fields', form)
+        self.assertNotIn('name="uf"', form)
 
         data = {
             'request_key': 'A' * 43,
@@ -566,7 +570,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertEqual(client['dados_incompletos'], 1)
             self.assertIn(client['documento'], (None, ''))
             self.assertEqual(client['email'], '')
-            self.assertEqual(client['endereco'], 'Rua Teste')
+            self.assertEqual(client['endereco'], '')
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM accounts WHERE display_name='Cliente Semi'"
             ).fetchone()[0], 0)
@@ -590,6 +594,14 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 'SELECT COUNT(*) FROM ordens_servico').fetchone()[0], 1)
             self.assertEqual(connection.execute(
                 'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 1)
+            req = connection.execute(
+                'SELECT street, number, neighborhood, city, state, postal_code '
+                'FROM public_service_requests').fetchone()
+            self.assertEqual((req['street'], req['number'], req['neighborhood'],
+                              req['city'], req['state'], req['postal_code']),
+                             ('Rua Teste', '100', 'Centro', 'Porto Alegre', 'RS', '90010000'))
+            client = connection.execute('SELECT endereco FROM clientes').fetchone()
+            self.assertEqual(client['endereco'], 'Rua Teste')
 
         status, _url, body = self._post(opener, '/acompanhar', {})
         # GET /acompanhar with the semi cookie shows its current request.

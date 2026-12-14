@@ -1123,13 +1123,7 @@ def _address_fields(values: dict, *, prefix: str = '') -> str:
 def _create_account_page(*, authenticated: bool = False, error: str = '',
                          data: dict | None = None) -> str:
     values = _address_defaults(data)
-    cep_digits = _digitos(values.get('cep'))
-    unlocked = len(cep_digits) == 8
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
-    def val(key):
-        return _e(values.get(key, ''))
-    disabled = '' if unlocked else ' disabled'
-    hidden = '' if unlocked else ' hidden'
     content = (
         _REQUEST_CSS + '<div class="pub-request">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
@@ -1140,27 +1134,12 @@ def _create_account_page(*, authenticated: bool = False, error: str = '',
         + error_html
         + '<form method="post" action="/criar-conta" data-public-account-form>'
         '<section><h2>Seus dados</h2>'
-        '<p class="pub-request-help">Preencha seus dados e o CEP. Depois do CEP, '
-        'o endereço é preenchido automaticamente e você pode ajustar o restante.</p>'
+        '<p class="pub-request-help">Use seu nome ou o nome do condomínio/empresa e o telefone. '
+        'O endereço será informado em cada chamado.</p>'
         '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" required value="{val("nome")}"></label>'
-        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{val("telefone")}"></label>'
-        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
-        '</div>'
-        '<div class="pub-actions" style="margin-top:12px">'
-        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
-        '</div>'
-        '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
-        f'<div class="pub-address-fields" data-address-fields{hidden}>'
-        '<p class="pub-request-help">Endereço preenchido pelo CEP. Ajuste se precisar.</p>'
-        '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
-        f'<label>Número<input name="numero" maxlength="30" required{disabled} value="{val("numero")}"></label>'
-        f'<label>Complemento<input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
-        f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
-        f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city required{disabled} value="{val("cidade")}"></label>'
-        '</div></div>'
-        '</section>'
+        f'<label class="pub-request-wide">Nome ou usuário<input name="nome" maxlength="120" autocomplete="name" required value="{_e(values["nome"])}"></label>'
+        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{_e(values["telefone"])}"></label>'
+        '</div></section>'
         '<div class="pub-actions"><button class="pub-button" type="submit">Criar conta</button>'
         '<a class="pub-button secondary" href="/login">Já tenho conta</a></div>'
         '</form></div>'
@@ -1194,7 +1173,6 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
             '<label>Senha<input name="senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
             '<label>Confirmar senha<input name="confirmar_senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
             '</div>'
-            + _address_fields(values)
             + '<div class="pub-actions"><button class="pub-button" type="submit">Completar conta</button></div>'
             '</form></section>'
         )
@@ -1205,10 +1183,8 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
         f'<h1>{_e(semi["display_name"])}</h1>'
         f'<p>Conta simplificada · {_e(semi["phone_normalized"])}</p></div></div>'
         + error_html
-        + '<section><h2>Endereço cadastrado</h2>'
-        f'<p class="pub-request-help">{_e(semi["street"])}, {_e(semi["number"])}'
-        + (f' · {_e(semi["complement"])}' if semi.get("complement") else '')
-        + f' — {_e(semi["neighborhood"])}, {_e(semi["city"])}/{_e(semi["state"])} · CEP {_e(semi["postal_code"])}</p>'
+        + '<section><h2>Endereço</h2>'
+        '<p class="pub-request-help">O endereço de atendimento é informado em cada chamado.</p>'
         '<div class="pub-actions"><a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
         '<a class="pub-button secondary" href="/pedido/novo">Abrir chamado</a></div></section>'
         + upgrade
@@ -1309,6 +1285,23 @@ def _checked_items(data: dict) -> set[int]:
     return result
 
 
+def _request_address_fields(values: dict, *, unlocked: bool) -> str:
+    def val(key):
+        return _e(values.get(key, ''))
+    disabled = '' if unlocked else ' disabled'
+    hidden = '' if unlocked else ' hidden'
+    return (
+        f'<div class="pub-address-fields" data-address-fields{hidden}>'
+        '<div class="pub-request-fields">'
+        f'<label class="pub-request-wide">Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
+        f'<label>Número<input name="numero" maxlength="30" required{disabled} value="{val("numero")}"></label>'
+        f'<label>Complemento<input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
+        f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
+        f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city required{disabled} value="{val("cidade")}"></label>'
+        '</div></div>'
+    )
+
+
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
                   semi: dict | None = None) -> str:
@@ -1364,12 +1357,18 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<div class="pub-request-fields"><label>Urgência'
         f'<select name="urgencia">{urgency_options}</select></label></div></section>'
         f'<section data-public-contact{contact_hidden}><h2><span>4</span> Seus dados</h2>'
-        '<p class="pub-request-help">Precisamos do nome, telefone e endereço do atendimento.</p>'
+        '<p class="pub-request-help">Preencha nome, telefone e o CEP. Depois do CEP, '
+        'o endereço é preenchido e você pode ajustar o restante.</p>'
         '<div class="pub-request-fields">'
         f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(defaults["nome"])}"></label>'
         f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(defaults["telefone"])}"></label>'
+        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
         '</div>'
-        + _address_fields(defaults)
+        '<div class="pub-actions" style="margin-top:12px">'
+        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
+        '</div>'
+        '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
+        + _request_address_fields(defaults, unlocked=len(_digitos(defaults["cep"])) == 8)
         + '<p class="pub-request-consent-text">Ao enviar, você autoriza a AUTOSEG a usar '
         'seus dados exclusivamente para responder e organizar este pedido.</p>'
         '<div class="pub-actions"><button class="pub-button" type="submit">Confirmar envio</button>'
@@ -1448,11 +1447,6 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
     if semi is not None:
         nome = _normalizar_texto(semi['display_name'], 120)
         telefone = str(semi['phone_normalized'])
-        merged = {**semi}
-        for key in ('cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf'):
-            if data.get(key) not in (None, ''):
-                merged[key] = data.get(key)
-        address = public_accounts.validate_address(merged)
     else:
         nome = _normalizar_texto(data.get('nome'), 120)
         telefone = _digitos(data.get('telefone'))
@@ -1460,7 +1454,7 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
             raise ValueError('Informe seu nome completo.')
         if not 10 <= len(telefone) <= 13:
             raise ValueError('Informe um telefone com DDD.')
-        address = public_accounts.validate_address(data)
+    address = public_accounts.validate_address(data)
     if not descricao:
         raise ValueError('Descreva o que você precisa.')
     urgencia = str(data.get('urgencia') or 'Normal')
@@ -1549,12 +1543,8 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                  address['state'], now, client_id),
             )
             connection.execute(
-                """UPDATE public_accounts SET display_name=?,street=?,number=?,
-                   complement=?,neighborhood=?,city=?,state=?,postal_code=?,
-                   updated_at=? WHERE id=?""",
-                (nome, address['street'], address['number'], address['complement'],
-                 address['neighborhood'], address['city'], address['state'],
-                 address['postal_code'], now, int(semi['id'])),
+                """UPDATE public_accounts SET updated_at=? WHERE id=?""",
+                (now, int(semi['id'])),
             )
         else:
             client_row = None

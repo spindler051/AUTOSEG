@@ -69,14 +69,18 @@ def normalize_phone(value) -> str:
     return digits
 
 
-def _validate_address(data: dict) -> dict:
+def _validate_address(data: dict, *, required: bool = True) -> dict:
     street = _text(data.get("endereco") or data.get("street"), 220)
     number = _text(data.get("numero") or data.get("number"), 30)
     complement = _text(data.get("complemento") or data.get("complement"), 100)
     neighborhood = _text(data.get("bairro") or data.get("neighborhood"), 100)
     city = _text(data.get("cidade") or data.get("city"), 100)
-    state = (_text(data.get("uf") or data.get("state"), 2) or "RS").upper()
+    state = _text(data.get("uf") or data.get("state"), 2).upper()
     postal_code = _digits(data.get("cep") or data.get("postal_code"))
+    if not required and not any((street, number, neighborhood, city, state, postal_code)):
+        return {"street": "", "number": "", "complement": "",
+                "neighborhood": "", "city": "", "state": "", "postal_code": ""}
+    state = state or "RS"
     if len(street) < 4:
         raise ValueError("Informe rua e endereço do atendimento.")
     if not 1 <= len(number) <= 30:
@@ -197,7 +201,6 @@ def secure_request(headers) -> bool:
 def create_semi(banco, data: dict) -> tuple[dict, str]:
     name = _validate_name(data.get("nome"))
     phone = normalize_phone(data.get("telefone"))
-    address = _validate_address(data)
     token = secrets.token_urlsafe(32)
     token_hash = _token_hash(token)
     now = _now()
@@ -232,33 +235,23 @@ def create_semi(banco, data: dict) -> tuple[dict, str]:
                    (tipo_pessoa,documento,nome,telefone,endereco,numero,complemento,
                     bairro,cep,cidade,uf,email,status,criado_em,dados_incompletos,
                     versao,atualizado_em)
-                   VALUES('Física',NULL,?,?,?,?,?,?,?,?,?,'','Ativo',?,1,1,?)""",
-                (name, phone, address["street"], address["number"],
-                 address["complement"], address["neighborhood"],
-                 address["postal_code"], address["city"], address["state"],
-                 now, now),
+                   VALUES('Física',NULL,?,?,'','','','','','','','','Ativo',?,1,1,?)""",
+                (name, phone, now, now),
             )
             client_id = int(cur.lastrowid)
         else:
             c.execute(
-                """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
-                   bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
+                """UPDATE clientes SET nome=?,atualizado_em=?,
                    versao=COALESCE(versao,1)+1 WHERE id=?""",
-                (name, address["street"], address["number"],
-                 address["complement"], address["neighborhood"],
-                 address["postal_code"], address["city"], address["state"],
-                 now, client_id),
+                (name, now, client_id),
             )
         cur = c.execute(
             """INSERT INTO public_accounts
                (display_name,phone_normalized,street,number,complement,neighborhood,
                 city,state,postal_code,status,client_id,cookie_token_hash,
                 created_at,updated_at)
-               VALUES(?,?,?,?,?,?,?,?,?,'semi',?,?,?,?)""",
-            (name, phone, address["street"], address["number"],
-             address["complement"], address["neighborhood"], address["city"],
-             address["state"], address["postal_code"], client_id,
-             token_hash, now, now),
+               VALUES(?,?,'','','','','','','','semi',?,?,?,?)""",
+            (name, phone, client_id, token_hash, now, now),
         )
         account = _row(c.execute("SELECT * FROM public_accounts WHERE id=?",
                                  (cur.lastrowid,)).fetchone())
@@ -276,7 +269,6 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
     cpf = _validate_cpf(cpf)
     email = _validate_email(email)
     password = _validate_password(password, accounts.login_policy(banco))
-    address = _validate_address(address if address is not None else semi)
     now = _now()
     with ext.db(banco) as c:
         c.execute("BEGIN IMMEDIATE")
@@ -297,6 +289,24 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
         if c.execute("SELECT 1 FROM account_identifiers WHERE type='email' AND normalized=?",
                      (email,)).fetchone():
             raise ValueError("E-mail já usado por outra conta.")
+        candidate = {**(address or {})}
+        if not any(str(candidate.get(k) or "").strip() for k in
+                   ("endereco", "street", "cep", "postal_code", "cidade", "city")):
+            latest = c.execute(
+                """SELECT r.street, r.number, r.complement, r.neighborhood,
+                          r.city, r.state, r.postal_code
+                     FROM public_service_request_links l
+                     JOIN public_service_requests r ON r.id=l.request_id
+                    WHERE l.client_id=? ORDER BY r.id DESC LIMIT 1""",
+                (int(current["client_id"]),)).fetchone()
+            if latest is not None:
+                candidate = {
+                    "street": latest["street"], "number": latest["number"],
+                    "complement": latest["complement"],
+                    "neighborhood": latest["neighborhood"], "city": latest["city"],
+                    "state": latest["state"], "postal_code": latest["postal_code"],
+                }
+        address = _validate_address(candidate, required=False)
         password_hash = ext.senha_hash(password)
         user_cur = c.execute(
             """INSERT INTO v9_usuarios
