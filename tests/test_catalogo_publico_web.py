@@ -237,7 +237,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=5', body)
+        self.assertIn('/static/catalogo_publico.js?v=6', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -315,6 +315,136 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
 
         status, _headers, _body = self.request('/carrinho', token=self.provider_token)
         self.assertEqual(404, status)
+
+    def test_home_primary_cta_opens_request_and_secondary_is_whatsapp(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('href="/pedido/novo"', body)
+        self.assertIn('Abrir chamado', body)
+        self.assertIn(
+            'https://wa.me/5551992692007?text=ola%20gostaria%20de%20saber%20sobre%20os%20servi%C3%A7os%20disponiveis',
+            body)
+        self.assertIn('target="_blank"', body)
+        self.assertIn('rel="noopener noreferrer"', body)
+        self.assertLess(body.index('href="/pedido/novo"'), body.index('https://wa.me/'))
+
+    def test_public_request_creates_provisional_client_open_os_and_link(self):
+        status, _headers, body = self.request('/pedido/novo')
+        self.assertEqual(200, status)
+        self.assertIn('data-public-request-form', body)
+        self.assertIn('name="request_key"', body)
+        self.assertIn('Abra seu chamado', body)
+
+        data = {
+            'request_key': 'A' * 43,
+            'descricao': 'Meu portão não abre e o controle não responde.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Alta',
+            'nome': 'Cliente Teste',
+            'telefone': '(51) 99999-9999',
+        }
+        status, headers, body = self.request('/pedido/novo', method='POST', data=data)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        self.assertIn('AS-', body)
+        self.assertIn('Ordem de serviço aberta', body)
+        self.assertIn('Aberta', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_request_items').fetchone()[0], 1)
+            request_row = connection.execute(
+                'SELECT protocol, contact_phone, has_quote_item FROM public_service_requests'
+            ).fetchone()
+            self.assertEqual(request_row['contact_phone'], '51999999999')
+            self.assertEqual(request_row['has_quote_item'], 0)
+            client_row = connection.execute(
+                'SELECT id, dados_incompletos, telefone FROM clientes').fetchone()
+            self.assertEqual(client_row['dados_incompletos'], 1)
+            self.assertEqual(client_row['telefone'], '51999999999')
+            os_row = connection.execute(
+                'SELECT id, numero_os, status, origem, urgencia, cliente_id FROM ordens_servico'
+            ).fetchone()
+            self.assertEqual(os_row['status'], 'Aberta')
+            self.assertEqual(os_row['origem'], 'Site')
+            self.assertEqual(os_row['urgencia'], 'Alta')
+            self.assertEqual(os_row['cliente_id'], client_row['id'])
+            link = connection.execute(
+                'SELECT client_id, os_id FROM public_service_request_links').fetchone()
+            self.assertEqual((link['client_id'], link['os_id']),
+                             (client_row['id'], os_row['id']))
+
+        # Same request key is idempotent; the cookie keeps this request visible.
+        cookies = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
+        request = urllib.request.Request(
+            self.base + '/pedido/novo',
+            urllib.parse.urlencode(data).encode(),
+            {'Content-Type': 'application/x-www-form-urlencoded'}, method='POST')
+        with opener.open(request, timeout=20) as response:
+            body = response.read().decode('utf-8', 'replace')
+            self.assertEqual(200, response.status)
+        status, _headers, status_body = self.request('/acompanhar')
+        # New anonymous client without the cookie sees no request.
+        self.assertEqual(200, status)
+        self.assertIn('Nenhum chamado neste navegador.', status_body)
+        with opener.open(self.base + '/acompanhar', timeout=20) as response:
+            status_body = response.read().decode('utf-8', 'replace')
+        self.assertIn('AS-', status_body)
+        self.assertIn('Aberta', status_body)
+        # Same phone with a new request reuses the provisional client and opens a new OS.
+        data['request_key'] = 'B' * 43
+        status, _headers, body = self.request('/pedido/novo', method='POST', data=data)
+        self.assertEqual(200, status)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 2)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM clientes').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM ordens_servico').fetchone()[0], 2)
+
+    def test_public_request_validation_and_acompanhar_current_request(self):
+        bad = {
+            'request_key': 'C' * 43,
+            'descricao': '',
+            'nome': 'Cliente Teste',
+            'telefone': '51999999999',
+        }
+        status, _headers, body = self.request('/pedido/novo', method='POST', data=bad)
+        self.assertEqual(400, status)
+        self.assertIn('Descreva o que você precisa.', body)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 0)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM ordens_servico').fetchone()[0], 0)
+
+        status, _headers, body = self.request('/acompanhar')
+        self.assertEqual(200, status)
+        self.assertIn('Nenhum chamado neste navegador.', body)
+
+        data = {
+            'request_key': 'D' * 43,
+            'descricao': 'Cerca elétrica com estouro de tensão.',
+            'item[]': str(self.quote_id),
+            'nome': 'Cliente Acompanhar',
+            'telefone': '51988887777',
+        }
+        status, headers, body = self.request('/pedido/novo', method='POST', data=data)
+        self.assertEqual(200, status)
+        protocol = re.search(r'AS-[A-F0-9]{16}', body).group(0)
+        status, _headers, body = self.request(f'/acompanhar?protocol={protocol}')
+        self.assertEqual(200, status)
+        self.assertIn(protocol, body)
+        self.assertIn('Aberta', body)
+        self.assertIn('Ordem de serviço', body)
+        self.assertNotIn('Cliente Acompanhar', body)
+        status, _headers, body = self.request('/acompanhar?protocol=AS-0000000000000000')
+        self.assertEqual(404, status)
+        self.assertIn('Protocolo não encontrado.', body)
 
     def test_no_public_post_route_is_added(self):
         status, _headers, _body = self.request(

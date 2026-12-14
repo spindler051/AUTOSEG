@@ -165,6 +165,12 @@ _TABLE_DDL = {
                 AND unit_price_cents IS NULL AND total_cents IS NULL)
         )
     )""",
+    "public_service_request_links": """CREATE TABLE public_service_request_links (
+        request_id INTEGER PRIMARY KEY REFERENCES public_service_requests(id) ON DELETE CASCADE,
+        client_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE RESTRICT,
+        os_id INTEGER NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL
+    )""",
     "public_service_request_events": """CREATE TABLE public_service_request_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         request_id INTEGER NOT NULL REFERENCES public_service_requests(id) ON DELETE CASCADE,
@@ -202,6 +208,14 @@ _INDEX_DDL = {
     "idx_public_service_request_items_request": (
         "CREATE INDEX idx_public_service_request_items_request "
         "ON public_service_request_items(request_id, id)"
+    ),
+    "idx_public_service_request_links_os": (
+        "CREATE INDEX idx_public_service_request_links_os "
+        "ON public_service_request_links(os_id)"
+    ),
+    "idx_public_service_request_links_client": (
+        "CREATE INDEX idx_public_service_request_links_client "
+        "ON public_service_request_links(client_id)"
     ),
     "idx_public_service_request_events_request_created_at": (
         "CREATE INDEX idx_public_service_request_events_request_created_at "

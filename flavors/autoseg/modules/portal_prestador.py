@@ -3928,7 +3928,7 @@ class PortalPrestador:
                                 and catalogo_publico_web.switch_enabled(banco)):
                             return catalogo_publico_web.dispatch(self, banco, path)
                         return self.login()
-                    if path == '/loja':
+                    if path in ('/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar'):
                         if catalogo_publico_web.switch_enabled(banco):
                             return catalogo_publico_web.dispatch(
                                 self, banco, path, session=s)
@@ -4204,6 +4204,15 @@ class PortalPrestador:
                 if not self.origem_permitida():
                     return self.erro('Origem da requisição inválida.',403,self.sessao())
                 try:
+                    if path == '/pedido/novo' and catalogo_publico_web.switch_enabled(banco):
+                        session = (login_web.client_session(self, banco)
+                                   or self.sessao())
+                        try:
+                            data = self.form(PREAUTH_MAX)
+                        except ValueError as error:
+                            return self.erro(str(error), 400, session)
+                        return catalogo_publico_web.dispatch_post(
+                            self, banco, path, data, session=session)
                     customer = login_web.client_session(self, banco)
                     if customer is not None:
                         if path == '/login':

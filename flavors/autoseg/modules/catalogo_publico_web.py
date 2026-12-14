@@ -6,16 +6,25 @@ its owning migration.
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import re
+import secrets
+import unicodedata
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, quote, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import prestadores_ext as ext
 
 
-PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho'))
+PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
+                         '/pedido/novo', '/pedido/recebido', '/acompanhar'))
+_WHATSAPP_URL = ('https://wa.me/5551992692007?text='
+                 + quote('ola gostaria de saber sobre os serviços disponiveis'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
 _ASSET_PATH = '/static/catalogo_publico.js'
 
@@ -783,7 +792,7 @@ def _nav(active: str = '') -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=5" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=6" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -831,6 +840,29 @@ def _service_card(service: dict[str, Any], index: int = 0) -> str:
     )
 
 
+_CATEGORY_IMAGES = {
+    'portoes eletronicos': 'portoes-eletronicos.jpg',
+    'cftv': 'cftv.jpg',
+    'cerca eletrica': 'cerca-eletrica.png',
+    'alarmes': 'alarmes.jpg',
+    'portas automaticas': 'portas-automaticas.jpg',
+    'interfones': 'interfones.png',
+}
+
+
+def _category_image_url(category: str, name: str = '') -> str:
+    def key(value: str) -> str:
+        return ''.join(ch for ch in unicodedata.normalize('NFD', str(value or ''))
+                       if unicodedata.category(ch) != 'Mn').casefold().strip()
+    image = _CATEGORY_IMAGES.get(key(category))
+    if image is None:
+        for label, filename in _CATEGORY_IMAGES.items():
+            if label in key(category) or label in key(name):
+                image = filename
+                break
+    return '/catalogo-publico/' + (image or 'portoes-eletronicos.jpg')
+
+
 def _frame(content: str, active: str, authenticated: bool) -> str:
     """Render storefront content; logged users get the app sidebar, not public nav."""
     nav = '' if authenticated else _nav(active)
@@ -853,9 +885,10 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
         '<h1 id="pub-home-title">Abra seu chamado.</h1>'
         '<p>Instalação e manutenção de portões eletrônicos, CFTV, cercas elétricas, '
         'alarmes, portas automáticas e interfones.</p>'
-        '<div class="pub-actions"><a class="pub-button" href="/servicos">'
-        'Ver serviços <span aria-hidden="true">→</span></a>'
-        '<a class="pub-button secondary" href="/login">Acessar minha conta</a></div></div>'
+        '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">'
+        'Abrir chamado <span aria-hidden="true">→</span></a>'
+        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+        'rel="noopener noreferrer">WhatsApp</a></div></div>'
         '<div class="pub-hero-visual" aria-label="Identidade AUTOSEG">'
         + _logo_svg() +
         '<div class="pub-hero-visual-caption"><span>Instalação · Manutenção</span>'
@@ -1037,7 +1070,7 @@ def _footer() -> str:
         'de seu interesse.</p>'
         '<div class="pub-footer-contact">'
         '<span>E-mail oficial: configurar</span>'
-        '<span>WhatsApp oficial: configurar</span>'
+        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
         '</div></section>'
         '<div class="pub-footer-cols">'
         '<section class="pub-footer-col"><h3>Atendimento</h3>'
@@ -1051,7 +1084,7 @@ def _footer() -> str:
         '<span>Instagram — link oficial pendente</span>'
         '<span>LinkedIn — link oficial pendente</span>'
         '<span>Bluesky — link oficial pendente</span>'
-        '<span>WhatsApp — número oficial pendente</span></section>'
+        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">WhatsApp</a></section>'
         '<section class="pub-footer-col"><h3>Legal</h3>'
         '<span>Política de privacidade pendente</span>'
         '<span>Termos de uso pendentes</span></section>'
@@ -1060,6 +1093,352 @@ def _footer() -> str:
         '<span>Informações e canais oficiais serão adicionados após validação.</span></div>'
         '</footer>'
     )
+
+_REQUEST_CSS = """
+<style>
+.pub-request { max-width: 980px; margin: 0 auto; }
+.pub-request h1 { margin: 0 0 8px; }
+.pub-request .pub-request-lede { max-width: 62ch; color: var(--pub-muted); margin: 0 0 26px; }
+.pub-request section { border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); padding: 22px; margin: 0 0 14px; }
+.pub-request h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 18px; }
+.pub-request h2 span { color: var(--pub-accent); font: 700 12px/1 var(--u-mono, monospace); }
+.pub-request .pub-request-help { color: var(--pub-muted); font-size: 12px; margin: 0 0 16px; }
+body.ui-app .public-site .pub-request textarea { width: 100%; min-height: 116px; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-input); color: var(--pub-ink); font: inherit; resize: vertical; }
+body.ui-app .public-site .pub-request textarea:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
+.pub-request-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.pub-request-item { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--pub-line); border-radius: 11px; background: var(--pub-surface-raised); cursor: pointer; }
+.pub-request-item:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-surface); }
+body.ui-app .public-site .pub-request-item input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: 0 0 18px; margin: 0; padding: 0; accent-color: var(--pub-accent); }
+.pub-request-item img { width: 58px; height: 58px; flex: 0 0 58px; object-fit: cover; border-radius: 8px; }
+.pub-request-item strong { display: block; font-size: 13px; line-height: 1.25; }
+.pub-request-item small { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; }
+.pub-request-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+body.ui-app .public-site .pub-request-fields label { display: block; color: var(--pub-muted); font-size: 12px; font-weight: 650; margin: 0; }
+body.ui-app .public-site .pub-request-fields input,
+body.ui-app .public-site .pub-request-fields select { width: 100%; min-height: 42px; margin-top: 5px; padding: 8px 11px; border: 1px solid var(--pub-line); border-radius: 9px; background: var(--pub-input); color: var(--pub-ink); font: inherit; }
+body.ui-app .public-site .pub-request-fields input:focus,
+body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
+.pub-request-wide { grid-column: 1 / -1; }
+.pub-request-consent-text { margin: 16px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
+.pub-request-error { border-left: 4px solid var(--pub-danger); background: rgba(163,60,53,.08); color: var(--pub-danger); padding: 12px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; }
+.pub-request .pub-actions { margin-top: 18px; }
+.pub-request .pub-button { border: 1px solid var(--pub-accent); cursor: pointer; }
+.pub-request .pub-button.secondary { cursor: pointer; }
+.pub-request-success { text-align: center; padding: 44px 24px; border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); }
+.pub-request-success .pub-request-protocol { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
+@media (max-width: 700px) {
+  .pub-request section { padding: 17px; border-radius: 13px; }
+  .pub-request-items { grid-template-columns: 1fr; }
+  .pub-request-fields { grid-template-columns: 1fr; }
+}
+</style>
+"""
+
+
+def _checked_items(data: dict) -> set[int]:
+    raw = data.get('item[]') or []
+    if isinstance(raw, str):
+        raw = [raw]
+    result = set()
+    for value in raw:
+        try:
+            result.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    return result
+
+
+def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
+                  error: str = '', data: dict | None = None) -> str:
+    data = data or {}
+    checked = _checked_items(data)
+    selected_urgency = str(data.get('urgencia') or 'Normal')
+    request_key = str(data.get('request_key') or secrets.token_urlsafe(32))
+    cards = []
+    for service in services:
+        label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
+        image = _category_image_url(service['category'], service['name'])
+        is_checked = ' checked' if int(service['id']) in checked else ''
+        cards.append(
+            '<label class="pub-request-item">'
+            f'<input type="checkbox" name="item[]" value="{int(service["id"])}"{is_checked}>'
+            f'<img src="{image}" alt="" loading="lazy" decoding="async">'
+            f'<span><strong>{_e(service["name"])}</strong>'
+            f'<small>{_e(service["category"] or "Serviço")} · {_e(label)}</small></span>'
+            '</label>'
+        )
+    if not cards:
+        cards.append('<p class="pub-request-help">Nenhum serviço publicado no momento. '
+                     'Descreva o que você precisa no campo acima.</p>')
+    urgency_options = ''.join(
+        f'<option value="{value}"{" selected" if selected_urgency == value else ""}>{value}</option>'
+        for value in ('Baixa', 'Normal', 'Alta')
+    )
+    error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    contact_hidden = ' hidden' if not error else ''
+    continue_hidden = ' hidden' if error else ''
+    content = (
+        _REQUEST_CSS + '<div class="pub-request">'
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Solicitação de serviço</p>'
+        '<h1>Abra seu chamado</h1>'
+        '<p>Descreva o que precisa. A AUTOSEG recebe uma solicitação e abre uma '
+        'ordem de serviço para análise.</p></div></div>'
+        + error_html
+        + '<form method="post" action="/pedido/novo" data-public-request-form>'
+        f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
+        '<section><h2><span>1</span> O que você precisa?</h2>'
+        '<p class="pub-request-help">Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
+        f'<textarea name="descricao" maxlength="2000" placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(data.get("descricao", ""))}</textarea>'
+        '</section>'
+        '<section><h2><span>2</span> Quer escolher um serviço?</h2>'
+        '<p class="pub-request-help">Opcional. Isso ajuda a AUTOSEG a entender o pedido.</p>'
+        f'<div class="pub-request-items">{"".join(cards)}</div></section>'
+        '<section><h2><span>3</span> Urgência</h2>'
+        '<div class="pub-request-fields"><label>Urgência'
+        f'<select name="urgencia">{urgency_options}</select></label></div></section>'
+        f'<section data-public-contact{contact_hidden}><h2><span>4</span> Seus dados</h2>'
+        '<p class="pub-request-help">Só precisamos do seu nome e telefone para responder.</p>'
+        '<div class="pub-request-fields">'
+        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(data.get("nome", ""))}"></label>'
+        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(data.get("telefone", ""))}"></label>'
+        '</div>'
+        '<p class="pub-request-consent-text">Ao enviar, você autoriza a AUTOSEG a usar '
+        'seu nome e telefone exclusivamente para responder e organizar este pedido.</p>'
+        '<div class="pub-actions"><button class="pub-button" type="submit">Confirmar envio</button>'
+        '<button class="pub-button secondary" type="button" data-public-request-back>Voltar</button>'
+        '</div></section>'
+        f'<div class="pub-actions" data-public-request-start{continue_hidden}>'
+        '<button class="pub-button" type="button" data-public-request-continue>Enviar solicitação</button>'
+        '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
+        '</form></div>'
+    )
+    return _frame(content, 'home', authenticated)
+
+
+def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
+                 authenticated: bool = False, error: str = '') -> str:
+    error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    if protocol:
+        body = (
+            '<section class="pub-request-success">'
+            '<p class="pub-kicker">Acompanhar chamado</p>'
+            f'<h1>{_e(status or "Solicitação recebida")}</h1>'
+            f'<p class="pub-request-protocol">{_e(protocol)}</p>'
+            + (f'<p class="pub-request-help">Ordem de serviço: <strong>{_e(number_os)}</strong></p>' if number_os else '')
+            + '<p class="pub-request-help">Esta página mostra apenas o chamado criado neste navegador. '
+            'Para ver o histórico completo, crie sua conta de cliente.</p>'
+            '<a class="pub-button" href="/loja">Loja</a> '
+            '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
+            '</section>'
+        )
+    else:
+        body = (
+            '<section class="pub-request-success" data-public-status-empty>'
+            '<p class="pub-kicker">Acompanhar chamado</p>'
+            '<h1>Nenhum chamado neste navegador.</h1>'
+            '<p class="pub-request-help">Abra um chamado ou use o mesmo navegador em que ele foi criado.</p>'
+            + error_html
+            + '<a class="pub-button" href="/pedido/novo">Abrir chamado</a> '
+            '<a class="pub-button secondary" href="/servicos">Ver serviços</a>'
+            '</section>'
+        )
+    content = (_REQUEST_CSS + '<div class="pub-request" data-public-status-page>'
+               + body + '</div>')
+    return _frame(content, 'home', authenticated)
+
+
+def _receipt_page(protocol: str, number_os: str = '', status: str = '',
+                  authenticated: bool = False) -> str:
+    content = (
+        _REQUEST_CSS + '<div class="pub-request" data-public-receipt>'
+        '<section class="pub-request-success">'
+        '<p class="pub-kicker">Solicitação recebida</p>'
+        '<h1>Recebemos seu chamado.</h1>'
+        f'<p class="pub-request-protocol">{_e(protocol)}</p>'
+        + (f'<p class="pub-request-help">Ordem de serviço aberta: <strong>{_e(number_os)}</strong></p>' if number_os else '')
+        + (f'<p class="pub-request-help">Situação: <strong>{_e(status)}</strong></p>' if status else '')
+        + '<p class="pub-request-help">A AUTOSEG fará a análise. A abertura não confirma '
+        'preço, prazo ou disponibilidade.</p>'
+        '<a class="pub-button" href="/acompanhar">Acompanhar chamado</a> '
+        '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
+        '</section></div>'
+    )
+    return _frame(content, 'home', authenticated)
+
+
+def _normalizar_texto(value: Any, limit: int) -> str:
+    return ' '.join(str(value or '').split())[:limit]
+
+
+def _digitos(value: Any) -> str:
+    return re.sub(r'\D', '', str(value or ''))
+
+
+def _create_request(banco: str, data: dict) -> dict:
+    """Create one public request, provisional client and open OS atomically."""
+    descricao = _normalizar_texto(data.get('descricao'), 2000)
+    nome = _normalizar_texto(data.get('nome'), 120)
+    telefone = _digitos(data.get('telefone'))
+    if len(nome) < 3:
+        raise ValueError('Informe seu nome completo.')
+    if not 10 <= len(telefone) <= 13:
+        raise ValueError('Informe um telefone com DDD.')
+    if not descricao:
+        raise ValueError('Descreva o que você precisa.')
+    urgencia = str(data.get('urgencia') or 'Normal')
+    if urgencia not in ('Baixa', 'Normal', 'Alta'):
+        raise ValueError('Urgência inválida.')
+    request_key = str(data.get('request_key') or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,64}', request_key):
+        raise ValueError('A sessão do pedido expirou. Atualize a página e tente novamente.')
+
+    wanted = _checked_items(data)
+    catalog = {int(item['id']): item for item in public_services(banco)}
+    items = []
+    subtotal = 0
+    has_quote = False
+    for service_id in sorted(wanted):
+        service = catalog.get(service_id)
+        if service is None:
+            raise ValueError('Um dos serviços selecionados não está mais disponível.')
+        mode = service['mode']
+        unit_cents = int(service['price_cents']) if mode == 'fixo' and service['price_cents'] else None
+        total_cents = None
+        if mode == 'fixo':
+            if not unit_cents or unit_cents <= 0:
+                raise ValueError('Um dos serviços selecionados precisa de orçamento.')
+            total_cents = unit_cents
+            subtotal += total_cents
+        else:
+            has_quote = True
+        items.append({
+            'service_id': service_id,
+            'name_snapshot': service['name'],
+            'description_snapshot': service['category'],
+            'unit_snapshot': service['unit'],
+            'quantity': 1,
+            'price_mode_snapshot': mode,
+            'unit_price_cents': unit_cents,
+            'total_cents': total_cents,
+            'options_snapshot_json': '[]',
+            'details': '',
+        })
+
+    normalized = {
+        'descricao': descricao,
+        'items': sorted(wanted),
+        'urgencia': urgencia,
+        'nome': nome,
+        'telefone': telefone,
+    }
+    payload_hash = hashlib.sha256(
+        json.dumps(normalized, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    key_hash = hashlib.sha256(request_key.encode('utf-8')).hexdigest()
+    now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    due = (datetime.now() + timedelta(days=90)).strftime('%Y-%m-%d %H:%M:%S')
+    with ext.db(banco) as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        existing = connection.execute(
+            'SELECT protocol, status FROM public_service_requests WHERE idempotency_sha256=?',
+            (key_hash,),
+        ).fetchone()
+        if existing:
+            return {'protocol': existing['protocol'], 'status': existing['status'], 'duplicate': True}
+        protocol = 'AS-' + secrets.token_hex(8).upper()
+        cursor = connection.execute(
+            """INSERT INTO public_service_requests
+               (protocol,idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
+                street,number,complement,neighborhood,city,state,postal_code,notes,
+                known_subtotal_cents,has_quote_item,consented_at,privacy_notice_version,
+                pii_deletion_due_at,created_at,updated_at)
+               VALUES(?,?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (protocol, key_hash, payload_hash, nome, telefone,
+             '', '', '', '', '', '', '', descricao, subtotal,
+             1 if has_quote else 0, now, '2026-12-11', due, now, now),
+        )
+        request_id = int(cursor.lastrowid)
+        client_row = None
+        for candidate in connection.execute(
+                'SELECT id,nome,telefone,dados_incompletos FROM clientes ORDER BY id'):
+            if _digitos(candidate['telefone']) == telefone:
+                client_row = candidate
+                break
+        if client_row is None:
+            client_cursor = connection.execute(
+                """INSERT INTO clientes
+                   (tipo_pessoa,documento,nome,telefone,status,criado_em,
+                    dados_incompletos,versao,atualizado_em)
+                   VALUES('Física',NULL,?,?,'Ativo',?,1,1,?)""",
+                (nome, telefone, now, now),
+            )
+            client_id = int(client_cursor.lastrowid)
+        else:
+            client_id = int(client_row['id'])
+        from officina.core.banco import proximo_numero_os
+        numero_os = proximo_numero_os(connection.cursor())
+        os_cursor = connection.execute(
+            """INSERT INTO ordens_servico
+               (numero_os,cliente_id,data_abertura,tecnico,descricao,
+                valor_mao_obra,valor_materiais,custo_materiais,valor_total,
+                forma_pagamento,status,observacoes,urgencia,origem,criado_em,atualizado_em)
+               VALUES(?,?,?,?,?,0,0,0,0,'Outro','Aberta',?,?,'Site',?,?)""",
+            (numero_os, client_id, now, '', descricao,
+             'Solicitação pública ' + protocol, urgencia, now, now),
+        )
+        os_id = int(os_cursor.lastrowid)
+        connection.execute(
+            """INSERT INTO public_service_request_links
+               (request_id,client_id,os_id,created_at) VALUES(?,?,?,?)""",
+            (request_id, client_id, os_id, now),
+        )
+        for item in items:
+            connection.execute(
+                """INSERT INTO public_service_request_items
+                   (request_id,service_id,name_snapshot,description_snapshot,unit_snapshot,
+                    quantity,price_mode_snapshot,unit_price_cents,total_cents,options_snapshot_json,details)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (request_id, item['service_id'], item['name_snapshot'], item['description_snapshot'],
+                 item['unit_snapshot'], item['quantity'], item['price_mode_snapshot'],
+                 item['unit_price_cents'], item['total_cents'], item['options_snapshot_json'], item['details']),
+            )
+        connection.execute(
+            """INSERT INTO public_service_request_events
+               (request_id,actor_kind,actor_provider_id,action,previous_status,new_status,reason,created_at)
+               VALUES(?,'public',NULL,'created',NULL,'Pendente','',?)""",
+            (request_id, now),
+        )
+    return {'protocol': protocol, 'status': 'Pendente', 'duplicate': False}
+
+
+def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> None:
+    authenticated = session is not None
+    if path != '/pedido/novo' or not switch_enabled(banco):
+        return handler.erro('Página não encontrada.', 404, session)
+    try:
+        result = _create_request(banco, data)
+    except ValueError as error:
+        return handler.pagina(
+            'Abrir chamado',
+            _request_page(public_services(banco), authenticated=authenticated,
+                          error=str(error), data=data),
+            session, status=400)
+    secure = ''
+    if (handler.headers.get('X-Forwarded-Proto', '').lower() == 'https'
+            or handler.headers.get('CF-Ray')):
+        secure = ' Secure;'
+    cookie = (f'autoseg_public_request={result["protocol"]}; Path=/; HttpOnly; '
+              f'SameSite=Lax; Max-Age=2592000;{secure}')
+    return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookie=cookie)
+
+
+def _linked_os(connection, request_id):
+    return connection.execute(
+        """SELECT os.numero_os, os.status
+             FROM public_service_request_links l
+             JOIN ordens_servico os ON os.id=l.os_id
+            WHERE l.request_id=?""", (request_id,)).fetchone()
+
 
 def dispatch(handler, banco: str, path: str, session=None) -> None:
     """Render public pages and explicitly allowlisted category images."""
@@ -1072,6 +1451,49 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.send_bytes(image_path.read_bytes(), image[1])
         except OSError:
             return handler.erro('Imagem não encontrada.', 404, None)
+    if path == '/pedido/novo':
+        return handler.pagina('Abrir chamado',
+            _request_page(public_services(banco), authenticated=authenticated),
+            session)
+    if path == '/pedido/recebido':
+        protocol = parse_qs(urlsplit(handler.path).query).get('protocol', [''])[0][:32]
+        with ext.db(banco) as connection:
+            row = connection.execute(
+                'SELECT id,protocol FROM public_service_requests WHERE protocol=?',
+                (protocol,)).fetchone()
+            os_row = _linked_os(connection, row['id']) if row is not None else None
+        if row is None:
+            return handler.erro('Solicitação não encontrada.', 404, session)
+        return handler.pagina('Solicitação recebida', _receipt_page(
+            str(row['protocol']), str(os_row['numero_os']) if os_row else '',
+            str(os_row['status']) if os_row else '', authenticated), session)
+    if path == '/acompanhar':
+        query = parse_qs(urlsplit(handler.path).query)
+        protocol = str(query.get('protocol', [''])[0])[:32]
+        if not protocol:
+            cookie = handler.headers.get('Cookie', '')
+            for part in cookie.split(';'):
+                key, _, value = part.strip().partition('=')
+                if key == 'autoseg_public_request':
+                    protocol = value[:32]
+                    break
+        if not protocol:
+            return handler.pagina('Acompanhar chamado',
+                _status_page(authenticated=authenticated), session)
+        with ext.db(banco) as connection:
+            request_row = connection.execute(
+                'SELECT id,protocol FROM public_service_requests WHERE protocol=?',
+                (protocol,)).fetchone()
+            os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
+        if request_row is None:
+            return handler.pagina('Acompanhar chamado',
+                _status_page(authenticated=authenticated, error='Protocolo não encontrado.'),
+                session, status=404)
+        return handler.pagina('Acompanhar chamado', _status_page(
+            protocol=str(request_row['protocol']),
+            number_os=str(os_row['numero_os']) if os_row else '',
+            status=str(os_row['status']) if os_row else '',
+            authenticated=authenticated), session)
     if path == '/carrinho':
         return handler.pagina('Carrinho', _cart(authenticated), session)
     match = _DETAIL_PATH.fullmatch(path)

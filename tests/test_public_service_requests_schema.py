@@ -104,6 +104,7 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
                 "public_service_requests",
                 "public_service_request_items",
                 "public_service_request_events",
+                "public_service_request_links",
             }
             created_tables = {
                 row[0] for row in connection.execute(
