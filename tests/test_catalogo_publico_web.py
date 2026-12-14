@@ -347,7 +347,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=14', body)
+        self.assertIn('/static/catalogo_publico.js?v=15', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -491,8 +491,17 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('initPaymentHint', self.request('/static/catalogo_publico.js')[2])
         self.assertIn('pub-service-pick', body)
         form = body.split('data-public-request-form', 1)[1].split('</form>', 1)[0]
-        self.assertIn('data-use-location', form)
-        self.assertIn('data-address-fields', form)
+        self.assertIn('data-request-step="1"', form)
+        self.assertIn('data-request-step="2" hidden', form)
+        self.assertIn('data-request-next', form)
+        self.assertIn('data-request-back', form)
+        self.assertIn('initRequestSteps', self.request('/static/catalogo_publico.js')[2])
+        step1 = form.split('data-request-step="2"', 1)[0]
+        step2 = form.split('data-request-step="2"', 1)[1]
+        self.assertNotIn('Seus dados', step1)
+        self.assertIn('Seus dados', step2)
+        self.assertIn('data-use-location', step2)
+        self.assertIn('data-address-fields', step2)
         self.assertNotIn('name="uf"', form)
 
         data = {

@@ -531,12 +531,41 @@
     sync();
   }
 
+
+  function initRequestSteps() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const step1 = form.querySelector('[data-request-step="1"]');
+    const step2 = form.querySelector('[data-request-step="2"]');
+    if (!step1 || !step2) return;
+    const show = (step) => {
+      step1.hidden = step !== 1;
+      step2.hidden = step !== 2;
+      const top = form.closest('.pub-request') || form;
+      top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const advance = () => {
+      const invalid = Array.from(step1.querySelectorAll('input,select,textarea'))
+        .find((field) => !field.disabled && !field.hidden && !field.checkValidity());
+      if (invalid) { invalid.reportValidity(); return; }
+      show(2);
+    };
+    const next = form.querySelector('[data-request-next]');
+    const back = form.querySelector('[data-request-back]');
+    if (next) next.addEventListener('click', advance);
+    if (back) back.addEventListener('click', () => show(1));
+    form.addEventListener('submit', (event) => {
+      if (!step1.hidden) { event.preventDefault(); advance(); }
+    });
+  }
+
   function init() {
     initRequestFlow();
     initCepLookup();
     initGeolocationAssist();
     initPaymentHint();
     initRequestSelection();
+    initRequestSteps();
     initPublicProtocolMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

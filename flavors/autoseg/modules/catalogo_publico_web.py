@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=14" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=15" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1616,6 +1616,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         )
         account_note = ('<p class="pub-request-consent-text">Ao enviar, criamos uma conta '
                         'simplificada com seu nome e telefone para você acompanhar este chamado.</p>')
+    step = 2 if error else 1
     content = (
         _REQUEST_CSS + '<div class="pub-request request-flow">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
@@ -1625,6 +1626,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         + error_html
         + '<form method="post" action="/pedido/novo" id="request-form" data-public-request-form>'
         f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
+        f'<div data-request-step="1"{" hidden" if step == 2 else ""}>'
         '<section class="request-selected" data-selected-list'
         + ('' if selected_services else ' hidden')
         + '><h2>Serviço selecionado</h2>'
@@ -1657,6 +1659,13 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<p class="payment-hint" data-payment-hint>Você não precisa pagar agora. '
         'Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.</p>'
         '</section>'
+        '<div class="pub-actions"><button class="pub-button" type="button" data-request-next>Enviar chamado</button>'
+        '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
+        '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
+        '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'
+        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
+        '</div>'
+        f'<div data-request-step="2"{" hidden" if step == 1 else ""}>'
         '<section><h2>Seus dados</h2>'
         '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
         + identity
@@ -1665,14 +1674,11 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
         + _request_address_fields(defaults, unlocked=unlocked)
         + account_note
-        + '</section>'
-        '<div class="pub-actions"><button class="pub-button" type="submit">Enviar chamado</button>'
-        '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
-        '</form>'
-        '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
-        '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'
-        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
-        '</div>'
+        + '<div class="pub-actions">'
+        '<button class="pub-button" type="submit">Enviar chamado</button>'
+        '<button class="pub-button secondary" type="button" data-request-back>Voltar</button>'
+        '</div></section></div>'
+        '</form></div>'
     )
     return _frame(content, 'home', authenticated, semi)
 
