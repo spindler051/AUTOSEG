@@ -210,37 +210,52 @@ def _money(cents: int | None) -> str:
     return 'Sob orçamento' if cents is None else catalogo.reais(int(cents))
 
 
-_LOGO_PATH = (Path(__file__).resolve().parent.parent / 'branding'
-              / 'autoseg-logo.svg')
+_LOGO_DIR = Path(__file__).resolve().parent.parent / 'branding'
 
 
-def _logo_svg() -> str:
-    """Load the repository-owned wordmark and theme only its white AUTO group."""
+def _logo_group_fill(markup: str, group_id: str, color: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        tag = re.sub(r'\s+fill="[^"]*"', '', tag)
+        tag = re.sub(r'\s+style="[^"]*"', '', tag)
+        return tag[:-1] + f' fill="{color}">'
+    return re.sub(
+        r'<g\b(?=[^>]*\bid="' + re.escape(group_id) + r'")[^>]*>',
+        replace, markup)
+
+
+def _logo_variant(filename: str, variant: str) -> str:
+    """Load one authored logo SVG variant without external XML metadata."""
     try:
-        markup = _LOGO_PATH.read_text(encoding='utf-8')
+        markup = (_LOGO_DIR / filename).read_text(encoding='utf-8')
         start = markup.find('<svg')
         end = markup.rfind('</svg>')
         if start < 0 or end < start:
             raise ValueError('invalid logo SVG')
         markup = markup[start:end + len('</svg>')]
-        markup = re.sub(r'viewBox="[^"]+"', 'viewBox="16 21 480 102"',
-                        markup, count=1)
-        def theme_auto_group(match: re.Match[str]) -> str:
-            tag = match.group(0)
-            return re.sub(r'\bfill="[^"]+"',
-                          'fill="var(--pub-logo-auto)"', tag, count=1)
-
-        # SVG authoring tools commonly put each attribute on its own line.
-        # Match the complete group start tag, not a single-line attribute order.
-        markup, replacements = re.subn(
-            r'<g\b(?=[^>]*\bid="auto")[^>]*>',
-            theme_auto_group, markup, count=1, flags=re.S)
-        if replacements != 1 or 'var(--pub-logo-auto)' not in markup:
-            raise ValueError('AUTO logo group was not found')
+        markup = re.sub(r'<metadata\b.*?</metadata>', '', markup, flags=re.S)
+        markup = re.sub(r'<sodipodi:namedview\b.*?/>', '', markup, flags=re.S)
+        markup = re.sub(r'\s+style="fill:#000000;fill-opacity:1"', '', markup)
+        markup = _logo_group_fill(markup, 'auto', '#ffffff')
+        markup = _logo_group_fill(markup, 'seg', '#ffc701')
+        detail = '#000000' if variant == 'light' else '#ffc701'
+        markup = _logo_group_fill(markup, 'tagline', detail)
+        markup = _logo_group_fill(markup, 'rules', detail)
+        markup = re.sub(r'\s+id="[^"]*"', '', markup)
+        markup = re.sub(r'<svg\b', f'<svg class="autoseg-logo autoseg-logo-{variant}"', markup, count=1)
         return markup
     except (OSError, ValueError):
-        return '<img src="/logo.png" alt="AUTOSEG — Automação e Segurança">'
+        return f'<img src="/logo.png" alt="AUTOSEG — Automação e Segurança">'
 
+
+def _logo_svg() -> str:
+    """Return both authored logo variants; CSS displays the current theme one."""
+    light = _logo_variant('autoseg-logo-light.svg', 'light')
+    dark = _logo_variant('autoseg-logo-dark.svg', 'dark')
+    return (
+        f'<span class="pub-logo-light" aria-hidden="true">{light}</span>'
+        f'<span class="pub-logo-dark" aria-hidden="true">{dark}</span>'
+    )
 
 _STYLE = r'''
 <style>
@@ -670,7 +685,12 @@ body.ui-app .public-site .pub-brand {
   min-width: 0; min-height: 42px; padding: 4px 8px;
   border: 0; border-radius: 8px; background: transparent;
 }
+body.ui-app .public-site .pub-logo-light,
+body.ui-app .public-site .pub-logo-dark { display: none; }
+html[data-tema="claro"] body.ui-app .public-site .pub-logo-light,
+html[data-tema="escuro"] body.ui-app .public-site .pub-logo-dark { display: block; }
 body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; filter: none; }
+body.ui-app .public-site .pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
 html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
 .pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 body.ui-app .public-site .pub-nav .pub-nav-actions a,

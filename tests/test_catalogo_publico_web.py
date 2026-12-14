@@ -165,15 +165,23 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('action="/login"', body)
 
-    def test_uploaded_logo_is_inline_and_themes_the_auto_wordmark(self):
+    def test_uploaded_logo_uses_light_and_dark_svg_variants(self):
         from flavors.autoseg.modules import catalogo_publico_web
         markup = catalogo_publico_web._logo_svg()
-        self.assertIn('viewBox="16 21 480 102"', markup)
-        self.assertIn('fill="var(--pub-logo-auto)"', markup)
+        self.assertIn('viewBox="0 0 512 134"', markup)
+        self.assertIn('autoseg-logo-light', markup)
+        self.assertIn('autoseg-logo-dark', markup)
+        self.assertNotIn('<img src="/logo.png"', markup)
+        light, dark = markup.split('class="autoseg-logo autoseg-logo-dark"', 1)
+        self.assertIn('fill="#ffffff"', light)
+        self.assertIn('fill="#000000"', light)
+        self.assertIn('fill="#ffffff"', dark)
+        self.assertIn('fill="#ffc701"', dark)
+        self.assertNotIn('fill="#000000"', dark)
         status, _headers, body = self.request('/')
         self.assertEqual(200, status)
         self.assertIn('html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }', body)
-        self.assertNotIn('<img src="/logo.png"', markup)
+        self.assertIn('filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));', body)
 
     def test_theme_bootstrap_is_loaded_before_deferred_portal_script(self):
         status, _headers, body = self.request('/')
