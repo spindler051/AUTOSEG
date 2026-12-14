@@ -488,6 +488,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             body)
         self.assertIn('target="_blank"', body)
         self.assertIn('rel="noopener noreferrer"', body)
+        self.assertIn('class="pub-whatsapp-icon"', body)
         self.assertLess(body.index('href="/pedido/novo"'), body.index('https://wa.me/'))
 
     def test_public_request_creates_provisional_client_open_os_and_link(self):

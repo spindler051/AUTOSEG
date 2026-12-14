@@ -12,6 +12,7 @@ histórico ou rascunho — em especial o conteúdo de `docs/archive/`.
 - [Testes](../TESTES.md)
 - [Regras para agentes e mantenedores](../AGENTS.md)
 - [Changelog](../CHANGELOG.md)
+- [Third-party credits](THIRD_PARTY_CREDITS.md) — icon sources, licenses and authors.
 
 ## Produto, arquitetura e operação
 

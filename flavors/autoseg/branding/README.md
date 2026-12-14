@@ -11,6 +11,14 @@
 | `apple-touch-icon.png` | iOS home-screen icon (180×180, opaque) |
 | `favicon-32x32.png` / `favicon.ico` | browser tab favicons |
 
+### Third-party icons
+
+- `whatsapp-svgrepo-com.svg` — WhatsApp icon from
+  [SVG Repo](https://www.svgrepo.com/svg/452133/whatsapp), collection
+  **Colored Interface And Logo Icons**, **MIT License**, author
+  **Garuda Technology**. Also credited in
+  [`docs/THIRD_PARTY_CREDITS.md`](../../../docs/THIRD_PARTY_CREDITS.md).
+
 ## Artwork
 
 The current icon is **hand-made in Blender**, re-exported as
