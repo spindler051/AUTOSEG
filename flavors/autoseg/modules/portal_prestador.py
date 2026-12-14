@@ -2123,6 +2123,8 @@ class PortalPrestador:
                         WHERE op.os_id=? ORDER BY p.nome''',(oid,)).fetchall() if oid else []
                     notas_fiscais=c.execute('SELECT id,nome_original,criado_em FROM os_notas_fiscais WHERE os_id=? ORDER BY id',
                                             (oid,)).fetchall() if oid else []
+                    boletos=c.execute('SELECT id,nome_original,criado_em FROM os_boletos WHERE os_id=? ORDER BY id',
+                                      (oid,)).fetchall() if oid else []
                     contatos_os=prod.contatos_email_os(banco,oid) if oid else None
                 if oid and not o: return self.erro('OS não encontrada.',404,s)
                 d=dict(o) if o else {}
@@ -3065,7 +3067,35 @@ class PortalPrestador:
                             '<p class="muted">A nota fiscal anexada é enviada junto ao relatório no e-mail de conclusão e em cada reenvio. '
                             'O arquivo fica armazenado no servidor e só é liberado para usuários autorizados.</p>'
                             +upload_nf)
-                corpo+=card('Documentos e relatórios',docs+'<p class="muted">O e-mail é enviado automaticamente na conclusão ou na pendência. A nota fiscal é anexada ao e-mail quando cadastrada.</p>')
+                itens_boletos=''
+                for boleto in boletos:
+                    itens_boletos+=(f'<p><b>{esc(boleto["nome_original"])}</b> '
+                                    f'<a href="{url_os(banco, oid)}/boleto/{boleto["id"]}/preview" target="_blank" '
+                                    'rel="noopener">Visualizar</a> · '
+                                    f'<a href="{url_os(banco, oid)}/boleto/{boleto["id"]}">Baixar</a>'
+                                    f' <small>{esc(boleto["criado_em"])}</small>'
+                                    f' <form method="post" action="{url_os(banco, oid)}/boleto/{boleto["id"]}/remover" style="display:inline">'
+                                    f'{token}<button type="submit" class="secondary">Remover</button></form></p>')
+                if not itens_boletos:
+                    itens_boletos='<p class="muted">Nenhum boleto anexado.</p>'
+                else:
+                    rotulo_b=('PDF anexado' if len(boletos)==1 else f'{len(boletos)} PDFs anexados')
+                    itens_boletos=f'<p class="good">{rotulo_b}</p>'+itens_boletos
+                upload_boleto=''
+                if (responsavel==s['pid'] or cad9.prestador_admin(banco,s['pid'])) and not arquivada:
+                    upload_boleto=(f'<form id="form-boleto-upload" method="post" action="{url_os(banco, oid)}/boleto" '
+                                   'enctype="multipart/form-data" style="margin-top:10px">'
+                                   f'{token}'
+                                   '<label for="boleto-pdf">Anexar / atualizar boleto bancário (PDF, até 20 MB)</label>'
+                                   '<input type="file" id="boleto-pdf" name="boleto" accept="application/pdf" required>'
+                                   '<p class="muted">O boleto é enviado como anexo no próximo e-mail da OS; o corpo do e-mail informa no topo que o boleto foi enviado para pagamento.</p>'
+                                   '<button type="submit" class="secondary">Enviar PDF</button></form>')
+                corpo+=card('Boletos bancários',
+                            itens_boletos+
+                            '<p class="muted">O boleto anexado é enviado junto ao relatório no e-mail de conclusão e em cada reenvio. '
+                            'O arquivo fica armazenado no servidor e só é liberado para usuários autorizados.</p>'
+                            +upload_boleto)
+                corpo+=card('Documentos e relatórios',docs+'<p class="muted">O e-mail é enviado automaticamente na conclusão ou na pendência. A nota fiscal e o boleto são anexados ao e-mail quando cadastrados.</p>')
                 def _evento_html(e):
                     quando=data_hora_br(e['criado_em']) if app else e['criado_em']
                     return ('<div class="card"><small>'+esc(quando)+' · '+esc(e['ator'])+'</small>'
@@ -4159,6 +4189,22 @@ class PortalPrestador:
                             if ext.responsavel_atual(c,oid)!=s['pid'] and not cad9.prestador_admin(banco,s['pid']):
                                 raise PermissionError('Nota fiscal restrita ao responsável ou administrador.')
                         registro,caminho=ext.obter_nota_fiscal(banco,oid,nid)
+                        return self.send_bytes(Path(caminho).read_bytes(),'application/pdf',
+                                               filename=registro['nome_original'])
+                    if len(partes)==5 and partes[0]=='os' and partes[1].isdigit() and partes[2]=='boleto' and partes[3].isdigit() and partes[4]=='preview':
+                        oid=int(partes[1]);bid=int(partes[3])
+                        with ext.db(banco) as c:
+                            if ext.responsavel_atual(c,oid)!=s['pid'] and not cad9.prestador_admin(banco,s['pid']):
+                                raise PermissionError('Boleto restrito ao responsável ou administrador.')
+                        registro,caminho=ext.obter_boleto(banco,oid,bid)
+                        return self.send_bytes(Path(caminho).read_bytes(),'application/pdf',
+                                               filename=registro['nome_original'],inline=True)
+                    if len(partes)==4 and partes[0]=='os' and partes[1].isdigit() and partes[2]=='boleto' and partes[3].isdigit():
+                        oid=int(partes[1]);bid=int(partes[3])
+                        with ext.db(banco) as c:
+                            if ext.responsavel_atual(c,oid)!=s['pid'] and not cad9.prestador_admin(banco,s['pid']):
+                                raise PermissionError('Boleto restrito ao responsável ou administrador.')
+                        registro,caminho=ext.obter_boleto(banco,oid,bid)
                         return self.send_bytes(Path(caminho).read_bytes(),'application/pdf',
                                                filename=registro['nome_original'])
                     if len(partes)==4 and partes[0]=='arquivos' and partes[1]=='anexo' and partes[2].isdigit() and partes[3]=='thumb':
