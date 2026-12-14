@@ -1089,7 +1089,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Detalhes do serviço', _detail(service, authenticated), session)
     services = public_services(banco)
     if path == '/':
-        return handler.pagina('AUTOSEG · Serviços', _home(services, authenticated), session)
+        return handler.pagina('Início', _home(services, authenticated), session)
     if path == '/servicos':
         return handler.pagina('Catálogo de serviços', _services_page(services, authenticated), session)
     return handler.erro('Página não encontrada.', 404, None)
