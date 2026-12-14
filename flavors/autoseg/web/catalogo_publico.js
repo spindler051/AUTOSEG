@@ -560,6 +560,9 @@
     let best = 0;
     for (const candidate of tokens) {
       if (suggestionTokenMatches(token, candidate)) return 1;
+      if (token.length >= 2 && candidate.startsWith(token)) {
+        best = Math.max(best, 0.55 + 0.4 * (token.length / candidate.length));
+      }
       const fuzzy = fuzzyTokenSimilarity(token, candidate);
       if (fuzzy > best) best = fuzzy;
     }
@@ -603,7 +606,8 @@
     const queryConcepts = new Map();
     for (const concept of SUGGESTION_MODEL.concepts) {
       const hits = queryTokens.filter((token) =>
-        concept.queryTerms.some((term) => suggestionTokenMatches(token, term))).length;
+        concept.queryTerms.some((term) => suggestionTokenMatches(token, term) ||
+          (token.length >= 2 && term.startsWith(token)))).length;
       if (hits) queryConcepts.set(concept.key, Math.min(2, 1 + (hits - 1) * 0.5));
     }
     const scored = items.map((item) => {
@@ -698,7 +702,7 @@
           }
           syncUrl(value);
           applyQuery(value);
-        }, 550);
+        }, 2000);
       });
     }
     applyQuery(query);

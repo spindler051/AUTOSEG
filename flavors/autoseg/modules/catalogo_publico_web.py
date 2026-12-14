@@ -1031,7 +1031,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=29" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=30" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:

@@ -524,6 +524,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('initServiceSuggestionFilter', request_js)
         self.assertIn('syncUrl', request_js)
         self.assertIn('history.replaceState', request_js)
+        self.assertIn('}, 2000);', request_js)
+        self.assertIn('candidate.startsWith(token)', request_js)
         self.assertIn('fuzzyTokenSimilarity', request_js)
         self.assertIn('bestTokenSimilarity', request_js)
         self.assertIn('data-suggestion-list', body)
