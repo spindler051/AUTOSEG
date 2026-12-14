@@ -579,8 +579,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('<h1>Cliente Semi</h1>', body)
         self.assertIn('Conta simplificada', body)
         self.assertNotIn('<h2>Endereço</h2>', body)
-        self.assertIn('class="account-bottom-actions"', body)
-        self.assertLess(body.index('account-card'), body.index('account-bottom-actions'))
+        account_page = body.split('class="pub-request account-page"', 1)[1]
+        self.assertIn('class="account-bottom-actions"', account_page)
+        self.assertLess(account_page.index('class="account-card"'),
+                        account_page.index('account-bottom-actions'))
         self.assertIn('placeholder="000.000.000-00"', body)
         self.assertIn('Mínimo 10 caracteres', body)
         self.assertIn('pub-link-button', body)
