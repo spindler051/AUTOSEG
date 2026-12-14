@@ -75,7 +75,7 @@ def _validate_address(data: dict) -> dict:
     complement = _text(data.get("complemento") or data.get("complement"), 100)
     neighborhood = _text(data.get("bairro") or data.get("neighborhood"), 100)
     city = _text(data.get("cidade") or data.get("city"), 100)
-    state = _text(data.get("uf") or data.get("state"), 2).upper()
+    state = (_text(data.get("uf") or data.get("state"), 2) or "RS").upper()
     postal_code = _digits(data.get("cep") or data.get("postal_code"))
     if len(street) < 4:
         raise ValueError("Informe rua e endereço do atendimento.")

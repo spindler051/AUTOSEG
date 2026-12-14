@@ -348,11 +348,21 @@
 
   function initCepLookup() {
     for (const input of document.querySelectorAll('[data-cep-input]')) {
-      input.addEventListener('blur', async () => {
+      let lastCep = '';
+      const unlock = (form) => {
+        const box = form.querySelector('[data-address-fields]');
+        if (!box) return;
+        box.hidden = false;
+        for (const field of box.querySelectorAll('input')) field.disabled = false;
+      };
+      const lookup = async () => {
         const cep = input.value.replace(/\D/g, '');
         if (cep.length !== 8) return;
         const form = input.closest('form');
         if (!form) return;
+        unlock(form);
+        if (cep === lastCep) return;
+        lastCep = cep;
         try {
           const response = await fetch('/api/cep/' + cep, { headers: { 'Accept': 'application/json' } });
           const data = await response.json();
@@ -368,7 +378,9 @@
           const number = form.querySelector('[name="numero"]');
           if (number && !number.value) number.focus();
         } catch (_error) {}
-      });
+      };
+      input.addEventListener('input', () => { lookup(); });
+      input.addEventListener('blur', () => { lookup(); });
     }
   }
 

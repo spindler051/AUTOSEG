@@ -821,7 +821,7 @@ def _nav(active: str = '') -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=7" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=8" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1116,7 +1116,6 @@ def _address_fields(values: dict, *, prefix: str = '') -> str:
         f'<label>Complemento<input name="complemento" maxlength="100" value="{val("complemento")}"></label>'
         f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood value="{val("bairro")}"></label>'
         f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city value="{val("cidade")}"></label>'
-        f'<label>UF<input name="uf" maxlength="2" autocomplete="address-level1" data-cep-state value="{val("uf")}"></label>'
         '</div>'
     )
 
@@ -1124,7 +1123,13 @@ def _address_fields(values: dict, *, prefix: str = '') -> str:
 def _create_account_page(*, authenticated: bool = False, error: str = '',
                          data: dict | None = None) -> str:
     values = _address_defaults(data)
+    cep_digits = _digitos(values.get('cep'))
+    unlocked = len(cep_digits) == 8
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    def val(key):
+        return _e(values.get(key, ''))
+    disabled = '' if unlocked else ' disabled'
+    hidden = '' if unlocked else ' hidden'
     content = (
         _REQUEST_CSS + '<div class="pub-request">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
@@ -1135,15 +1140,23 @@ def _create_account_page(*, authenticated: bool = False, error: str = '',
         + error_html
         + '<form method="post" action="/criar-conta" data-public-account-form>'
         '<section><h2>Seus dados</h2>'
-        '<p class="pub-request-help">Usados para abrir e acompanhar seus chamados.</p>'
+        '<p class="pub-request-help">Preencha seus dados e o CEP. Depois do CEP, '
+        'o endereço é preenchido automaticamente e você pode ajustar o restante.</p>'
         '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" required value="{_e(values["nome"])}"></label>'
-        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{_e(values["telefone"])}"></label>'
-        '</div></section>'
-        '<section><h2>Endereço</h2>'
-        '<p class="pub-request-help">Digite o CEP para preencher rua, bairro e cidade.</p>'
-        + _address_fields(values)
-        + '</section>'
+        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" required value="{val("nome")}"></label>'
+        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{val("telefone")}"></label>'
+        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
+        '</div>'
+        f'<div class="pub-address-fields" data-address-fields{hidden}>'
+        '<p class="pub-request-help">Endereço preenchido pelo CEP. Ajuste se precisar.</p>'
+        '<div class="pub-request-fields">'
+        f'<label class="pub-request-wide">Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
+        f'<label>Número<input name="numero" maxlength="30" required{disabled} value="{val("numero")}"></label>'
+        f'<label>Complemento<input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
+        f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
+        f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city required{disabled} value="{val("cidade")}"></label>'
+        '</div></div>'
+        '</section>'
         '<div class="pub-actions"><button class="pub-button" type="submit">Criar conta</button>'
         '<a class="pub-button secondary" href="/login">Já tenho conta</a></div>'
         '</form></div>'
@@ -1262,6 +1275,7 @@ body.ui-app .public-site .pub-request-fields select { width: 100%; min-height: 4
 body.ui-app .public-site .pub-request-fields input:focus,
 body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 .pub-request-wide { grid-column: 1 / -1; }
+.pub-address-fields { margin-top: 16px; }
 .pub-request-consent-text { margin: 16px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
 .pub-request-error { border-left: 4px solid var(--pub-danger); background: rgba(163,60,53,.08); color: var(--pub-danger); padding: 12px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; }
 .pub-request .pub-actions { margin-top: 18px; }

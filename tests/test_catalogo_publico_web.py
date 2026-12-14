@@ -50,7 +50,6 @@ ADDRESS = {
     'complemento': 'Apto 1',
     'bairro': 'Centro',
     'cidade': 'Porto Alegre',
-    'uf': 'RS',
 }
 
 
@@ -296,7 +295,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=7', body)
+        self.assertIn('/static/catalogo_publico.js?v=8', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -388,6 +387,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Criar conta', body)
         self.assertIn('action="/criar-conta"', body)
         self.assertIn('name="cep"', body)
+        form = body.split('action="/criar-conta"', 1)[1].split('</form>', 1)[0]
+        self.assertEqual(form.count('<section'), 1)
+        self.assertNotIn('name="uf"', form)
+        self.assertIn('data-address-fields', form)
+        self.assertIn('disabled', form)
 
     def test_home_primary_cta_opens_request_and_secondary_is_whatsapp(self):
         status, _headers, body = self.request('/')
