@@ -995,7 +995,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=19" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=20" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:

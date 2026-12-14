@@ -536,6 +536,34 @@
       term === `${token}s` || term === `${token}es`;
   }
 
+  function fuzzyTokenSimilarity(a, b) {
+    if (!a || !b || a.length < 4 || b.length < 4) return 0;
+    const maxLen = Math.max(a.length, b.length);
+    if (Math.abs(a.length - b.length) > Math.ceil(maxLen * 0.35)) return 0;
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i += 1) {
+      const current = [i];
+      for (let j = 1; j <= b.length; j += 1) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      }
+      previous = current;
+    }
+    const similarity = 1 - previous[b.length] / maxLen;
+    const threshold = maxLen >= 9 ? 0.74 : maxLen >= 7 ? 0.80 : maxLen >= 5 ? 0.86 : 0.90;
+    return similarity >= threshold ? similarity : 0;
+  }
+
+  function bestTokenSimilarity(token, tokens) {
+    let best = 0;
+    for (const candidate of tokens) {
+      if (suggestionTokenMatches(token, candidate)) return 1;
+      const fuzzy = fuzzyTokenSimilarity(token, candidate);
+      if (fuzzy > best) best = fuzzy;
+    }
+    return best;
+  }
+
   function initServiceSuggestionFilter() {
     const form = document.getElementById('request-form');
     const list = document.querySelector('[data-suggestion-list]');
@@ -593,12 +621,11 @@
       }
       const scored = cards.map((item) => {
         let score = 0;
-        const cardTokens = new Set([...item.nameTokens, ...item.categoryTokens, ...item.hintTokens]);
         for (const token of queryTokens) {
-          if (token.length < 3) continue;
-          for (const cardToken of cardTokens) {
-            if (suggestionTokenMatches(token, cardToken)) { score += 1.2; break; }
-          }
+          const nameMatch = bestTokenSimilarity(token, item.nameTokens);
+          const hintMatch = bestTokenSimilarity(token, item.hintTokens);
+          const categoryMatch = bestTokenSimilarity(token, item.categoryTokens);
+          score += nameMatch * 3.2 + hintMatch * 1.5 + categoryMatch * 0.5;
         }
         for (const [key, weight] of queryConcepts) {
           const concept = conceptMap.get(key);

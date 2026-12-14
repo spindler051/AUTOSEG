@@ -510,6 +510,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('autoseg.public.request.draft.v1', request_js)
         self.assertIn('initRequestDraft', request_js)
         self.assertIn('initServiceSuggestionFilter', request_js)
+        self.assertIn('fuzzyTokenSimilarity', request_js)
+        self.assertIn('bestTokenSimilarity', request_js)
         self.assertIn('data-suggestion-list', body)
         self.assertIn('data-pick-hint', body)
         self.assertIn('Ao escrever, procure abaixo por serviços existentes.', body)
