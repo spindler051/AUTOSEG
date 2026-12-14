@@ -889,8 +889,8 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
 }
 
 /* Home hero WhatsApp button keeps the platform green in both themes */
-html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"] { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; }
-html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"]:hover { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; filter: brightness(.94); }
+html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"] { background: #26be63 !important; border-color: #26be63 !important; color: #0b1a0f !important; }
+html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"]:hover { background: #26be63 !important; border-color: #26be63 !important; color: #0b1a0f !important; filter: brightness(.94); }
 
 </style>'''
 
