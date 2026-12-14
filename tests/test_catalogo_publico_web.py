@@ -558,6 +558,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Minha conta', body)
         self.assertIn('Conta simplificada', body)
         self.assertNotIn('class="app-side"', body)
+        with opener.open(self.base + '/', timeout=20) as response:
+            home = response.read().decode('utf-8', 'replace')
+        self.assertIn('href="/conta"', home)
+        self.assertNotIn('href="/criar-conta"', home)
+        self.assertNotIn('href="/login"', home)
         with sqlite3.connect(self.database) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(

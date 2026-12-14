@@ -776,7 +776,7 @@ def _nav_icon(name: str) -> str:
             f'{paths[name]}</svg>')
 
 
-def _nav(active: str = '') -> str:
+def _nav(active: str = '', semi: dict | None = None) -> str:
     services_class = 'pub-nav-current' if active == 'services' else ''
     cart_class = 'pub-nav-current' if active == 'cart' else ''
     home_class = 'pub-tab-current' if active == 'home' else ''
@@ -799,10 +799,12 @@ def _nav(active: str = '') -> str:
         f'<a class="{cart_class}" href="/carrinho">'
         + _nav_icon('cart') + 'Carrinho '
         '<span class="pub-cart-count" aria-live="polite"></span></a>'
-        '<a href="/login">' + _nav_icon('login') + 'Entrar</a>'
-        '<a class="pub-nav-create" href="/criar-conta">' + _nav_icon('create')
-        + 'Criar conta</a>'
-        '</div></div></nav>'
+        + (f'<a class="pub-nav-account" href="/conta">' + _nav_icon('login')
+           + 'Minha conta</a>' if semi is not None else
+           '<a href="/login">' + _nav_icon('login') + 'Entrar</a>'
+           '<a class="pub-nav-create" href="/criar-conta">' + _nav_icon('create')
+           + 'Criar conta</a>')
+        + '</div></div></nav>'
         '<nav class="pub-mobile-tabs" aria-label="Navegação móvel">'
         f'<a class="{home_class}" href="/">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>'
@@ -813,9 +815,9 @@ def _nav(active: str = '') -> str:
         f'<a class="{cart_tab}" href="/carrinho">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>'
         '<span>Carrinho</span></a>'
-        f'<a class="{account_tab}" href="/login">'
+        f'<a class="{account_tab}" href="{"/conta" if semi is not None else "/login"}">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
-        '<span>Conta</span></a>'
+        '<span>{"Minha conta" if semi is not None else "Conta"}</span></a>'
         '</nav>'
     )
 
@@ -896,14 +898,15 @@ def _category_image_url(category: str, name: str = '') -> str:
     return '/catalogo-publico/' + (image or 'portoes-eletronicos.jpg')
 
 
-def _frame(content: str, active: str, authenticated: bool) -> str:
+def _frame(content: str, active: str, authenticated: bool,
+           semi: dict | None = None) -> str:
     """Render storefront content; logged users get the app sidebar, not public nav."""
-    nav = '' if authenticated else _nav(active)
-    footer = '' if authenticated else _footer()
+    nav = '' if authenticated else _nav(active, semi)
+    footer = '' if authenticated else _footer(semi)
     return _STYLE + '<div class="public-site">' + nav + content + footer + _script() + '</div>'
 
 
-def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
+def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -954,10 +957,10 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
         'de interesse. Nenhuma solicitação é enviada e valores sob orçamento serão '
         'confirmados posteriormente.</p>'
     )
-    return _frame(content, 'home', authenticated)
+    return _frame(content, 'home', authenticated, semi)
 
 
-def _services_page(services: list[dict[str, Any]], authenticated: bool = False) -> str:
+def _services_page(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services))
     if not cards:
@@ -978,7 +981,7 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False) 
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
     )
-    return _frame(content, 'services', authenticated)
+    return _frame(content, 'services', authenticated, semi)
 
 def _option_group(group: dict[str, Any]) -> str:
     group_id = int(group['id'])
@@ -1020,7 +1023,7 @@ def _option_group(group: dict[str, Any]) -> str:
     return f'<fieldset class="pub-group" {attrs}><legend>{_e(group["label"])}</legend>{body}</fieldset>'
 
 
-def _detail(service: dict[str, Any], authenticated: bool = False) -> str:
+def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | None = None) -> str:
     price_label = _money(service['price_cents'])
     warning = ''
     if 'referência dev' in service['name'].casefold():
@@ -1072,10 +1075,10 @@ def _detail(service: dict[str, Any], authenticated: bool = False) -> str:
         + '<p class="pub-help">A lista fica armazenada nesta aba do navegador. '
         'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
     )
-    return _frame(content, 'services', authenticated)
+    return _frame(content, 'services', authenticated, semi)
 
 
-def _cart(authenticated: bool = False) -> str:
+def _cart(authenticated: bool = False, semi: dict | None = None) -> str:
     content = (
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
@@ -1087,7 +1090,7 @@ def _cart(authenticated: bool = False) -> str:
         '<p class="pub-help">Esta lista é apenas uma referência local. Nenhuma solicitação '
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
     )
-    return _frame(content, 'cart', authenticated)
+    return _frame(content, 'cart', authenticated, semi)
 
 
 def _address_defaults(source: dict | None) -> dict:
@@ -1121,7 +1124,7 @@ def _address_fields(values: dict, *, prefix: str = '') -> str:
 
 
 def _create_account_page(*, authenticated: bool = False, error: str = '',
-                         data: dict | None = None) -> str:
+                         data: dict | None = None, semi: dict | None = None) -> str:
     values = _address_defaults(data)
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     content = (
@@ -1144,7 +1147,7 @@ def _create_account_page(*, authenticated: bool = False, error: str = '',
         '<a class="pub-button secondary" href="/login">Já tenho conta</a></div>'
         '</form></div>'
     )
-    return _frame(content, 'home', authenticated)
+    return _frame(content, 'home', authenticated, semi)
 
 
 def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> str:
@@ -1192,10 +1195,10 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
         '<button class="pub-button secondary" type="submit">Sair desta conta</button>'
         '</form></section></div>'
     )
-    return _frame(content, 'home', False)
+    return _frame(content, 'home', False, semi)
 
 
-def _footer() -> str:
+def _footer(semi: dict | None = None) -> str:
     """Compact multi-column footer; unknown business contacts stay explicit placeholders."""
     return (
         '<footer class="pub-footer" aria-label="Rodapé AUTOSEG">'
@@ -1211,7 +1214,9 @@ def _footer() -> str:
         '<div class="pub-footer-cols">'
         '<section class="pub-footer-col"><h3>Atendimento</h3>'
         '<a href="/servicos">Serviços</a><a href="/carrinho">Lista de interesse</a>'
-        '<a href="/login">Entrar</a></section>'
+        + ('<a href="/conta">Minha conta</a>' if semi is not None
+           else '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>')
+        + '</section>'
         '<section class="pub-footer-col"><h3>Empresa</h3>'
         '<span>Informações institucionais pendentes</span>'
         '<span>Cadastro de conta em planejamento</span></section>'
@@ -1379,11 +1384,12 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
         '</form></div>'
     )
-    return _frame(content, 'home', authenticated)
+    return _frame(content, 'home', authenticated, semi)
 
 
 def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
-                 authenticated: bool = False, error: str = '') -> str:
+                 authenticated: bool = False, error: str = '',
+                 semi: dict | None = None) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     if protocol:
         body = (
@@ -1411,11 +1417,11 @@ def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
         )
     content = (_REQUEST_CSS + '<div class="pub-request" data-public-status-page>'
                + body + '</div>')
-    return _frame(content, 'home', authenticated)
+    return _frame(content, 'home', authenticated, semi)
 
 
 def _receipt_page(protocol: str, number_os: str = '', status: str = '',
-                  authenticated: bool = False) -> str:
+                  authenticated: bool = False, semi: dict | None = None) -> str:
     content = (
         _REQUEST_CSS + '<div class="pub-request" data-public-receipt>'
         '<section class="pub-request-success">'
@@ -1430,7 +1436,7 @@ def _receipt_page(protocol: str, number_os: str = '', status: str = '',
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
         '</section></div>'
     )
-    return _frame(content, 'home', authenticated)
+    return _frame(content, 'home', authenticated, semi)
 
 
 def _normalizar_texto(value: Any, limit: int) -> str:
@@ -1626,7 +1632,7 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             return handler.pagina(
                 'Criar conta',
                 _create_account_page(authenticated=authenticated,
-                                     error=str(error), data=data),
+                                     error=str(error), data=data, semi=semi),
                 session, status=400)
         return handler.redir('/conta', public_accounts.set_cookie(token, secure))
     if path == '/conta':
@@ -1712,7 +1718,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
     if path == '/criar-conta':
         if semi is not None and semi['status'] == 'semi':
             return handler.redir('/conta')
-        return handler.pagina('Criar conta', _create_account_page(authenticated=authenticated), session)
+        return handler.pagina('Criar conta', _create_account_page(authenticated=authenticated, semi=semi), session)
     if path == '/conta':
         if semi is None:
             content = (
@@ -1724,7 +1730,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 '<a class="pub-button secondary" href="/login">Entrar</a>'
                 '</section></div>'
             )
-            return handler.pagina('Minha conta', _frame(content, 'home', authenticated), session)
+            return handler.pagina('Minha conta', _frame(content, 'home', authenticated, semi), session)
         return handler.pagina('Minha conta', _account_page(semi), session)
     if path == '/pedido/novo':
         return handler.pagina('Abrir chamado',
@@ -1741,7 +1747,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.erro('Solicitação não encontrada.', 404, session)
         return handler.pagina('Solicitação recebida', _receipt_page(
             str(row['protocol']), str(os_row['numero_os']) if os_row else '',
-            str(os_row['status']) if os_row else '', authenticated), session)
+            str(os_row['status']) if os_row else '', authenticated, semi), session)
     if path == '/acompanhar':
         if semi is not None:
             with ext.db(banco) as connection:
@@ -1754,12 +1760,12 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
             if request_row is None:
                 return handler.pagina('Acompanhar chamado',
-                    _status_page(authenticated=authenticated), session)
+                    _status_page(authenticated=authenticated, semi=semi), session)
             return handler.pagina('Acompanhar chamado', _status_page(
                 protocol=str(request_row['protocol']),
                 number_os=str(os_row['numero_os']) if os_row else '',
                 status=str(os_row['status']) if os_row else '',
-                authenticated=authenticated), session)
+                authenticated=authenticated, semi=semi), session)
         query = parse_qs(urlsplit(handler.path).query)
         protocol = str(query.get('protocol', [''])[0])[:32]
         if not protocol:
@@ -1771,7 +1777,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                     break
         if not protocol:
             return handler.pagina('Acompanhar chamado',
-                _status_page(authenticated=authenticated), session)
+                _status_page(authenticated=authenticated, semi=semi), session)
         with ext.db(banco) as connection:
             request_row = connection.execute(
                 'SELECT id,protocol FROM public_service_requests WHERE protocol=?',
@@ -1779,15 +1785,15 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
         if request_row is None:
             return handler.pagina('Acompanhar chamado',
-                _status_page(authenticated=authenticated, error='Protocolo não encontrado.'),
+                _status_page(authenticated=authenticated, error='Protocolo não encontrado.', semi=semi),
                 session, status=404)
         return handler.pagina('Acompanhar chamado', _status_page(
             protocol=str(request_row['protocol']),
             number_os=str(os_row['numero_os']) if os_row else '',
             status=str(os_row['status']) if os_row else '',
-            authenticated=authenticated), session)
+            authenticated=authenticated, semi=semi), session)
     if path == '/carrinho':
-        return handler.pagina('Carrinho', _cart(authenticated), session)
+        return handler.pagina('Carrinho', _cart(authenticated, semi), session)
     match = _DETAIL_PATH.fullmatch(path)
     if match:
         identifier = int(match.group(1))
@@ -1800,12 +1806,12 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 '<h2>Serviço não encontrado</h2><p>Este serviço não está disponível no catálogo público.</p>'
                 '<a href="/servicos">Voltar ao catálogo</a></section></div>',
                 session, status=404)
-        return handler.pagina('Detalhes do serviço', _detail(service, authenticated), session)
+        return handler.pagina('Detalhes do serviço', _detail(service, authenticated, semi), session)
     services = public_services(banco)
     if path == '/':
-        return handler.pagina('Início', _home(services, authenticated), session)
+        return handler.pagina('Início', _home(services, authenticated, semi), session)
     if path == '/loja':
-        return handler.pagina('Loja', _home(services, authenticated), session)
+        return handler.pagina('Loja', _home(services, authenticated, semi), session)
     if path == '/servicos':
-        return handler.pagina('Catálogo de serviços', _services_page(services, authenticated), session)
+        return handler.pagina('Catálogo de serviços', _services_page(services, authenticated, semi), session)
     return handler.erro('Página não encontrada.', 404, None)
