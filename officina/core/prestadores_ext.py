@@ -14,6 +14,7 @@ ANEXOS = BASE / 'anexos_os'
 RELATORIOS = BASE / 'relatorios_pdf'
 RASCUNHOS = BASE / 'rascunhos'
 NOTAS = BASE / 'notas_fiscais'
+BOLETOS = BASE / 'boletos'
 for p in (ANEXOS, RELATORIOS, RASCUNHOS):
     try: p.mkdir(parents=True, exist_ok=True)
     except OSError: pass
@@ -168,6 +169,16 @@ def instalar(banco):
             criado_em TEXT NOT NULL,
             UNIQUE(os_id,sha256))''')
         c.execute('CREATE INDEX IF NOT EXISTS idx_notas_os ON os_notas_fiscais(os_id,id)')
+        c.execute('''CREATE TABLE IF NOT EXISTS os_boletos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            os_id INTEGER NOT NULL,
+            prestador_id INTEGER,
+            nome_original TEXT NOT NULL,
+            caminho TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            criado_em TEXT NOT NULL,
+            UNIQUE(os_id,sha256))''')
+        c.execute('CREATE INDEX IF NOT EXISTS idx_boletos_os ON os_boletos(os_id,id)')
         # Migração sem alterações destrutivas: atribuições antigas continuam disponíveis.
         # Escolhe a mais recente somente onde ainda não existe responsável atual.
         c.execute('''INSERT OR IGNORE INTO os_responsaveis(os_id, prestador_id, assumido_em)
@@ -920,11 +931,19 @@ def criar_email_rascunho(banco,os_id,pdf,prestador_id=None):
         corpo+='\n\nA nota fiscal segue anexa a esta mensagem.'
     else:
         corpo+='\n\nNenhuma nota fiscal foi anexada a esta OS.'
+    boleto=ultimo_boleto(banco,os_id)
+    caminho_boleto=None
+    if boleto:
+        _,caminho_boleto=obter_boleto(banco,os_id,boleto['id'])
+        corpo='Boleto bancário enviado para pagamento. O boleto está anexado a esta mensagem.\n\n'+corpo
     msg.set_content(corpo)
     msg.add_attachment(Path(pdf).read_bytes(),maintype='application',subtype='pdf',filename=Path(pdf).name)
     if caminho_nf:
         msg.add_attachment(Path(caminho_nf).read_bytes(),maintype='application',subtype='pdf',
                            filename=Path(nota['nome_original']).name if nota else Path(caminho_nf).name)
+    if caminho_boleto:
+        msg.add_attachment(Path(caminho_boleto).read_bytes(),maintype='application',subtype='pdf',
+                           filename=Path(boleto['nome_original']).name if boleto else Path(caminho_boleto).name)
     nome_os=re.sub(r'[^A-Za-z0-9_-]','_',str(r['numero_os'] or '')).strip('_')
     if not nome_os:
         raise ValueError('OS sem número público; não é possível preparar o e-mail.')
@@ -1185,3 +1204,90 @@ def obter_nota_fiscal_por_id(banco, nota_id):
     if caminho.read_bytes()[:5] != b'%PDF-':
         raise ValueError('Arquivo da nota fiscal não é um PDF válido.')
     return dict(r), str(caminho)
+
+
+def salvar_boleto(banco, os_id, pid, nome, conteudo, *, connection=None):
+    """Anexa um PDF de boleto bancário à OS, com deduplicação por SHA-256."""
+    if not isinstance(conteudo, bytes) or not conteudo.startswith(b'%PDF-'):
+        raise ValueError('O boleto deve ser um arquivo PDF válido.')
+    if len(conteudo) > 20 * 1024 * 1024:
+        raise ValueError('O boleto deve ter no máximo 20 MB.')
+    digest = hashlib.sha256(conteudo).hexdigest()
+    with (nullcontext(connection) if connection is not None else db(banco)) as c:
+        if connection is None:
+            c.execute('BEGIN IMMEDIATE')
+        o = c.execute('SELECT status FROM ordens_servico WHERE id=?', (os_id,)).fetchone()
+        if not o:
+            raise ValueError('OS não encontrada.')
+        if pid is not None:
+            p = c.execute('SELECT nome FROM prestadores WHERE id=? AND ativo=1', (pid,)).fetchone()
+            if not p:
+                raise PermissionError('Prestador inativo.')
+            if responsavel_atual(c, os_id) != pid and not administrador(c, pid):
+                raise PermissionError('Somente o responsável ou administrador pode anexar boleto.')
+        existente = c.execute('SELECT id FROM os_boletos WHERE os_id=? AND sha256=?',
+                              (os_id, digest)).fetchone()
+        if existente:
+            return int(existente['id'])
+        BOLETOS.mkdir(parents=True, exist_ok=True)
+        destino = BOLETOS / (secrets.token_hex(16) + '.pdf')
+        destino.write_bytes(conteudo)
+        cur = c.execute('''INSERT INTO os_boletos
+            (os_id,prestador_id,nome_original,caminho,sha256,criado_em)
+            VALUES(?,?,?,?,?,?)''',
+            (os_id, pid, Path(nome).name[:150], str(destino), digest, agora()))
+        evento(c, os_id, 'Boleto anexado', Path(nome).name[:150], pid, 'Prestador')
+        return int(cur.lastrowid)
+
+
+def listar_boletos(banco, os_id):
+    with db(banco) as c:
+        return [dict(x) for x in c.execute(
+            'SELECT id,os_id,nome_original,sha256,criado_em FROM os_boletos WHERE os_id=? ORDER BY id',
+            (os_id,)).fetchall()]
+
+
+def obter_boleto(banco, os_id, boleto_id):
+    with db(banco) as c:
+        r = c.execute('SELECT * FROM os_boletos WHERE id=? AND os_id=?',
+                      (boleto_id, os_id)).fetchone()
+    if not r:
+        raise ValueError('Boleto não encontrado.')
+    caminho = Path(r['caminho']).resolve()
+    raiz = BOLETOS.resolve()
+    if not caminho.is_relative_to(raiz) or not caminho.is_file():
+        raise ValueError('Arquivo do boleto indisponível no servidor.')
+    if caminho.read_bytes()[:5] != b'%PDF-':
+        raise ValueError('Arquivo do boleto não é um PDF válido.')
+    return dict(r), str(caminho)
+
+
+def remover_boleto(banco, os_id, boleto_id, pid=None, ator=None, *, connection=None):
+    with (nullcontext(connection) if connection is not None else db(banco)) as c:
+        if connection is None: c.execute('BEGIN IMMEDIATE')
+        o=c.execute('SELECT status FROM ordens_servico WHERE id=?',(os_id,)).fetchone()
+        if not o:
+            raise ValueError('OS não encontrada.')
+        if pid is not None and responsavel_atual(c,os_id)!=pid and not administrador(c,pid):
+            raise PermissionError('Somente o responsável ou administrador remove boleto.')
+        r=c.execute('SELECT nome_original,caminho FROM os_boletos WHERE id=? AND os_id=?',
+                    (boleto_id,os_id)).fetchone()
+        if not r:
+            raise ValueError('Boleto não encontrado.')
+        c.execute('DELETE FROM os_boletos WHERE id=? AND os_id=?',(boleto_id,os_id))
+        evento(c,os_id,'Boleto removido',Path(r['nome_original']).name[:150],pid,ator or 'Prestador')
+    if connection is None:
+        try:
+            caminho=Path(r['caminho']).resolve()
+            if caminho.is_relative_to(BOLETOS.resolve()) and caminho.is_file():
+                caminho.unlink()
+        except OSError:
+            pass
+    return True
+
+
+def ultimo_boleto(banco, os_id):
+    with db(banco) as c:
+        r = c.execute('SELECT * FROM os_boletos WHERE os_id=? ORDER BY id DESC LIMIT 1',
+                      (os_id,)).fetchone()
+    return dict(r) if r else None

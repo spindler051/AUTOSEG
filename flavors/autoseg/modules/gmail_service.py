@@ -104,9 +104,11 @@ def enviar_email_gmail(
     cc=None,
     caminho_pdf_relatorio=None,
     caminho_pdf_nf=None,
+    caminho_pdf_boleto=None,
     usar_bcc=False,
     nome_pdf_relatorio=None,
     nome_pdf_nf=None,
+    nome_pdf_boleto=None,
     operation_key=None
 ):
     HttpError = None
@@ -147,7 +149,8 @@ def enviar_email_gmail(
 
         message.attach(MIMEText(corpo_html, 'html', 'utf-8'))
 
-        anexos = [caminho_pdf_relatorio, caminho_pdf_nf]
+        anexos = [caminho_pdf_relatorio, caminho_pdf_nf, caminho_pdf_boleto]
+        nomes = [nome_pdf_relatorio, nome_pdf_nf, nome_pdf_boleto]
         for indice, caminho in enumerate(anexos):
             if caminho:
                 if not os.path.isfile(caminho):
@@ -161,7 +164,7 @@ def enviar_email_gmail(
                     part = MIMEBase('application', 'pdf')
                     part.set_payload(f.read())
                     encoders.encode_base64(part)
-                    nome_arquivo = ((nome_pdf_relatorio if indice == 0 else nome_pdf_nf)
+                    nome_arquivo = (nomes[indice]
                                     or os.path.basename(caminho))
                     part.add_header('Content-Disposition', f'attachment; filename="{Path(nome_arquivo).name}"')
                     message.attach(part)
@@ -245,6 +248,10 @@ def _send_outbox_report(banco, os_id, destinatarios, *, outbox_operation_key):
             # ler o arquivo é erro real: não enviar sem o anexo nem marcar a nota
             # como entregue por causa do relatório.
             _, caminho_nf = ext.obter_nota_fiscal(banco, os_id, nota['id'])
+        boleto = ext.ultimo_boleto(banco, os_id)
+        caminho_boleto = None
+        if boleto:
+            _, caminho_boleto = ext.obter_boleto(banco, os_id, boleto['id'])
         if diagnostico:
             assunto = f"Ordem de Serviço {numero} — diagnóstico - AUTOSEG"
             corpo = (f"<h3>Olá {nome},</h3><p>A OS {numero} foi encerrada como pendente "
@@ -257,6 +264,9 @@ def _send_outbox_report(banco, os_id, destinatarios, *, outbox_operation_key):
             assunto = f"Ordem de Serviço {numero} Concluída - AUTOSEG"
             corpo = (f"<h3>Olá {nome},</h3><p>Sua OS {numero} foi concluída.</p>"
                      f"<p>Segue em anexo o relatório técnico do atendimento.</p>")
+        if caminho_boleto:
+            corpo = ('<p><strong>Boleto bancário enviado para pagamento.</strong> '
+                     'O boleto está anexado a este e-mail.</p>') + corpo
         if caminho_nf:
             corpo += ('<p>A nota fiscal também está anexada a este e-mail.</p>')
         else:
@@ -270,7 +280,9 @@ def _send_outbox_report(banco, os_id, destinatarios, *, outbox_operation_key):
     return enviar_email_gmail(destinatarios, assunto, corpo,
                               caminho_pdf_relatorio=arquivo,
                               caminho_pdf_nf=caminho_nf,
+                              caminho_pdf_boleto=caminho_boleto,
                               nome_pdf_nf=(nota['nome_original'] if nota else None),
+                              nome_pdf_boleto=(boleto['nome_original'] if boleto else None),
                               operation_key=outbox_operation_key)
 
 def enviar_operacao_outbox(banco, os_id, operation):

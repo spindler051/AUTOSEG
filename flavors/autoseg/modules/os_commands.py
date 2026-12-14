@@ -461,7 +461,7 @@ def _write_autosave_draft(banco, principal, os_id, data, *, ui, session, path, q
     pid = session['pid']
     oid = os_id
     values = {key: value for key, value in data.items()
-              if key not in ('csrf', 'modo_envio', 'nota_fiscal')}
+              if key not in ('csrf', 'modo_envio', 'nota_fiscal', 'boleto')}
     try:
         with ext.db(banco) as c:
             c.execute('BEGIN IMMEDIATE')
@@ -508,7 +508,7 @@ def _write_save_draft(banco, principal, os_id, data, *, ui, session, path, quer_
     pid=session['pid']
     oid=os_id
     values={key: value for key, value in data.items()
-            if key not in ('csrf','modo_envio','nota_fiscal')}
+            if key not in ('csrf','modo_envio','nota_fiscal','boleto')}
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         guard=_transaction_guard(banco,principal,oid,'edit')
@@ -652,7 +652,7 @@ def _write_attach_invoice(banco, principal, os_id, data, *, ui, session, path, q
             guard(c)
         if ext.responsavel_atual(c,oid)!=pid and not ext.administrador(c,pid):
             raise PermissionError('Somente o responsável ou administrador pode anexar nota fiscal.')
-        values={k: data[k] for k in data if k not in ('csrf','modo_envio','nota_fiscal')}
+        values={k: data[k] for k in data if k not in ('csrf','modo_envio','nota_fiscal','boleto')}
         if values:
             ext.salvar_rascunho_web(banco,oid,pid,values,connection=c)
             cad9.salvar_detalhes(banco,oid,str(data.get('v9_diagnostico','')),
@@ -668,6 +668,42 @@ def _write_attach_invoice(banco, principal, os_id, data, *, ui, session, path, q
         return ui.send_bytes(json.dumps({'ok':True,'nota_id':nid}).encode(),
                              'application/json; charset=utf-8')
     return ui.redir(portal.url_os(banco,oid))
+
+
+def _write_remove_boleto(banco, principal, os_id, data, *, ui, session, path, quer_json):
+    from flavors.autoseg.modules import portal_prestador as portal
+    url_os = portal.url_os
+    try:
+        bid = int(path.strip('/').split('/')[3])
+    except (ValueError, IndexError):
+        raise ValueError('Boleto inválido.')
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        _transaction_guard(banco, principal, os_id, 'attach')(c)
+        if ext.responsavel_atual(c, os_id) != session['pid'] and not ext.administrador(c, session['pid']):
+            raise PermissionError('Somente o responsável ou administrador pode remover boleto.')
+        ext.remover_boleto(banco, os_id, bid, session['pid'], ator=session['nome'], connection=c)
+    if quer_json:
+        return ui.send_bytes(json.dumps({'ok': True}).encode(), 'application/json; charset=utf-8')
+    return ui.redir(url_os(banco, os_id))
+
+
+def _write_attach_boleto(banco, principal, os_id, data, *, ui, session, path, quer_json):
+    from flavors.autoseg.modules import portal_prestador as portal
+    url_os = portal.url_os
+    arquivo = data.get('boleto')
+    if not isinstance(arquivo, tuple) or not arquivo[0]:
+        raise ValueError('Selecione um arquivo PDF de boleto.')
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        _transaction_guard(banco, principal, os_id, 'attach')(c)
+        if ext.responsavel_atual(c, os_id) != session['pid'] and not ext.administrador(c, session['pid']):
+            raise PermissionError('Somente o responsável ou administrador pode anexar boleto.')
+        bid = ext.salvar_boleto(banco, os_id, session['pid'], arquivo[0], arquivo[1], connection=c)
+    if quer_json:
+        return ui.send_bytes(json.dumps({'ok': True, 'boleto_id': bid}).encode(),
+                             'application/json; charset=utf-8')
+    return ui.redir(url_os(banco, os_id))
 
 
 def _write_action_abrir(banco, principal, os_id, data, *, ui, session, path, quer_json):
@@ -1048,6 +1084,7 @@ BRANCH_PERMISSIONS = {
     'move_attachment':'attach', 'remove_attachment':'attach','rotate_attachment':'attach','publish_attachment':'attach',
     'photos':'attach','autosave_draft':'edit','save_draft':'edit',
     'rateio':'edit','remove_invoice':'attach','attach_invoice':'attach',
+    'remove_boleto':'attach','attach_boleto':'attach',
 }
 
 
@@ -1074,6 +1111,9 @@ def _command(path, data):
     if tail==['nota-fiscal']:return 'attach_invoice',os_id
     if len(tail)==3 and tail[0]=='nota-fiscal' and tail[1].isdigit() and tail[2]=='remover':
         return 'remove_invoice',os_id
+    if tail==['boleto']:return 'attach_boleto',os_id
+    if len(tail)==3 and tail[0]=='boleto' and tail[1].isdigit() and tail[2]=='remover':
+        return 'remove_boleto',os_id
     raise PermissionError('Operação indisponível.')
 
 
@@ -1108,6 +1148,8 @@ WRITERS = {
     'rateio': _write_rateio,
     'remove_invoice': _write_remove_invoice,
     'attach_invoice': _write_attach_invoice,
+    'remove_boleto': _write_remove_boleto,
+    'attach_boleto': _write_attach_boleto,
     'abrir': _write_action_abrir,
     'arquivar': _write_action_arquivar,
     'reabrir': _write_action_reabrir,
@@ -1191,6 +1233,9 @@ def authorize_get(banco, principal, path, *, allow_reduced=False):
     if len(tail)>=2 and tail[0]=='nota-fiscal' and tail[1].isdigit():
         require_read_work_item(banco,principal,oid)
         return require_document(banco,principal,oid,int(tail[1]),'download')
+    if len(tail)>=2 and tail[0]=='boleto' and tail[1].isdigit():
+        require_read_work_item(banco,principal,oid)
+        return True
     raise PermissionError('Recurso indisponível.')
 
 

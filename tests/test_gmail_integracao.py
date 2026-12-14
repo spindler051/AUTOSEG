@@ -77,7 +77,7 @@ class GmailIntegracao(unittest.TestCase):
         def fake_enviar(destinatario, assunto, corpo_html, cc=None,
                         caminho_pdf_relatorio=None, caminho_pdf_nf=None, usar_bcc=False,
                         nome_pdf_relatorio=None, nome_pdf_nf=None,
-                        operation_key=None):
+                        operation_key=None, **kwargs):
             detalhes.update(destinatario=destinatario, corpo=corpo_html, nf=caminho_pdf_nf,
                             bcc=usar_bcc)
             chamadas.append((destinatario, assunto, caminho_pdf_relatorio))
@@ -169,7 +169,7 @@ class GmailIntegracao(unittest.TestCase):
         capturado = {}
         def fake(destinatario, assunto, corpo_html, cc=None, caminho_pdf_relatorio=None,
                  caminho_pdf_nf=None, usar_bcc=False, nome_pdf_relatorio=None, nome_pdf_nf=None,
-                 operation_key=None):
+                 operation_key=None, **kwargs):
             capturado.update(destinatario=destinatario, corpo=corpo_html,
                              nf=caminho_pdf_nf, bcc=usar_bcc)
             return 'msg-multi-1'

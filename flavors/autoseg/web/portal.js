@@ -1508,39 +1508,47 @@
       });
       return dados;
     };
-    const salvarAuto = async () => {
-      if (autoSaveParado) return;
-      if (salvandoAuto) { agendarAuto(); return; }
+    let autoSavePromise = null;
+    const salvarAuto = () => {
+      if (autoSaveParado) return Promise.resolve();
+      if (salvandoAuto) {
+        agendarAuto();
+        return autoSavePromise || Promise.resolve();
+      }
       salvandoAuto = true;
       const dados = dadosRascunho();
       if (statusAuto) statusAuto.textContent = 'Salvando rascunho…';
-      try {
-        const resposta = await fetch(urlAuto, {
-          method: 'POST', body: dados, credentials: 'same-origin',
-          headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'Accept': 'application/json'
+      autoSavePromise = (async () => {
+        try {
+          const resposta = await fetch(urlAuto, {
+            method: 'POST', body: dados, credentials: 'same-origin',
+            headers: {
+              'X-Requested-With': 'XMLHttpRequest',
+              'Accept': 'application/json'
+            }
+          });
+          let corpo = {};
+          try { corpo = await resposta.json(); } catch (_erro) {}
+          if (!resposta.ok || !corpo.ok) {
+            throw new Error(corpo.error || 'Não foi possível salvar o rascunho.');
           }
-        });
-        let corpo = {};
-        try { corpo = await resposta.json(); } catch (_erro) {}
-        if (!resposta.ok || !corpo.ok) {
-          throw new Error(corpo.error || 'Não foi possível salvar o rascunho.');
+          // O auto-save altera atualizado_em; manter a versão local evita que o
+          // próximo salvamento seja recusado pela verificação de concorrência.
+          const campoVersao = formAuto.elements['_versao_os'];
+          if (campoVersao && corpo.versao_os) campoVersao.value = corpo.versao_os;
+          const hora = new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+          if (statusAuto) {
+            statusAuto.textContent = corpo.aviso
+              || `Rascunho salvo automaticamente às ${hora}.`;
+          }
+        } catch (erro) {
+          if (statusAuto) statusAuto.textContent = erro.message || 'Não foi possível salvar o rascunho.';
+        } finally {
+          salvandoAuto = false;
+          autoSavePromise = null;
         }
-        // O auto-save altera atualizado_em; manter a versão local evita que o
-        // próximo salvamento seja recusado pela verificação de concorrência.
-        const campoVersao = formAuto.elements['_versao_os'];
-        if (campoVersao && corpo.versao_os) campoVersao.value = corpo.versao_os;
-        const hora = new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
-        if (statusAuto) {
-          statusAuto.textContent = corpo.aviso
-            || `Rascunho salvo automaticamente às ${hora}.`;
-        }
-      } catch (erro) {
-        if (statusAuto) statusAuto.textContent = erro.message || 'Não foi possível salvar o rascunho.';
-      } finally {
-        salvandoAuto = false;
-      }
+      })();
+      return autoSavePromise;
     };
     formAuto.addEventListener('input', evento => {
       const alvo = evento.target;
@@ -1554,14 +1562,21 @@
       if (alvo?.closest?.('#rateio-colaboradores')) return;
       agendarAuto();
     });
-    formAuto.addEventListener('submit', pararAutoSave);
-    window.addEventListener('pagehide', () => {
-      if (autoSaveParado || encerrandoOS() || !timerAuto) return;
-      window.clearTimeout(timerAuto);
-      try {
-        if (navigator.sendBeacon) navigator.sendBeacon(urlAuto, dadosRascunho());
-      } catch (_erro) {}
-    });
+    let reenviandoSubmit = false;
+    formAuto.addEventListener('submit', async evento => {
+      pararAutoSave();
+      if (reenviandoSubmit) return;
+      if (salvandoAuto && autoSavePromise) {
+        evento.preventDefault();
+        await autoSavePromise;
+        reenviandoSubmit = true;
+        if (typeof formAuto.requestSubmit === 'function') formAuto.requestSubmit(evento.submitter);
+        else formAuto.submit();
+        window.setTimeout(() => { reenviandoSubmit = false; }, 0);
+      }
+    }, true);
+    // Do not send a versionless beacon on pagehide: it can commit after the
+    // next page loads its version and cause a false "updated by another person".
   }
   // Rateio e colaboradores: linhas com auto-save, sem botão de salvar.
   const rateioBox = document.getElementById('rateio-colaboradores');
