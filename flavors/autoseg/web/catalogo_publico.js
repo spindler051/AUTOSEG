@@ -581,9 +581,10 @@
     }));
     const conceptMap = new Map(concepts.map((concept) => [concept.key, concept]));
     const cards = original.map((card) => {
-      const name = normalizeSuggestionText(card.dataset.pickName || '');
-      const category = normalizeSuggestionText(card.dataset.pickCategory || '');
-      const hint = normalizeSuggestionText(card.dataset.pickHint || '');
+      const input = card.querySelector('input[data-pick-id]');
+      const name = normalizeSuggestionText(input?.dataset.pickName || '');
+      const category = normalizeSuggestionText(input?.dataset.pickCategory || '');
+      const hint = normalizeSuggestionText(input?.dataset.pickHint || '');
       return {
         card,
         nameTokens: name.split(/\s+/).filter(Boolean),
