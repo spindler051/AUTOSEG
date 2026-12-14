@@ -218,7 +218,8 @@ def _logo_group_fill(markup: str, group_id: str, color: str) -> str:
         tag = match.group(0)
         tag = re.sub(r'\s+fill="[^"]*"', '', tag)
         tag = re.sub(r'\s+style="[^"]*"', '', tag)
-        return tag[:-1] + f' fill="{color}">'
+        tag = re.sub(r'\s+class="[^"]*"', '', tag)
+        return tag[:-1] + f' class="logo-{group_id}" fill="{color}">'
     return re.sub(
         r'<g\b(?=[^>]*\bid="' + re.escape(group_id) + r'")[^>]*>',
         replace, markup)
@@ -691,7 +692,11 @@ html[data-tema="claro"] body.ui-app .public-site .pub-logo-light,
 html[data-tema="escuro"] body.ui-app .public-site .pub-logo-dark { display: block; }
 body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; filter: none; }
 body.ui-app .public-site .pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
-html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: none; }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-auto { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-seg,
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-tagline,
+html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-rules { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.175)); }
 .pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 body.ui-app .public-site .pub-nav .pub-nav-actions a,
 body.ui-app .public-site .pub-nav .pub-nav-categories a,

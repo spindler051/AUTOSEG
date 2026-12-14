@@ -180,7 +180,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotIn('fill="#000000"', dark)
         status, _headers, body = self.request('/')
         self.assertEqual(200, status)
-        self.assertIn('html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }', body)
+        self.assertIn('html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-auto { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }', body)
+        self.assertIn('html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-rules { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.175)); }', body)
+        self.assertIn('class="logo-tagline"', markup)
+        self.assertIn('class="logo-rules"', markup)
         self.assertIn('filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));', body)
 
     def test_theme_bootstrap_is_loaded_before_deferred_portal_script(self):
