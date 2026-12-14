@@ -916,7 +916,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         with opener.open(self.base + '/pedido/novo', timeout=20) as response:
             request_page = response.read().decode('utf-8', 'replace')
         self.assertIn('<h2>Endereço</h2>', request_page)
-        self.assertIn('class="saved-address-card"', request_page)
+        self.assertIn('data-saved-address-select', request_page)
+        self.assertIn('<option value="0"', request_page)
         self.assertIn('Rua Teste, 100', request_page)
         self.assertIn('Abrir chamado', request_page)
         self.assertIn('data-request-new-address', request_page)

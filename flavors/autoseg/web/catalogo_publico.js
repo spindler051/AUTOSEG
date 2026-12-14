@@ -881,8 +881,8 @@
   function initSavedAddresses() {
     const form = document.getElementById('request-form');
     if (!form) return;
-    const radios = Array.from(form.querySelectorAll('[data-saved-address]'));
-    if (!radios.length) return;
+    const select = form.querySelector('[data-saved-address-select]');
+    if (!select) return;
     const fieldNames = {
       cep: '[name="cep"]', endereco: '[name="endereco"]', numero: '[name="numero"]',
       complemento: '[name="complemento"]', bairro: '[name="bairro"]', cidade: '[name="cidade"]'
@@ -894,11 +894,12 @@
       box.hidden = false;
       for (const input of box.querySelectorAll('input')) input.disabled = false;
     };
-    const fill = (radio) => {
+    const fill = (option) => {
+      if (!option) return;
       const values = {
-        cep: radio.dataset.savedCep || '', endereco: radio.dataset.savedStreet || '',
-        numero: radio.dataset.savedNumber || '', complemento: radio.dataset.savedComplement || '',
-        bairro: radio.dataset.savedNeighborhood || '', cidade: radio.dataset.savedCity || ''
+        cep: option.dataset.savedCep || '', endereco: option.dataset.savedStreet || '',
+        numero: option.dataset.savedNumber || '', complemento: option.dataset.savedComplement || '',
+        bairro: option.dataset.savedNeighborhood || '', cidade: option.dataset.savedCity || ''
       };
       for (const [name, value] of Object.entries(values)) {
         const input = field(name);
@@ -913,11 +914,10 @@
       const cep = field('cep');
       if (cep) cep.focus();
     };
-    const checkedRadio = () => radios.find((radio) => radio.checked);
-    for (const radio of radios) radio.addEventListener('change', () => fill(radio));
+    select.addEventListener('change', () => fill(select.selectedOptions[0]));
     const newAddress = form.querySelector('[data-request-new-address]');
     if (newAddress) newAddress.addEventListener('click', clear);
-    const selected = checkedRadio();
+    const selected = select.selectedOptions[0];
     const hasAddress = ['cep', 'endereco', 'numero', 'bairro', 'cidade']
       .some((name) => (field(name)?.value || '').trim());
     if (selected && !hasAddress) fill(selected);

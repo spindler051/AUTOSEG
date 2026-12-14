@@ -1769,13 +1769,6 @@ body.ui-app .public-site .request-selected-remove:focus-visible { opacity: 1; ou
 body.ui-app .public-site .request-description-head { align-items: center; gap: 10px; }
 body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
 body.ui-app .public-site .pub-request-alter-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); cursor: pointer; }
-.saved-address-list { display: grid; gap: 8px; }
-body.ui-app .public-site .saved-address-card { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 11px; background: var(--pub-surface-raised); color: var(--pub-ink); cursor: pointer; }
-body.ui-app .public-site .saved-address-card:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-surface); }
-body.ui-app .public-site .saved-address-card input[type="radio"] { width: 18px; height: 18px; min-height: 0; flex: 0 0 18px; margin: 2px 0 0; padding: 0; accent-color: var(--pub-accent); }
-.saved-address-copy { display: grid; gap: 2px; min-width: 0; }
-.saved-address-copy strong { color: var(--pub-ink); font-size: 13px; line-height: 1.35; }
-.saved-address-copy small { color: var(--pub-muted); font-size: 11px; line-height: 1.45; }
 .request-addresses .pub-actions { margin-top: 14px; }
 body.ui-app .public-site .pub-request textarea[readonly] { opacity: .72; cursor: default; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
@@ -2011,27 +2004,25 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     saved_address_section = ''
     if saved_addresses:
-        address_cards = []
+        address_options = []
         for index, address in enumerate(saved_addresses):
             line1, line2 = _saved_address_html(address)
-            checked_attr = ' checked' if index == selected_address else ''
-            address_cards.append(
-                '<label class="saved-address-card">'
-                f'<input type="radio" name="saved_address" value="{index}" data-saved-address'
-                f'{checked_attr} data-saved-cep="{_e(address["postal_code"])}"'
+            label = line1 + (' — ' + line2 if line2 else '')
+            selected_attr = ' selected' if index == selected_address else ''
+            address_options.append(
+                f'<option value="{index}"{selected_attr} data-saved-address'
+                f' data-saved-cep="{_e(address["postal_code"])}"'
                 f' data-saved-street="{_e(address["street"])}"'
                 f' data-saved-number="{_e(address["number"])}"'
                 f' data-saved-complement="{_e(address["complement"])}"'
                 f' data-saved-neighborhood="{_e(address["neighborhood"])}"'
                 f' data-saved-city="{_e(address["city"])}"'
-                f' data-saved-state="{_e(address["state"])}">'
-                '<span class="saved-address-copy">'
-                f'<strong>{_e(line1)}</strong>'
-                f'<small>{_e(line2)}</small></span></label>')
+                f' data-saved-state="{_e(address["state"])}">{_e(label)}</option>')
         saved_address_section = (
             '<section class="request-addresses"><h2>Endereço</h2>'
-            '<p class="pub-request-help">Selecione um endereço já cadastrado.</p>'
-            f'<div class="saved-address-list">{"".join(address_cards)}</div>'
+            '<div class="pub-request-fields"><label>Selecione o endereço'
+            '<select name="saved_address" data-saved-address-select>'
+            + ''.join(address_options) + '</select></label></div>'
             '<div class="pub-actions">'
             '<button class="pub-button secondary" type="button" data-request-next '
             'data-request-new-address>Cadastrar endereço</button>'
