@@ -19,7 +19,7 @@ from flavors.autoseg.modules import public_accounts
 from officina.core import public_service_requests
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def _schema_version(banco: str) -> int:
@@ -75,6 +75,11 @@ def _install_v4(banco: str) -> None:
     public_service_requests.install_payment_fields(banco)
 
 
+def _install_v5(banco: str) -> None:
+    """Drop the redundant public request protocol column."""
+    public_service_requests.install_remove_protocol(banco)
+
+
 def _record_version(banco: str, version: int) -> None:
     with sqlite3.connect(banco, timeout=20, isolation_level=None) as connection:
         connection.execute("PRAGMA busy_timeout = 20000")
@@ -98,7 +103,7 @@ def preparar_esquema_compartilhado(banco=None) -> str:
             f"build supports ({SCHEMA_VERSION})."
         )
 
-    migrations = {1: _install_v1, 2: _install_v2, 3: _install_v3, 4: _install_v4}
+    migrations = {1: _install_v1, 2: _install_v2, 3: _install_v3, 4: _install_v4, 5: _install_v5}
     while version < SCHEMA_VERSION:
         next_version = version + 1
         migration = migrations.get(next_version)

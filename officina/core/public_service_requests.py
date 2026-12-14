@@ -116,7 +116,6 @@ _TABLE_DDL = {
     )""",
     "public_service_requests": """CREATE TABLE public_service_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        protocol TEXT NOT NULL UNIQUE,
         idempotency_sha256 TEXT NOT NULL UNIQUE,
         payload_sha256 TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'Pendente'
@@ -342,6 +341,46 @@ def install_payment_fields(banco) -> str:
             connection.rollback()
         raise
     finally:
+        connection.close()
+
+
+def install_remove_protocol(banco) -> str:
+    """Rebuild public requests without the redundant public protocol column (v5)."""
+    caminho = str(banco)
+    connection = sqlite3.connect(caminho, timeout=20, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("PRAGMA busy_timeout=20000")
+        connection.execute("PRAGMA foreign_keys=OFF")
+        connection.execute("BEGIN IMMEDIATE")
+        columns = [row["name"] for row in connection.execute(
+            "PRAGMA table_info(public_service_requests)")]
+        if "protocol" in columns:
+            ddl = _TABLE_DDL["public_service_requests"].replace(
+                "CREATE TABLE public_service_requests",
+                "CREATE TABLE public_service_requests_new", 1)
+            connection.execute(ddl)
+            keep = [name for name in columns if name != "protocol"]
+            quoted = ",".join(f'"{name}"' for name in keep)
+            connection.execute(
+                f"INSERT INTO public_service_requests_new ({quoted}) "
+                f"SELECT {quoted} FROM public_service_requests")
+            connection.execute("DROP TABLE public_service_requests")
+            connection.execute(
+                "ALTER TABLE public_service_requests_new RENAME TO public_service_requests")
+            connection.execute(_INDEX_DDL["idx_public_service_requests_status_created_at"])
+            connection.execute(_INDEX_DDL["idx_public_service_requests_status_pii_deletion_due_at"])
+        connection.commit()
+        return caminho
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        try:
+            connection.execute("PRAGMA foreign_keys=ON")
+        except Exception:
+            pass
         connection.close()
 
 

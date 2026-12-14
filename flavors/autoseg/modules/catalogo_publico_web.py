@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=15" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=16" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1473,7 +1473,7 @@ body.ui-app .public-site .payment-option input { width: 17px; height: 17px; min-
 .pub-request-account-line { margin: 0 0 12px; color: var(--pub-ink); font-size: 13px; }
 @media (max-width: 620px) { .payment-options { grid-template-columns: 1fr; } }
 .pub-request-success { text-align: center; padding: 44px 24px; border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); }
-.pub-request-success .pub-request-protocol { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
+.pub-request-success .pub-request-os { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
 @media (max-width: 700px) {
   .pub-request section { padding: 17px; border-radius: 13px; }
   .pub-request-items { grid-template-columns: 1fr; }
@@ -1683,18 +1683,17 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     return _frame(content, 'home', authenticated, semi)
 
 
-def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
+def _status_page(*, numero_os: str = '', status: str = '',
                  authenticated: bool = False, error: str = '',
                  semi: dict | None = None) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
-    if protocol:
-        identifier = number_os or protocol
+    if numero_os:
         body = (
             '<section class="pub-request-success">'
             '<p class="pub-kicker">Acompanhar chamado</p>'
             f'<h1>{_e(status or "Solicitação recebida")}</h1>'
-            f'<p class="pub-request-protocol">{_e(identifier)}</p>'
-            + '<p class="pub-request-help">Esta página mostra apenas o chamado criado neste navegador. '
+            f'<p class="pub-request-os">{_e(numero_os)}</p>'
+            '<p class="pub-request-help">Esta página mostra apenas o chamado criado neste navegador. '
             'Para ver o histórico completo, crie sua conta de cliente.</p>'
             '<a class="pub-button" href="/loja">Loja</a> '
             '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
@@ -1716,14 +1715,14 @@ def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
     return _frame(content, 'home', authenticated, semi)
 
 
-def _receipt_page(protocol: str, number_os: str = '', status: str = '',
+def _receipt_page(numero_os: str, status: str = '',
                   authenticated: bool = False, semi: dict | None = None) -> str:
     content = (
         _REQUEST_CSS + '<div class="pub-request" data-public-receipt>'
         '<section class="pub-request-success">'
         '<p class="pub-kicker">Solicitação recebida</p>'
         '<h1>Recebemos seu chamado.</h1>'
-        f'<p class="pub-request-protocol">{_e(number_os or protocol)}</p>'
+        f'<p class="pub-request-os">{_e(numero_os)}</p>'
         + (f'<p class="pub-request-help">Situação: <strong>{_e(status)}</strong></p>' if status else '')
         + '<p class="pub-request-help">A AUTOSEG fará a análise. A abertura não confirma '
         'preço, prazo ou disponibilidade.</p>'
@@ -1820,22 +1819,26 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
     with ext.db(banco) as connection:
         connection.execute('BEGIN IMMEDIATE')
         existing = connection.execute(
-            'SELECT protocol, status FROM public_service_requests WHERE idempotency_sha256=?',
+            """SELECT r.id, os.numero_os, os.status
+                 FROM public_service_requests r
+                 LEFT JOIN public_service_request_links l ON l.request_id=r.id
+                 LEFT JOIN ordens_servico os ON os.id=l.os_id
+                WHERE r.idempotency_sha256=?""",
             (key_hash,),
         ).fetchone()
         if existing:
-            return {'protocol': existing['protocol'], 'status': existing['status'], 'duplicate': True}
+            return {'numero_os': str(existing['numero_os'] or ''),
+                    'status': existing['status'], 'duplicate': True}
         from officina.core.banco import proximo_numero_os
         numero_os = proximo_numero_os(connection.cursor())
-        protocol = numero_os
         cursor = connection.execute(
             """INSERT INTO public_service_requests
-               (protocol,idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
+               (idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
                 street,number,complement,neighborhood,city,state,postal_code,notes,
                 known_subtotal_cents,has_quote_item,consented_at,privacy_notice_version,
                 pii_deletion_due_at,created_at,updated_at)
-               VALUES(?,?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (protocol, key_hash, payload_hash, nome, telefone,
+               VALUES(?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (key_hash, payload_hash, nome, telefone,
              address['street'], address['number'], address['complement'],
              address['neighborhood'], address['city'], address['state'],
              address['postal_code'], descricao, subtotal,
@@ -1899,7 +1902,7 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                 forma_pagamento,status,observacoes,urgencia,origem,criado_em,atualizado_em)
                VALUES(?,?,?,?,?,0,0,0,0,'Outro','Aberta',?,?,'Site',?,?)""",
             (numero_os, client_id, now, '', descricao,
-             'Solicitação pública ' + protocol, urgencia, now, now),
+             'Solicitação pública ' + numero_os, urgencia, now, now),
         )
         os_id = int(os_cursor.lastrowid)
         connection.execute(
@@ -1923,7 +1926,7 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                VALUES(?,'public',NULL,'created',NULL,'Pendente','',?)""",
             (request_id, now),
         )
-    return {'protocol': protocol, 'status': 'Pendente', 'duplicate': False}
+    return {'numero_os': numero_os, 'status': 'Pendente', 'duplicate': False}
 
 
 def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> None:
@@ -1987,7 +1990,7 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             _request_page(public_services(banco), authenticated=authenticated,
                           error=str(error), data=data, semi=semi),
             session, status=400)
-    request_cookie = (f'autoseg_public_request={result["protocol"]}; Path=/; HttpOnly; '
+    request_cookie = (f'autoseg_public_os={result["numero_os"]}; Path=/; HttpOnly; '
                       f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
     if semi is None:
         try:
@@ -1998,7 +2001,7 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             cookies = request_cookie
     else:
         cookies = request_cookie
-    return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookies)
+    return handler.redir('/pedido/recebido?os=' + result['numero_os'], cookies)
 
 
 def _info_page(title: str, kicker: str, body: str, *,
@@ -2122,60 +2125,58 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                           semi=semi, data=preselect),
             session)
     if path == '/pedido/recebido':
-        protocol = parse_qs(urlsplit(handler.path).query).get('protocol', [''])[0][:32]
+        numero_os = parse_qs(urlsplit(handler.path).query).get('os', [''])[0][:40]
         with ext.db(banco) as connection:
             row = connection.execute(
-                'SELECT id,protocol FROM public_service_requests WHERE protocol=?',
-                (protocol,)).fetchone()
-            os_row = _linked_os(connection, row['id']) if row is not None else None
+                """SELECT os.numero_os, os.status
+                     FROM ordens_servico os
+                     JOIN public_service_request_links l ON l.os_id=os.id
+                    WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
         if row is None:
             return handler.erro('Solicitação não encontrada.', 404, session)
         return handler.pagina('Solicitação recebida', _receipt_page(
-            str(row['protocol']), str(os_row['numero_os']) if os_row else '',
-            str(os_row['status']) if os_row else '', authenticated, semi), session)
+            str(row['numero_os']), str(row['status']), authenticated, semi), session)
     if path == '/acompanhar':
         if semi is not None:
             with ext.db(banco) as connection:
                 request_row = connection.execute(
-                    """SELECT r.id, r.protocol
+                    """SELECT os.numero_os, os.status
                          FROM public_service_request_links l
-                         JOIN public_service_requests r ON r.id=l.request_id
-                        WHERE l.client_id=? ORDER BY r.id DESC LIMIT 1""",
+                         JOIN ordens_servico os ON os.id=l.os_id
+                        WHERE l.client_id=? ORDER BY l.request_id DESC LIMIT 1""",
                     (int(semi['client_id']),)).fetchone()
-                os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
             if request_row is None:
                 return handler.pagina('Acompanhar chamado',
                     _status_page(authenticated=authenticated, semi=semi), session)
             return handler.pagina('Acompanhar chamado', _status_page(
-                protocol=str(request_row['protocol']),
-                number_os=str(os_row['numero_os']) if os_row else '',
-                status=str(os_row['status']) if os_row else '',
+                numero_os=str(request_row['numero_os']),
+                status=str(request_row['status']),
                 authenticated=authenticated, semi=semi), session)
         query = parse_qs(urlsplit(handler.path).query)
-        protocol = str(query.get('protocol', [''])[0])[:32]
-        if not protocol:
+        numero_os = str(query.get('os', [''])[0])[:40]
+        if not numero_os:
             cookie = handler.headers.get('Cookie', '')
             for part in cookie.split(';'):
                 key, _, value = part.strip().partition('=')
-                if key == 'autoseg_public_request':
-                    protocol = value[:32]
+                if key == 'autoseg_public_os':
+                    numero_os = value[:40]
                     break
-        if not protocol:
+        if not numero_os:
             return handler.pagina('Acompanhar chamado',
                 _status_page(authenticated=authenticated, semi=semi), session)
         with ext.db(banco) as connection:
-            request_row = connection.execute(
-                'SELECT id,protocol FROM public_service_requests WHERE protocol=?',
-                (protocol,)).fetchone()
-            os_row = _linked_os(connection, request_row['id']) if request_row is not None else None
-        if request_row is None:
+            row = connection.execute(
+                """SELECT os.numero_os, os.status
+                     FROM ordens_servico os
+                     JOIN public_service_request_links l ON l.os_id=os.id
+                    WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
+        if row is None:
             return handler.pagina('Acompanhar chamado',
-                _status_page(authenticated=authenticated, error='Protocolo não encontrado.', semi=semi),
+                _status_page(authenticated=authenticated,
+                             error='Chamado não encontrado.', semi=semi),
                 session, status=404)
         return handler.pagina('Acompanhar chamado', _status_page(
-            protocol=str(request_row['protocol']),
-            number_os=str(os_row['numero_os']) if os_row else '',
-            status=str(os_row['status']) if os_row else '',
+            numero_os=str(row['numero_os']), status=str(row['status']),
             authenticated=authenticated, semi=semi), session)
     if path == '/sobre':
         return handler.pagina('Sobre a AUTOSEG',

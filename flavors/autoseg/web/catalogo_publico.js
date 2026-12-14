@@ -325,22 +325,22 @@
     });
   }
 
-  function initPublicProtocolMemory() {
-    const key = 'autoseg.public.request.protocol.v1';
+  function initPublicOsMemory() {
+    const key = 'autoseg.public.request.os.v1';
     const receipt = document.querySelector('[data-public-receipt]');
     if (receipt) {
-      const protocol = new URLSearchParams(location.search).get('protocol');
-      if (protocol) {
-        try { localStorage.setItem(key, protocol); } catch (_error) {}
+      const numeroOs = new URLSearchParams(location.search).get('os');
+      if (numeroOs) {
+        try { localStorage.setItem(key, numeroOs); } catch (_error) {}
       }
       return;
     }
     const status = document.querySelector('[data-public-status-page]');
-    if (status && !new URLSearchParams(location.search).get('protocol')) {
-      let protocol = '';
-      try { protocol = localStorage.getItem(key) || ''; } catch (_error) {}
-      if (/^(?:OS-)?[A-Za-z0-9-]{3,40}$/.test(protocol)) {
-        location.replace('/acompanhar?protocol=' + encodeURIComponent(protocol));
+    if (status && !new URLSearchParams(location.search).get('os')) {
+      let numeroOs = '';
+      try { numeroOs = localStorage.getItem(key) || ''; } catch (_error) {}
+      if (/^(?:OS-)?[A-Za-z0-9-]{3,40}$/.test(numeroOs)) {
+        location.replace('/acompanhar?os=' + encodeURIComponent(numeroOs));
       }
     }
   }
@@ -566,7 +566,7 @@
     initPaymentHint();
     initRequestSelection();
     initRequestSteps();
-    initPublicProtocolMemory();
+    initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
     if (service && addButton) {

@@ -347,7 +347,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=15', body)
+        self.assertIn('/static/catalogo_publico.js?v=16', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -529,7 +529,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertEqual(connection.execute(
                 'SELECT COUNT(*) FROM public_service_request_items').fetchone()[0], 1)
             request_row = connection.execute(
-                'SELECT protocol, contact_phone, has_quote_item FROM public_service_requests'
+                'SELECT contact_phone, has_quote_item FROM public_service_requests'
             ).fetchone()
             self.assertEqual(request_row['contact_phone'], '51999999999')
             self.assertEqual(request_row['has_quote_item'], 0)
@@ -544,7 +544,6 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertEqual(os_row['origem'], 'Site')
             self.assertEqual(os_row['urgencia'], 'Alta')
             self.assertEqual(os_row['cliente_id'], client_row['id'])
-            self.assertEqual(request_row['protocol'], os_row['numero_os'])
             link = connection.execute(
                 'SELECT client_id, os_id FROM public_service_request_links').fetchone()
             self.assertEqual((link['client_id'], link['os_id']),
@@ -615,15 +614,15 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/pedido/novo', method='POST', data=data)
         self.assertEqual(200, status)
         protocol = re.search(r'OS-[0-9A-Za-z-]+', body).group(0)
-        status, _headers, body = self.request(f'/acompanhar?protocol={protocol}')
+        status, _headers, body = self.request(f'/acompanhar?os={protocol}')
         self.assertEqual(200, status)
         self.assertIn(protocol, body)
         self.assertIn('Aberta', body)
         self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
         self.assertNotIn('Cliente Acompanhar', body)
-        status, _headers, body = self.request('/acompanhar?protocol=OS-999999')
+        status, _headers, body = self.request('/acompanhar?os=OS-999999')
         self.assertEqual(404, status)
-        self.assertIn('Protocolo não encontrado.', body)
+        self.assertIn('Chamado não encontrado.', body)
         with sqlite3.connect(self.database) as connection:
             payment = connection.execute(
                 'SELECT timing, method FROM public_service_request_payments').fetchone()
