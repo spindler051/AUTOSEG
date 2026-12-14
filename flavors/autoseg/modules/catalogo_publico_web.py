@@ -1989,7 +1989,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<p class="payment-hint" data-payment-hint>Você não precisa pagar agora. '
         'Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.</p>'
         '</section>'
-        '<div class="pub-actions"><button class="pub-button" type="button" data-request-next>Enviar chamado</button>'
+        '<div class="pub-actions"><button class="pub-button" type="button" data-request-next>Cadastrar endereço</button>'
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
         '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
         '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'

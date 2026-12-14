@@ -530,7 +530,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotIn('Texto livre. Não envie CPF, senha ou dados de cartão.', body)
         self.assertIn('Proprietário ou imobiliária', body)
         request_page = body.split('class="pub-request request-flow"', 1)[1]
-        self.assertLess(request_page.index('Enviar chamado'),
+        self.assertLess(request_page.index('Cadastrar endereço'),
                         request_page.index('pub-service-pick'))
         self.assertIn('Você não precisa pagar agora', body)
         self.assertNotIn('Pagar agora', body)
