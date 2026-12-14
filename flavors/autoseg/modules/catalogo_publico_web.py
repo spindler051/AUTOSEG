@@ -404,7 +404,7 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
   inset: -18px;
   z-index: 0;
   background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
-  filter: blur(3px);
+  filter: blur(1px);
   transform: scale(1.04);
   content: "";
   pointer-events: none;
