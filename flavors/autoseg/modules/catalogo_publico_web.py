@@ -356,6 +356,20 @@ body.ui-app .public-site :focus-visible {
 .pub-nav-main { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 18px; }
 .pub-brand { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 0; min-height: 42px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; }
 .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; }
+.pub-nav-search, .pub-page-search { display: flex; align-items: center; flex: 1 1 260px; max-width: 430px; min-height: 39px; margin: 0 auto; padding: 0 12px; border: 1px solid var(--pub-line); border-radius: 9px; background: var(--pub-input); }
+.pub-page-search { display: none; }
+.pub-nav-search:focus-within, .pub-page-search:focus-within { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
+body.ui-app .public-site .pub-nav-search button,
+body.ui-app .public-site .pub-page-search button { display: grid; place-items: center; flex: 0 0 auto; width: 24px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--pub-muted); cursor: pointer; }
+body.ui-app .public-site .pub-nav-search button:hover,
+body.ui-app .public-site .pub-page-search button:hover { color: var(--pub-ink); background: transparent; transform: none; }
+.pub-nav-search svg, .pub-page-search svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.ui-app .public-site .pub-nav-search input,
+body.ui-app .public-site .pub-page-search input { flex: 1 1 auto; width: 100%; height: 35px; min-height: 0; margin: 0; padding: 0 4px 0 8px; border: 0; border-radius: 0; background: transparent; color: var(--pub-ink); font: 500 13px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif); box-shadow: none; }
+body.ui-app .public-site .pub-nav-search input:focus,
+body.ui-app .public-site .pub-page-search input:focus { outline: none; }
+body.ui-app .public-site .pub-nav-search input::placeholder,
+body.ui-app .public-site .pub-page-search input::placeholder { color: var(--pub-muted); opacity: .85; }
 .pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 body.ui-app .public-site .pub-nav-actions a,
 body.ui-app .public-site .pub-nav-categories a,
@@ -761,6 +775,8 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
 @media (max-width: 900px) {
   .pub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pub-detail-shell { grid-template-columns: minmax(0, 1fr) minmax(220px, .72fr); gap: 18px; }
+  .pub-nav-search { display: none; }
+  .pub-page-search { display: flex; max-width: none; min-height: 44px; margin: 0 0 18px; }
 }
 
 @media (max-width: 620px) {
@@ -949,7 +965,7 @@ def _nav_icon(name: str) -> str:
             f'{paths[name]}</svg>')
 
 
-def _nav(active: str = '', semi: dict | None = None) -> str:
+def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> str:
     account_href = '/conta'
     account_label = 'Minha conta' if semi is not None else 'Conta'
     services_class = 'pub-nav-current' if active == 'services' else ''
@@ -963,6 +979,13 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
         '<div class="pub-nav-main">'
         '<a class="pub-brand" href="/" aria-label="AUTOSEG — página inicial">'
         + _logo_svg() + '</a>'
+        '<form class="pub-nav-search" method="get" action="/servicos" role="search">'
+        '<button type="submit" aria-label="Buscar serviços">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
+        '<path d="m20 20-3.5-3.5"/></svg></button>'
+        f'<input type="search" name="q" value="{_e(search_query)}" placeholder="Buscar serviços" '
+        'aria-label="Buscar serviços" autocomplete="off" maxlength="120">'
+        '</form>'
         '<div class="pub-nav-actions">'
         '<button class="pub-theme-toggle" type="button" data-public-theme '
         'aria-label="Tema: Auto. Clique para alternar." title="Alternar tema">'
@@ -998,7 +1021,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=22" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=24" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1041,7 +1064,9 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
         button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
                   'Ver detalhes <span aria-hidden="true">→</span></a>')
     return (
-        '<article class="pub-card">'
+        f'<article class="pub-card" data-search-name="{_e(service["name"])}" '
+        f'data-search-category="{_e(service.get("category") or "")}" '
+        f'data-search-hint="{_e(service.get("description") or "")}">'
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="pub-card-body">'
         '<div class="pub-card-top">'
@@ -1080,9 +1105,10 @@ def _category_image_url(category: str, name: str = '') -> str:
 
 
 def _frame(content: str, active: str, authenticated: bool,
-           semi: dict | None = None, footer_cta: bool = False) -> str:
+           semi: dict | None = None, footer_cta: bool = False,
+           search_query: str = '') -> str:
     """Render storefront content; logged users get the app sidebar, not public nav."""
-    nav = '' if authenticated else _nav(active, semi)
+    nav = '' if authenticated else _nav(active, semi, search_query)
     footer = '' if authenticated else _footer(semi, show_cta=footer_cta)
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
@@ -1141,7 +1167,8 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dic
     return _frame(content, 'home', authenticated, semi)
 
 
-def _services_page(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
+def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
+                   semi: dict | None = None, search_query: str = '') -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services))
     if not cards:
@@ -1153,11 +1180,21 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False, 
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Catálogo AUTOSEG</p>'
         '</div></div>'
-        f'<div class="pub-grid">{cards}</div>'
+        '<form class="pub-page-search" method="get" action="/servicos" role="search">'
+        '<button type="submit" aria-label="Buscar serviços">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
+        '<path d="m20 20-3.5-3.5"/></svg></button>'
+        f'<input type="search" name="q" value="{_e(search_query)}" placeholder="Buscar serviços" '
+        'aria-label="Buscar serviços" autocomplete="off" maxlength="120">'
+        '</form>'
+        f'<div class="pub-grid" data-catalog-list>{cards}</div>'
+        '<div class="pub-empty-state" data-catalog-empty hidden>'
+        '<h3>Nenhum serviço encontrado</h3>'
+        '<p>Tente outro termo ou descreva o serviço ao abrir um chamado.</p></div>'
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
     )
-    return _frame(content, 'services', authenticated, semi)
+    return _frame(content, 'services', authenticated, semi, search_query=search_query)
 
 def _option_group(group: dict[str, Any]) -> str:
     group_id = int(group['id'])
@@ -2592,5 +2629,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
     if path == '/loja':
         return handler.pagina('Loja', _home(services, authenticated, semi), session)
     if path == '/servicos':
-        return handler.pagina('Catálogo de serviços', _services_page(services, authenticated, semi), session)
+        search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
+        return handler.pagina('Catálogo de serviços',
+            _services_page(services, authenticated, semi, search_query=search_query), session)
     return handler.erro('Página não encontrada.', 404, None)

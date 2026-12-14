@@ -566,6 +566,83 @@
     return best;
   }
 
+  const SUGGESTION_MODEL = (() => {
+    const concepts = SUGGESTION_CONCEPTS.map((concept) => ({
+      ...concept,
+      cardTerms: concept.card.map(normalizeSuggestionText),
+      queryTerms: concept.query.map(normalizeSuggestionText)
+    }));
+    return { concepts, conceptMap: new Map(concepts.map((concept) => [concept.key, concept])) };
+  })();
+
+  function prepareSuggestionItem(target, name, category, hint) {
+    const normalizedName = normalizeSuggestionText(name || '');
+    const normalizedCategory = normalizeSuggestionText(category || '');
+    const normalizedHint = normalizeSuggestionText(hint || '');
+    return {
+      target,
+      nameTokens: normalizedName.split(/\s+/).filter(Boolean),
+      categoryTokens: normalizedCategory.split(/\s+/).filter(Boolean),
+      hintTokens: normalizedHint.split(/\s+/).filter(Boolean),
+      name: normalizedName,
+      category: normalizedCategory,
+      hint: normalizedHint
+    };
+  }
+
+  function matchesConceptTokens(tokens, terms) {
+    return tokens.some((token) => terms.some((term) => suggestionTokenMatches(token, term)));
+  }
+
+  function rankSuggestionItems(items, rawValue) {
+    const raw = String(rawValue || '').trim();
+    if (!raw) return null;
+    const queryTokens = normalizeSuggestionText(raw).split(/\s+/)
+      .filter((token) => token.length >= 2 && !SUGGESTION_STOPWORDS.has(token));
+    if (!queryTokens.length) return null;
+    const queryConcepts = new Map();
+    for (const concept of SUGGESTION_MODEL.concepts) {
+      const hits = queryTokens.filter((token) =>
+        concept.queryTerms.some((term) => suggestionTokenMatches(token, term))).length;
+      if (hits) queryConcepts.set(concept.key, Math.min(2, 1 + (hits - 1) * 0.5));
+    }
+    const scored = items.map((item) => {
+      let score = 0;
+      for (const token of queryTokens) {
+        const nameMatch = bestTokenSimilarity(token, item.nameTokens);
+        const hintMatch = bestTokenSimilarity(token, item.hintTokens);
+        const categoryMatch = bestTokenSimilarity(token, item.categoryTokens);
+        score += nameMatch * 3.2 + hintMatch * 1.5 + categoryMatch * 0.5;
+      }
+      for (const [key, weight] of queryConcepts) {
+        const concept = SUGGESTION_MODEL.conceptMap.get(key);
+        if (matchesConceptTokens(item.nameTokens, concept.cardTerms)) score += 4 * weight;
+        else if (matchesConceptTokens(item.hintTokens, concept.cardTerms)) score += 2.5 * weight;
+        else if (matchesConceptTokens(item.categoryTokens, concept.cardTerms)) score += 1 * weight;
+      }
+      const phrase = queryTokens.join(' ');
+      if (phrase.length >= 4 && (item.name.includes(phrase) || item.hint.includes(phrase))) score += 3;
+      return { ...item, score };
+    });
+    return scored.filter((item) => item.score >= 2.5)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  function applyRankedVisibility(items, matched, list, empty) {
+    if (matched === null) {
+      for (const item of items) {
+        item.target.hidden = false;
+        list.appendChild(item.target);
+      }
+      if (empty) empty.hidden = true;
+      return;
+    }
+    const visible = new Set(matched.map((item) => item.target));
+    for (const item of items) item.target.hidden = !visible.has(item.target);
+    for (const item of matched) list.appendChild(item.target);
+    if (empty) empty.hidden = matched.length > 0;
+  }
+
   function initServiceSuggestionFilter() {
     const form = document.getElementById('request-form');
     const list = document.querySelector('[data-suggestion-list]');
@@ -573,80 +650,13 @@
     if (!form || !list) return;
     const textarea = form.querySelector('textarea[name="descricao"]');
     if (!textarea) return;
-    const original = Array.from(list.querySelectorAll('.pub-service-pick'));
-    const concepts = SUGGESTION_CONCEPTS.map((concept) => ({
-      ...concept,
-      cardTerms: concept.card.map(normalizeSuggestionText),
-      queryTerms: concept.query.map(normalizeSuggestionText)
-    }));
-    const conceptMap = new Map(concepts.map((concept) => [concept.key, concept]));
-    const cards = original.map((card) => {
+    const cards = Array.from(list.querySelectorAll('.pub-service-pick')).map((card) => {
       const input = card.querySelector('input[data-pick-id]');
-      const name = normalizeSuggestionText(input?.dataset.pickName || '');
-      const category = normalizeSuggestionText(input?.dataset.pickCategory || '');
-      const hint = normalizeSuggestionText(input?.dataset.pickHint || '');
-      return {
-        card,
-        nameTokens: name.split(/\s+/).filter(Boolean),
-        categoryTokens: category.split(/\s+/).filter(Boolean),
-        hintTokens: hint.split(/\s+/).filter(Boolean),
-        name,
-        category,
-        hint
-      };
+      return prepareSuggestionItem(card, input?.dataset.pickName,
+        input?.dataset.pickCategory, input?.dataset.pickHint);
     });
-    const matchesConcept = (tokens, terms) =>
-      tokens.some((token) => terms.some((term) => suggestionTokenMatches(token, term)));
     const apply = () => {
-      const raw = textarea.value.trim();
-      if (!raw) {
-        for (const item of cards) {
-          item.card.hidden = false;
-          list.appendChild(item.card);
-        }
-        if (empty) empty.hidden = true;
-        return;
-      }
-      const queryTokens = normalizeSuggestionText(raw).split(/\s+/)
-        .filter((token) => token.length >= 2 && !SUGGESTION_STOPWORDS.has(token));
-      if (!queryTokens.length) {
-        for (const item of cards) {
-          item.card.hidden = false;
-          list.appendChild(item.card);
-        }
-        if (empty) empty.hidden = true;
-        return;
-      }
-      const queryConcepts = new Map();
-      for (const concept of concepts) {
-        const hits = queryTokens.filter((token) =>
-          concept.queryTerms.some((term) => suggestionTokenMatches(token, term))).length;
-        if (hits) queryConcepts.set(concept.key, Math.min(2, 1 + (hits - 1) * 0.5));
-      }
-      const scored = cards.map((item) => {
-        let score = 0;
-        for (const token of queryTokens) {
-          const nameMatch = bestTokenSimilarity(token, item.nameTokens);
-          const hintMatch = bestTokenSimilarity(token, item.hintTokens);
-          const categoryMatch = bestTokenSimilarity(token, item.categoryTokens);
-          score += nameMatch * 3.2 + hintMatch * 1.5 + categoryMatch * 0.5;
-        }
-        for (const [key, weight] of queryConcepts) {
-          const concept = conceptMap.get(key);
-          if (matchesConcept(item.nameTokens, concept.cardTerms)) score += 4 * weight;
-          else if (matchesConcept(item.hintTokens, concept.cardTerms)) score += 2.5 * weight;
-          else if (matchesConcept(item.categoryTokens, concept.cardTerms)) score += 1 * weight;
-        }
-        const phrase = queryTokens.join(' ');
-        if (phrase.length >= 4 && (item.name.includes(phrase) || item.hint.includes(phrase))) score += 3;
-        return { ...item, score };
-      });
-      const matched = scored.filter((item) => item.score >= 2.5)
-        .sort((a, b) => b.score - a.score);
-      const visible = new Set(matched.map((item) => item.card));
-      for (const item of scored) item.card.hidden = !visible.has(item.card);
-      for (const item of matched) list.appendChild(item.card);
-      if (empty) empty.hidden = matched.length > 0;
+      applyRankedVisibility(cards, rankSuggestionItems(cards, textarea.value), list, empty);
     };
     let timer = 0;
     textarea.addEventListener('input', () => {
@@ -654,6 +664,17 @@
       timer = window.setTimeout(apply, 90);
     });
     apply();
+  }
+
+  function initCatalogSearch() {
+    const list = document.querySelector('[data-catalog-list]');
+    if (!list) return;
+    const empty = document.querySelector('[data-catalog-empty]');
+    const cards = Array.from(list.querySelectorAll('.pub-card')).map((card) =>
+      prepareSuggestionItem(card, card.dataset.searchName,
+        card.dataset.searchCategory, card.dataset.searchHint));
+    const query = (new URLSearchParams(window.location.search).get('q') || '').trim();
+    applyRankedVisibility(cards, rankSuggestionItems(cards, query), list, empty);
   }
 
 
@@ -847,6 +868,7 @@
     initRequestSteps();
     initRequestDraft();
     initServiceSuggestionFilter();
+    initCatalogSearch();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
