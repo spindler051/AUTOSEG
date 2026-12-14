@@ -522,9 +522,12 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Seus dados', step2)
         self.assertIn('data-use-location', step2)
         self.assertIn('data-address-fields', step2)
+        self.assertIn('pub-identity-fields', step2)
+        identity = step2.split('pub-identity-fields', 1)[1].split('data-location-status', 1)[0]
+        self.assertLess(identity.index('name="nome"'), identity.index('name="telefone"'))
+        self.assertLess(identity.index('name="telefone"'), identity.index('name="cep"'))
+        self.assertLess(identity.index('name="cep"'), identity.index('data-use-location'))
         self.assertLess(step2.index('data-address-fields'),
-                        step2.index('data-use-location'))
-        self.assertLess(step2.index('data-use-location'),
                         step2.index('Enviar chamado'))
         self.assertLess(step2.index('data-request-back'),
                         step2.index('Enviar chamado'))
