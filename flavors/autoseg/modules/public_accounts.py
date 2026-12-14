@@ -285,6 +285,16 @@ def resume_semi(banco, *, phone: str | None = None,
     return account, token
 
 
+def create_or_resume_semi(banco, data: dict) -> tuple[dict, str]:
+    """Create a semi account or resume an existing semi account for the phone."""
+    try:
+        return create_semi(banco, data)
+    except ValueError as error:
+        if 'Já existe uma conta para este telefone' not in str(error):
+            raise
+    return resume_semi(banco, phone=data.get('telefone'))
+
+
 def logout(banco, account_id: int) -> None:
     with ext.db(banco) as c:
         c.execute("UPDATE public_accounts SET cookie_token_hash=NULL, updated_at=? WHERE id=?",

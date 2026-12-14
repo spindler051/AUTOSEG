@@ -851,6 +851,24 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
                 ('51966665555',)).fetchone()[0], 1)
 
+    def test_create_account_with_existing_semi_phone_resumes_account(self):
+        first_opener, _cookies = self._opener()
+        status, _url, _body = self._post(first_opener, '/criar-conta', {
+            'nome': 'Cliente Recorrente', 'telefone': '51944443333', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        second_opener, _cookies2 = self._opener()
+        status, _url, body = self._post(second_opener, '/criar-conta', {
+            'nome': 'Cliente Recorrente', 'telefone': '51944443333', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('<h1>Cliente Recorrente</h1>', body)
+        self.assertIn('Conta simplificada', body)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
+                ('51944443333',)).fetchone()[0], 1)
+
     def test_semi_with_open_request_sees_tracking_cta_and_can_open_another(self):
         opener, _cookies = self._opener()
         status, _url, _body = self._post(opener, '/criar-conta', {

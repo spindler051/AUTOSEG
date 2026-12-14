@@ -2445,7 +2445,7 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
         return handler.erro('Página não encontrada.', 404, session)
     if path == '/criar-conta':
         try:
-            _account, token = public_accounts.create_semi(banco, data)
+            _account, token = public_accounts.create_or_resume_semi(banco, data)
         except ValueError as error:
             return handler.pagina(
                 'Criar conta',
@@ -2505,14 +2505,10 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
                       f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
     if semi is None:
         try:
-            _account, account_token = public_accounts.create_semi(banco, {
+            _account, account_token = public_accounts.create_or_resume_semi(banco, {
                 'nome': data.get('nome'), 'telefone': data.get('telefone')})
         except ValueError:
-            try:
-                _account, account_token = public_accounts.resume_semi(
-                    banco, phone=data.get('telefone'))
-            except ValueError:
-                account_token = None
+            account_token = None
         if account_token:
             cookies = (request_cookie, public_accounts.set_cookie(account_token, secure))
         else:
