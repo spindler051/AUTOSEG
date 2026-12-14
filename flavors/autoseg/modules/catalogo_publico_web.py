@@ -974,12 +974,19 @@ def _family_cards(services: list[dict[str, Any]]) -> str:
     return ''.join(cards)
 
 
-def _service_card(service: dict[str, Any], index: int = 0) -> str:
+def _service_card(service: dict[str, Any], index: int = 0, *,
+                  action: str = 'details') -> str:
     price_label = _money(service['price_cents'])
     price_note = ('Valor de referência DEV' if service['price_cents'] is not None
                   and 'referência dev' in service['name'].casefold() else '')
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
+    if action == 'request':
+        button = (f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
+                  'Pedir <span aria-hidden="true">→</span></a>')
+    else:
+        button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
+                  'Ver detalhes <span aria-hidden="true">→</span></a>')
     return (
         '<article class="pub-card">'
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
@@ -992,8 +999,7 @@ def _service_card(service: dict[str, Any], index: int = 0) -> str:
         f'<span class="pub-price">{_e(price_label)}</span>'
         f'<span class="pub-price-caption">{_e(price_note)}</span>'
         '</div>'
-        f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
-        'Ver detalhes <span aria-hidden="true">→</span></a></div></div></article>'
+        + button + '</div></div></article>'
     )
 
 
@@ -1029,7 +1035,7 @@ def _frame(content: str, active: str, authenticated: bool,
 
 
 def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
-    cards = ''.join(_service_card(item, index)
+    cards = ''.join(_service_card(item, index, action='request')
                     for index, item in enumerate(services[:6]))
     if not cards:
         cards = (
@@ -2043,8 +2049,12 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.pagina('Minha conta', _frame(content, 'home', authenticated, semi), session)
         return handler.pagina('Minha conta', _account_page(semi), session)
     if path == '/pedido/novo':
+        query = parse_qs(urlsplit(handler.path).query)
+        selected = [value for value in query.get('item', []) if str(value).isdigit()]
+        preselect = {'item[]': selected} if selected else None
         return handler.pagina('Abrir chamado',
-            _request_page(public_services(banco), authenticated=authenticated, semi=semi),
+            _request_page(public_services(banco), authenticated=authenticated,
+                          semi=semi, data=preselect),
             session)
     if path == '/pedido/recebido':
         protocol = parse_qs(urlsplit(handler.path).query).get('protocol', [''])[0][:32]

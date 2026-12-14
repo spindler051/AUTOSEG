@@ -235,6 +235,17 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertFalse(catalogo_publico_web.is_public_path(
             '/catalogo-publico/unknown.png'))
 
+    def test_featured_service_card_orders_prefilled_request(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        featured = body.split('Serviços publicados', 1)[1].split('</section>', 1)[0]
+        self.assertIn('Pedir', featured)
+        self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', featured)
+        status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertRegex(
+            body, rf'<input type="checkbox" form="request-form" name="item\[\]" value="{self.fixed_id}" checked>')
+
     def test_catalogue_only_lists_published_active_services(self):
         status, _headers, body = self.request('/servicos')
         self.assertEqual(200, status)
