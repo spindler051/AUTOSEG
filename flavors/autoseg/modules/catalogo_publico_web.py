@@ -1150,6 +1150,9 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False, 
             '<p>O catálogo não possui serviços disponíveis no momento.</p></div>'
         )
     content = (
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Catálogo AUTOSEG</p>'
+        '</div></div>'
         f'<div class="pub-grid">{cards}</div>'
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
