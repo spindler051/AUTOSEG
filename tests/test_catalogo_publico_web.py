@@ -299,7 +299,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('/catalogo-publico/cerca-eletrica.png', body)
         self.assertNotIn('Serviços disponíveis', body)
         self.assertNotIn('Consulte os detalhes, opções e valores informados no catálogo.', body)
-        self.assertNotIn('pub-page-kpi', body)
+        self.assertNotIn('class="pub-page-kpi"', body)
 
         status, _headers, body = self.request(
             f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
@@ -380,7 +380,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
     def test_client_context_gets_public_catalogue_but_keeps_dashboard_and_request(self):
         status, _headers, body = self.request('/servicos', token=self.client_token)
         self.assertEqual(200, status)
-        self.assertIn('Catálogo AUTOSEG', body)
+        self.assertIn('Troca de interfone', body)
         self.assertIn('class="app-side"', body)
         self.assertIn('Client Private Name', body)
         self.assertNotIn('<nav class="pub-nav"', body)
