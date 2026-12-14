@@ -767,7 +767,7 @@
         const entries = {};
         for (const field of fields()) {
           const key = field.name;
-          if (field.type === 'checkbox') {
+          if (field.type === 'checkbox' || field.type === 'radio') {
             if (!Array.isArray(entries[key])) entries[key] = [];
             entries[key].push({ value: field.value, checked: field.checked });
           } else if (field.type !== 'file' && field.type !== 'submit' && field.type !== 'button') {
@@ -790,7 +790,7 @@
         if (Array.isArray(saved)) {
           nodes.forEach((field, index) => {
             const state = saved[index];
-            if (!state || field.type !== 'checkbox') return;
+            if (!state || (field.type !== 'checkbox' && field.type !== 'radio')) return;
             field.checked = Boolean(state.checked);
           });
         } else if (nodes[0].type !== 'checkbox') {
@@ -850,9 +850,10 @@
       if (invalid) { invalid.reportValidity(); return; }
       show(2);
     };
-    const next = form.querySelector('[data-request-next]');
+    for (const next of form.querySelectorAll('[data-request-next]')) {
+      next.addEventListener('click', advance);
+    }
     const back = form.querySelector('[data-request-back]');
-    if (next) next.addEventListener('click', advance);
     if (back) back.addEventListener('click', () => show(1));
     form.addEventListener('submit', (event) => {
       if (!step1.hidden) { event.preventDefault(); advance(); }
@@ -874,6 +875,52 @@
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     });
+  }
+
+
+  function initSavedAddresses() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const radios = Array.from(form.querySelectorAll('[data-saved-address]'));
+    if (!radios.length) return;
+    const fieldNames = {
+      cep: '[name="cep"]', endereco: '[name="endereco"]', numero: '[name="numero"]',
+      complemento: '[name="complemento"]', bairro: '[name="bairro"]', cidade: '[name="cidade"]'
+    };
+    const field = (name) => form.querySelector(fieldNames[name]);
+    const unlock = () => {
+      const box = form.querySelector('[data-address-fields]');
+      if (!box) return;
+      box.hidden = false;
+      for (const input of box.querySelectorAll('input')) input.disabled = false;
+    };
+    const fill = (radio) => {
+      const values = {
+        cep: radio.dataset.savedCep || '', endereco: radio.dataset.savedStreet || '',
+        numero: radio.dataset.savedNumber || '', complemento: radio.dataset.savedComplement || '',
+        bairro: radio.dataset.savedNeighborhood || '', cidade: radio.dataset.savedCity || ''
+      };
+      for (const [name, value] of Object.entries(values)) {
+        const input = field(name);
+        if (input) input.value = value;
+      }
+      unlock();
+    };
+    const clear = () => {
+      for (const input of Object.values(fieldNames).map(field)) {
+        if (input) input.value = '';
+      }
+      const cep = field('cep');
+      if (cep) cep.focus();
+    };
+    const checkedRadio = () => radios.find((radio) => radio.checked);
+    for (const radio of radios) radio.addEventListener('change', () => fill(radio));
+    const newAddress = form.querySelector('[data-request-new-address]');
+    if (newAddress) newAddress.addEventListener('click', clear);
+    const selected = checkedRadio();
+    const hasAddress = ['cep', 'endereco', 'numero', 'bairro', 'cidade']
+      .some((name) => (field(name)?.value || '').trim());
+    if (selected && !hasAddress) fill(selected);
   }
 
 
@@ -954,6 +1001,7 @@
     initServiceSuggestionFilter();
     initCatalogSearch();
     initHomeRequestDialog();
+    initSavedAddresses();
     initHeroOsStatus();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');

@@ -1031,7 +1031,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=26" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=27" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1769,6 +1769,14 @@ body.ui-app .public-site .request-selected-remove:focus-visible { opacity: 1; ou
 body.ui-app .public-site .request-description-head { align-items: center; gap: 10px; }
 body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
 body.ui-app .public-site .pub-request-alter-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); cursor: pointer; }
+.saved-address-list { display: grid; gap: 8px; }
+body.ui-app .public-site .saved-address-card { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 11px; background: var(--pub-surface-raised); color: var(--pub-ink); cursor: pointer; }
+body.ui-app .public-site .saved-address-card:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-surface); }
+body.ui-app .public-site .saved-address-card input[type="radio"] { width: 18px; height: 18px; min-height: 0; flex: 0 0 18px; margin: 2px 0 0; padding: 0; accent-color: var(--pub-accent); }
+.saved-address-copy { display: grid; gap: 2px; min-width: 0; }
+.saved-address-copy strong { color: var(--pub-ink); font-size: 13px; line-height: 1.35; }
+.saved-address-copy small { color: var(--pub-muted); font-size: 11px; line-height: 1.45; }
+.request-addresses .pub-actions { margin-top: 14px; }
 body.ui-app .public-site .pub-request textarea[readonly] { opacity: .72; cursor: default; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
@@ -1886,14 +1894,86 @@ def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
     )
 
 
+def _saved_addresses(banco: str, client_id: int) -> list[dict[str, str]]:
+    try:
+        with ext.db(banco) as connection:
+            rows = connection.execute(
+                """SELECT r.street, r.number, r.complement, r.neighborhood,
+                          r.city, r.state, r.postal_code, MAX(r.id) AS last_id
+                     FROM public_service_request_links l
+                     JOIN public_service_requests r ON r.id=l.request_id
+                    WHERE l.client_id=? AND TRIM(COALESCE(r.street,''))<>''
+                    GROUP BY r.street, r.number, r.complement, r.neighborhood,
+                             r.city, r.state, r.postal_code
+                    ORDER BY last_id DESC LIMIT 20""",
+                (int(client_id),)).fetchall()
+    except Exception:
+        return []
+    return [{
+        'street': str(row['street'] or ''),
+        'number': str(row['number'] or ''),
+        'complement': str(row['complement'] or ''),
+        'neighborhood': str(row['neighborhood'] or ''),
+        'city': str(row['city'] or ''),
+        'state': str(row['state'] or ''),
+        'postal_code': str(row['postal_code'] or ''),
+    } for row in rows]
+
+
+def _saved_address_html(address: dict[str, str]) -> tuple[str, str]:
+    line1 = ', '.join(x for x in (address.get('street', ''), address.get('number', '')) if x)
+    details = []
+    complement = address.get('complement', '').strip()
+    if complement:
+        details.append(complement)
+    neighborhood = address.get('neighborhood', '').strip()
+    if neighborhood:
+        details.append(neighborhood)
+    city = address.get('city', '').strip()
+    state = address.get('state', '').strip()
+    if city:
+        details.append(city + (f'/{state}' if state else ''))
+    cep = address.get('postal_code', '').strip()
+    if cep:
+        details.append('CEP ' + cep)
+    return line1, ' · '.join(details)
+
+
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
-                  semi: dict | None = None) -> str:
+                  semi: dict | None = None,
+                  saved_addresses: list[dict[str, str]] | None = None) -> str:
     data = data or {}
+    saved_addresses = saved_addresses or []
     defaults = _address_defaults(semi)
     for key in defaults:
         if data.get(key) not in (None, ''):
             defaults[key] = data.get(key)
+    selected_address = 0
+    if saved_addresses:
+        try:
+            selected_address = int(data.get('saved_address', 0))
+        except (TypeError, ValueError):
+            selected_address = 0
+        if not 0 <= selected_address < len(saved_addresses):
+            selected_address = 0
+        chosen = saved_addresses[selected_address]
+        address_values = {
+            'cep': chosen['postal_code'], 'endereco': chosen['street'],
+            'numero': chosen['number'], 'complemento': chosen['complement'],
+            'bairro': chosen['neighborhood'], 'cidade': chosen['city'],
+            'uf': chosen['state'],
+        }
+        if error and not any(data.get(key) for key in ('endereco', 'numero', 'bairro', 'cidade')):
+            for key, value in address_values.items():
+                if not defaults.get(key):
+                    defaults[key] = value
+        elif not error:
+            defaults.update({key: value for key, value in address_values.items()
+                             if data.get(key) in (None, '')})
+        for key, value in address_values.items():
+            if data.get(key) not in (None, ''):
+                defaults[key] = data.get(key)
     checked = _checked_items(data)
     selected_services = [s for s in services if int(s['id']) in checked]
     alter_checked = str(data.get('alterar_texto') or '').lower() in ('1', 'on', 'true')
@@ -1929,6 +2009,34 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
                       'Transferência', 'Boleto')
     )
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    saved_address_section = ''
+    if saved_addresses:
+        address_cards = []
+        for index, address in enumerate(saved_addresses):
+            line1, line2 = _saved_address_html(address)
+            checked_attr = ' checked' if index == selected_address else ''
+            address_cards.append(
+                '<label class="saved-address-card">'
+                f'<input type="radio" name="saved_address" value="{index}" data-saved-address'
+                f'{checked_attr} data-saved-cep="{_e(address["postal_code"])}"'
+                f' data-saved-street="{_e(address["street"])}"'
+                f' data-saved-number="{_e(address["number"])}"'
+                f' data-saved-complement="{_e(address["complement"])}"'
+                f' data-saved-neighborhood="{_e(address["neighborhood"])}"'
+                f' data-saved-city="{_e(address["city"])}"'
+                f' data-saved-state="{_e(address["state"])}">'
+                '<span class="saved-address-copy">'
+                f'<strong>{_e(line1)}</strong>'
+                f'<small>{_e(line2)}</small></span></label>')
+        saved_address_section = (
+            '<section class="request-addresses"><h2>Endereço</h2>'
+            '<p class="pub-request-help">Selecione um endereço já cadastrado.</p>'
+            f'<div class="saved-address-list">{"".join(address_cards)}</div>'
+            '<div class="pub-actions">'
+            '<button class="pub-button secondary" type="button" data-request-next '
+            'data-request-new-address>Cadastrar endereço</button>'
+            '</div></section>'
+        )
     unlocked = len(_digitos(defaults.get('cep'))) == 8
     heading = 'Solicitar serviço' if selected_services else 'Olhe, o que você precisa?'
     lede = ('Confira o serviço selecionado e complete os dados do chamado.'
@@ -1993,7 +2101,9 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<p class="payment-hint" data-payment-hint>Você não precisa pagar agora. '
         'Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.</p>'
         '</section>'
-        '<div class="pub-actions"><button class="pub-button" type="button" data-request-next>Cadastrar endereço</button>'
+        + saved_address_section
+        + '<div class="pub-actions"><button class="pub-button" type="button" data-request-next>'
+        + ('Abrir chamado' if saved_addresses else 'Cadastrar endereço') + '</button>'
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
         '<section class="pub-request-suggestions"><h2>Serviços sugeridos</h2>'
         '<p class="pub-request-help">Opcional. Selecione abaixo para incluir um ou mais serviços no chamado.</p>'
@@ -2500,10 +2610,12 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
     try:
         result = _create_request(banco, data, semi=semi)
     except ValueError as error:
+        saved_addresses = _saved_addresses(banco, semi['client_id']) if semi is not None else []
         return handler.pagina(
             'Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          error=str(error), data=data, semi=semi),
+                          error=str(error), data=data, semi=semi,
+                          saved_addresses=saved_addresses),
             session, status=400)
     request_cookie = (f'autoseg_public_os={result["numero_os"]}; Path=/; HttpOnly; '
                       f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
@@ -2630,9 +2742,10 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         query = parse_qs(urlsplit(handler.path).query)
         selected = [value for value in query.get('item', []) if str(value).isdigit()]
         preselect = {'item[]': selected} if selected else None
+        saved_addresses = _saved_addresses(banco, semi['client_id']) if semi is not None else []
         return handler.pagina('Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          semi=semi, data=preselect),
+                          semi=semi, data=preselect, saved_addresses=saved_addresses),
             session)
     if path == '/pedido/recebido':
         receipt_query = parse_qs(urlsplit(handler.path).query)

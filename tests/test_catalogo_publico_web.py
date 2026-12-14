@@ -913,6 +913,16 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 ('51955554444',)).fetchone()[0], 1)
             numbers = [row[0] for row in connection.execute(
                 'SELECT numero_os FROM ordens_servico ORDER BY id')]
+        with opener.open(self.base + '/pedido/novo', timeout=20) as response:
+            request_page = response.read().decode('utf-8', 'replace')
+        self.assertIn('<h2>Endereço</h2>', request_page)
+        self.assertIn('class="saved-address-card"', request_page)
+        self.assertIn('Rua Teste, 100', request_page)
+        self.assertIn('Abrir chamado', request_page)
+        self.assertIn('data-request-new-address', request_page)
+        self.assertIn('data-saved-address', request_page)
+        saved_js = self.request('/static/catalogo_publico.js')[2]
+        self.assertIn('initSavedAddresses', saved_js)
         with opener.open(self.base + '/conta', timeout=20) as response:
             account_page = response.read().decode('utf-8', 'replace')
         self.assertIn('class="account-layout"', account_page)
