@@ -207,9 +207,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertTrue(image_headers['Content-Type'].startswith('image/'))
             self.assertEqual(CSP, image_headers['Content-Security-Policy'])
 
-        hero_visual = body.split('class="pub-hero-visual"', 1)[1].split('</section>', 1)[0]
-        self.assertNotIn('<svg', hero_visual)
-        self.assertNotIn('Instalação · Manutenção', hero_visual)
+        self.assertNotIn('class="pub-hero-visual"', body)
+        self.assertNotIn('Instalação · Manutenção', body)
         self.assertIn("url('/catalogo-publico/hero-servicos.jpg')", body)
         hero_status, hero_headers, _hero = self.request('/catalogo-publico/hero-servicos.jpg')
         self.assertEqual(200, hero_status)

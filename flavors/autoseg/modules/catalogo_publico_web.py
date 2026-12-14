@@ -387,18 +387,26 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
 
 .pub-hero {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(260px, .9fr);
+  display: flex;
   align-items: center;
-  gap: clamp(26px, 5vw, 70px);
   min-height: 360px;
   overflow: hidden;
   padding: clamp(30px, 5vw, 62px);
   border: 1px solid var(--pub-line);
   border-radius: 10px;
-  background: var(--pub-surface);
+  background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
   color: var(--pub-ink);
 }
+.pub-hero::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(12,12,11,.92) 0%, rgba(12,12,11,.78) 40%, rgba(12,12,11,.18) 72%, rgba(12,12,11,.02) 100%);
+  content: "";
+}
+html[data-tema="claro"] body.ui-app .public-site .pub-hero::after {
+  background: linear-gradient(90deg, rgba(255,254,250,.96) 0%, rgba(255,254,250,.84) 40%, rgba(255,254,250,.18) 72%, rgba(255,254,250,.02) 100%);
+}
+.pub-hero-copy { position: relative; z-index: 1; max-width: min(620px, 58%); }
 .pub-hero::before {
   position: absolute;
   top: 0;
@@ -408,7 +416,7 @@ body.ui-app .public-site .pub-nav a.pub-nav-current {
   background: var(--pub-accent);
   content: "";
 }
-.pub-hero-copy, .pub-hero-visual { position: relative; min-width: 0; }
+.pub-hero-copy { position: relative; min-width: 0; }
 body.ui-app .public-site .pub-kicker {
   display: inline-flex;
   align-items: center;
@@ -450,14 +458,7 @@ body.ui-app .public-site .pub-button.secondary {
   color: var(--pub-ink);
 }
 body.ui-app .public-site .pub-button.secondary:hover { border-color: var(--pub-accent); background: var(--pub-surface-raised); color: var(--pub-ink); }
-.pub-hero-visual {
-  min-height: 290px;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--pub-line);
-  border-radius: 7px;
-  background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
-}
+
 
 .pub-section { margin: clamp(38px, 5vw, 58px) 0 0; }
 .pub-section-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -567,7 +568,6 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
 .pub-cart-summary p { grid-column: 1 / -1; max-width: 75ch; font-size: 12px; }
 
 @media (max-width: 900px) {
-  .pub-hero { grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr); gap: 25px; }
   .pub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pub-detail-shell { grid-template-columns: minmax(0, 1fr) minmax(220px, .72fr); gap: 18px; }
 }
@@ -601,13 +601,13 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-brand img { width: 112px; }
   .pub-nav-links { gap: 3px; }
   body.ui-app .public-site .pub-nav a:not(.pub-brand) { min-height: 38px; padding: 8px 9px; font-size: 12px; }
-  .pub-hero { grid-template-columns: minmax(0, 1fr); gap: 22px; min-height: 0; padding: 27px 21px 21px 25px; border-radius: 7px; }
+  .pub-hero { min-height: 300px; padding: 27px 21px 21px 25px; border-radius: 7px; }
+  .pub-hero-copy { max-width: 100%; }
   body.ui-app .public-site .pub-hero h1,
   body.ui-app .public-site .pub-hero h2 { max-width: 13ch; margin-bottom: 14px; font-size: clamp(36px, 10vw, 47px); }
   body.ui-app .public-site .pub-hero p:not(.pub-kicker) { font-size: 14px; }
   .pub-actions { gap: 8px; margin-top: 20px; }
   body.ui-app .public-site .pub-actions .pub-button { flex: 1 1 150px; }
-  .pub-hero-visual { min-height: 180px; padding: 0; }
   .pub-section { margin-top: 34px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .pub-family-image { aspect-ratio: 1.95 / 1; }
@@ -649,7 +649,6 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
 
 /* V2 overrides: placed last to win over legacy shell/public selectors. */
 body.ui-app .public-site { --pub-logo-auto: var(--u-text); }
-body.ui-app .public-site .pub-hero-visual { --pub-logo-auto: var(--u-text); }
 body.ui-app .public-site .pub-nav {
   display: block; min-height: 0; margin: 0 0 28px; padding: 10px 0 14px;
   border-bottom: 1px solid var(--pub-line);
@@ -914,7 +913,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
         'Abrir chamado <span aria-hidden="true">→</span></a>'
         f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a></div></div>'
-        '<div class="pub-hero-visual" role="img" aria-label="Portão eletrônico, cerca elétrica, interfone e câmera de segurança"></div></section>'
+        '</section>'
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
         '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
         '<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M2 20h20"/></svg>'
