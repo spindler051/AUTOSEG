@@ -527,7 +527,9 @@
 
   function normalizeSuggestionText(value) {
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      .toLowerCase()
+      .replace(/ph/g, 'f').replace(/y/g, 'i').replace(/ck/g, 'k')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
   }
 
   function suggestionTokenMatches(token, term) {
@@ -572,11 +574,12 @@
     const textarea = form.querySelector('textarea[name="descricao"]');
     if (!textarea) return;
     const original = Array.from(list.querySelectorAll('.pub-service-pick'));
-    const conceptMap = new Map(SUGGESTION_CONCEPTS.map((concept) => [concept.key, concept]));
     const concepts = SUGGESTION_CONCEPTS.map((concept) => ({
       ...concept,
-      cardTerms: concept.card.map(normalizeSuggestionText)
+      cardTerms: concept.card.map(normalizeSuggestionText),
+      queryTerms: concept.query.map(normalizeSuggestionText)
     }));
+    const conceptMap = new Map(concepts.map((concept) => [concept.key, concept]));
     const cards = original.map((card) => {
       const name = normalizeSuggestionText(card.dataset.pickName || '');
       const category = normalizeSuggestionText(card.dataset.pickCategory || '');
@@ -616,7 +619,7 @@
       const queryConcepts = new Map();
       for (const concept of concepts) {
         const hits = queryTokens.filter((token) =>
-          concept.query.some((term) => suggestionTokenMatches(token, term))).length;
+          concept.queryTerms.some((term) => suggestionTokenMatches(token, term))).length;
         if (hits) queryConcepts.set(concept.key, Math.min(2, 1 + (hits - 1) * 0.5));
       }
       const scored = cards.map((item) => {
