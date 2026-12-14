@@ -1519,6 +1519,7 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .pub-address-details[hidden] { display: none; }
 .pub-address-grid > label { align-self: end; }
 .pub-address-grid .pub-address-details > label { min-width: 0; }
+.pub-field-optional { color: var(--pub-muted); font-weight: 400; font-size: 11px; }
 .pub-location-action { margin-top: 16px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
@@ -1631,7 +1632,7 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
         f'<div class="pub-address-details" data-address-fields{hidden}>'
         f'<label>Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
         f'<label>Número<input name="numero" maxlength="30" required{disabled} value="{val("numero")}"></label>'
-        f'<label>Complemento<input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
+        f'<label>Complemento <span class="pub-field-optional">(opcional)</span><input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
         f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
         f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city required{disabled} value="{val("cidade")}"></label>'
         '</div></div>'

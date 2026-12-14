@@ -524,6 +524,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('data-address-fields', step2)
         self.assertIn('pub-identity-fields', step2)
         self.assertIn('pub-address-grid', step2)
+        self.assertIn('Complemento <span class="pub-field-optional">(opcional)</span>', step2)
         identity = step2.split('pub-identity-fields', 1)[1].split('pub-address-grid', 1)[0]
         self.assertLess(identity.index('name="nome"'), identity.index('name="telefone"'))
         address = step2.split('pub-address-grid', 1)[1].split('data-location-status', 1)[0]
