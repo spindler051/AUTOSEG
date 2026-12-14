@@ -950,6 +950,16 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
 html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"] { background: #26be63 !important; border-color: #26be63 !important; color: #0b1a0f !important; }
 html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"]:hover { background: #26be63 !important; border-color: #26be63 !important; color: #0b1a0f !important; filter: brightness(.94); }
 
+/* Storefront confirmation dialog: same portal dialog shell + top-right close X */
+body.ui-app .public-site .pub-confirm-dialog h2 { margin: 0 0 8px; padding-right: 36px; color: var(--u-text); font: 500 20px/1.2 var(--u-font); letter-spacing: 0; text-transform: none; }
+body.ui-app .public-site .pub-confirm-dialog p { margin: 0 0 12px; color: var(--u-text-2); font-size: 13px; line-height: 1.55; }
+.pub-confirm-dialog .feedback-actions { justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--u-line); }
+.pub-confirm-dialog .cancel-step { position: relative; }
+body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--u-muted); font: inherit; cursor: pointer; }
+body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:hover { color: var(--u-text); background: var(--u-card-2); border-color: var(--u-line-2); transform: none; }
+body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
+.pub-confirm-dialog .pub-confirm-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
 </style>'''
 
 
@@ -1624,15 +1634,6 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .pub-address-grid .pub-address-details > label { min-width: 0; }
 .pub-field-optional { color: var(--pub-muted); font-weight: 400; font-size: 11px; }
 .pub-location-action { margin-top: 16px; }
-body.ui-app .public-site .pub-confirm-dialog h2 { margin: 0 0 8px; color: var(--u-text); font: 500 20px/1.2 var(--u-font); letter-spacing: 0; text-transform: none; }
-body.ui-app .public-site .pub-confirm-dialog p { margin: 0 0 12px; color: var(--u-text-2); font-size: 13px; line-height: 1.55; }
-.pub-confirm-dialog .feedback-actions { justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--u-line); }
-.pub-confirm-dialog .cancel-step { position: relative; }
-body.ui-app .public-site .pub-confirm-close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--u-muted); cursor: pointer; }
-body.ui-app .public-site .pub-confirm-close:hover { color: var(--u-text); background: var(--u-card-2); transform: none; }
-body.ui-app .public-site .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
-.pub-confirm-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.pub-confirm-dialog h2 { padding-right: 34px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
 .pub-auth-card .pub-kicker { margin-bottom: 10px; }
