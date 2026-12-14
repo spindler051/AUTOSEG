@@ -41,6 +41,7 @@ _PUBLIC_IMAGES = {
     '/catalogo-publico/cftv.jpg': ('cftv.jpg', 'image/jpeg'),
     '/catalogo-publico/alarmes.jpg': ('alarmes.jpg', 'image/jpeg'),
     '/catalogo-publico/portas-automaticas.jpg': ('portas-automaticas.jpg', 'image/jpeg'),
+    '/catalogo-publico/hero-servicos.jpg': ('hero-servicos.jpg', 'image/jpeg'),
 }
 
 
@@ -450,22 +451,13 @@ body.ui-app .public-site .pub-button.secondary {
 }
 body.ui-app .public-site .pub-button.secondary:hover { border-color: var(--pub-accent); background: var(--pub-surface-raised); color: var(--pub-ink); }
 .pub-hero-visual {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 245px;
-  padding: 24px;
+  min-height: 290px;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--pub-line);
   border-radius: 7px;
-  background:
-    linear-gradient(var(--pub-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--pub-line) 1px, transparent 1px),
-    var(--pub-surface-raised);
-  background-size: 30px 30px;
+  background: #111 url('/catalogo-publico/hero-servicos.jpg') center / cover no-repeat;
 }
-.pub-hero-visual img { display: block; width: min(100%, 270px); height: auto; margin: 0 auto 20px; }
-.pub-hero-visual-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
-.pub-hero-visual-caption span:last-child { color: var(--pub-accent); }
 
 .pub-section { margin: clamp(38px, 5vw, 58px) 0 0; }
 .pub-section-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -615,8 +607,7 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   body.ui-app .public-site .pub-hero p:not(.pub-kicker) { font-size: 14px; }
   .pub-actions { gap: 8px; margin-top: 20px; }
   body.ui-app .public-site .pub-actions .pub-button { flex: 1 1 150px; }
-  .pub-hero-visual { min-height: 150px; padding: 15px; }
-  .pub-hero-visual img { width: min(78%, 220px); margin-bottom: 12px; }
+  .pub-hero-visual { min-height: 180px; padding: 0; }
   .pub-section { margin-top: 34px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .pub-family-image { aspect-ratio: 1.95 / 1; }
@@ -923,10 +914,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False) -> str:
         'Abrir chamado <span aria-hidden="true">→</span></a>'
         f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a></div></div>'
-        '<div class="pub-hero-visual" aria-label="Identidade AUTOSEG">'
-        + _logo_svg() +
-        '<div class="pub-hero-visual-caption"><span>Instalação · Manutenção</span>'
-        '<span>Catálogo público</span></div></div></section>'
+        '<div class="pub-hero-visual" role="img" aria-label="Portão eletrônico, cerca elétrica, interfone e câmera de segurança"></div></section>'
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
         '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
         '<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M2 20h20"/></svg>'

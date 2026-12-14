@@ -207,6 +207,13 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertTrue(image_headers['Content-Type'].startswith('image/'))
             self.assertEqual(CSP, image_headers['Content-Security-Policy'])
 
+        hero_visual = body.split('class="pub-hero-visual"', 1)[1].split('</section>', 1)[0]
+        self.assertNotIn('<svg', hero_visual)
+        self.assertNotIn('Instalação · Manutenção', hero_visual)
+        self.assertIn("url('/catalogo-publico/hero-servicos.jpg')", body)
+        hero_status, hero_headers, _hero = self.request('/catalogo-publico/hero-servicos.jpg')
+        self.assertEqual(200, hero_status)
+        self.assertTrue(hero_headers['Content-Type'].startswith('image/'))
         # The image routes are an exact allowlist, not a directory server.
         from flavors.autoseg.modules import catalogo_publico_web
         self.assertFalse(catalogo_publico_web.is_public_path(
