@@ -286,6 +286,7 @@ body.ui-app .public-site {
 body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
 body.ui-app:has(.public-site) > footer { display: none; }
+body.ui-app:has(.public-site) > header { display: none !important; }
 .pub-nav-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create:hover { border-color: var(--u-hover); background: var(--u-hover); color: var(--pub-ink); }
@@ -611,6 +612,7 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-benefit strong { font-size: 11px; }
   .pub-benefit small { font-size: 9px; }
   .pub-footer-inner { grid-template-columns: 1fr; gap: 18px; padding: 18px 16px 14px; }
+  body.ui-app .public-site .pub-footer-minimal { justify-content: center; text-align: center; }
   .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
   .pub-footer-bottom { padding: 8px 16px 12px; }
   .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
@@ -672,6 +674,8 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   }
 }
 
+html[data-tema="claro"] body.ui-app .public-site .pub-button:not(.secondary) { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
+html[data-tema="claro"] body.ui-app .public-site .pub-button.secondary { border-color: var(--pub-line); background: transparent; color: var(--pub-ink); }
 /* V2 overrides: placed last to win over legacy shell/public selectors. */
 body.ui-app .public-site { --pub-logo-auto: var(--u-text); }
 body.ui-app .public-site .pub-nav {
@@ -803,6 +807,8 @@ def _nav_icon(name: str) -> str:
 
 
 def _nav(active: str = '', semi: dict | None = None) -> str:
+    account_href = '/conta' if semi is not None else '/login'
+    account_label = 'Minha conta' if semi is not None else 'Conta'
     services_class = 'pub-nav-current' if active == 'services' else ''
     cart_class = 'pub-nav-current' if active == 'cart' else ''
     home_class = 'pub-tab-current' if active == 'home' else ''
@@ -841,9 +847,9 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
         f'<a class="{cart_tab}" href="/carrinho">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>'
         '<span>Carrinho</span></a>'
-        f'<a class="{account_tab}" href="{"/conta" if semi is not None else "/login"}">'
+        f'<a class="{account_tab}" href="{account_href}">'
         '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
-        '<span>{"Minha conta" if semi is not None else "Conta"}</span></a>'
+        f'<span>{account_label}</span></a>'
         '</nav>'
     )
 
@@ -1176,14 +1182,22 @@ def _create_account_page(*, authenticated: bool = False, error: str = '',
     return _frame(content, 'home', authenticated, semi)
 
 
+def _format_phone(phone: str) -> str:
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if len(digits) == 11:
+        return f"({digits[:2]}) {digits[2:7]}-{digits[7:]}"
+    if len(digits) == 10:
+        return f"({digits[:2]}) {digits[2:6]}-{digits[6:]}"
+    return str(phone or "")
+
+
 def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> str:
-    values = _address_defaults(data or semi)
+    values = data or {}
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
-    full = semi.get('status') == 'full'
-    upgrade = ''
+    full = semi.get("status") == "full"
     if full:
-        upgrade = (
-            '<section><h2>Conta completa</h2>'
+        card = (
+            '<section class="account-card"><h2>Conta completa</h2>'
             '<p class="pub-request-help">Sua conta foi atualizada pela AUTOSEG. '
             'Entre com seu e-mail/CPF e senha; se ainda não tem senha, fale com a AUTOSEG pelo WhatsApp.</p>'
             '<div class="pub-actions"><a class="pub-button" href="/login">Entrar</a>'
@@ -1191,75 +1205,52 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
             'rel="noopener noreferrer">WhatsApp</a></div></section>'
         )
     else:
-        upgrade = (
-            '<section><h2>Completar conta</h2>'
+        card = (
+            '<section class="account-card"><h2>Completar conta</h2>'
             '<p class="pub-request-help">Adicione CPF, e-mail e uma senha para liberar '
-            'o histórico, documentos e o painel completo.</p>'
-            '<form method="post" action="/conta" data-public-account-form>'
+            'histórico, documentos e o painel completo.</p>'
+            '<form method="post" action="/conta" class="account-form" data-public-account-form>'
             '<div class="pub-request-fields">'
-            f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" required></label>'
-            f'<label>E-mail<input name="email" type="email" maxlength="180" autocomplete="email" required></label>'
-            '<label>Senha<input name="senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
+            f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="{_e(values.get("cpf", ""))}" required></label>'
+            f'<label>E-mail<input name="email" type="email" maxlength="180" autocomplete="email" value="{_e(values.get("email", ""))}" required></label>'
+            '<label>Senha<input name="senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required>'
+            '<small class="account-hint">Mínimo 10 caracteres, com letras e números.</small></label>'
             '<label>Confirmar senha<input name="confirmar_senha" type="password" minlength="10" maxlength="200" autocomplete="new-password" required></label>'
             '</div>'
-            + '<div class="pub-actions"><button class="pub-button" type="submit">Completar conta</button></div>'
+            '<div class="pub-actions"><button class="pub-button" type="submit">Completar conta</button></div>'
             '</form></section>'
         )
+    status_label = 'Conta completa' if full else 'Conta simplificada'
     content = (
-        _REQUEST_CSS + '<div class="pub-request">'
-        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
-        '<p class="pub-kicker">Minha conta</p>'
-        f'<h1>{_e(semi["display_name"])}</h1>'
-        f'<p>Conta simplificada · {_e(semi["phone_normalized"])}</p></div></div>'
+        _REQUEST_CSS + '<div class="pub-request account-page">'
+        '<div class="account-head">'
+        '<div><h1>' + _e(semi["display_name"]) + '</h1>'
+        f'<p class="account-sub">{status_label} · {_e(_format_phone(semi["phone_normalized"]))}</p></div>'
+        '<div class="account-head-actions">'
+        '<a class="pub-button" href="/pedido/novo">Abrir chamado</a>'
+        '<a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
+        '</div></div>'
         + error_html
-        + '<section><h2>Endereço</h2>'
-        '<p class="pub-request-help">O endereço de atendimento é informado em cada chamado.</p>'
-        '<div class="pub-actions"><a class="pub-button secondary" href="/acompanhar">Acompanhar chamado</a>'
-        '<a class="pub-button secondary" href="/pedido/novo">Abrir chamado</a></div></section>'
-        + upgrade
-        + '<section><form method="post" action="/conta/sair">'
-        '<button class="pub-button secondary" type="submit">Sair desta conta</button>'
-        '</form></section></div>'
+        + card
+        + '<form method="post" action="/conta/sair" class="account-logout">'
+        '<button class="pub-link-button" type="submit">Sair desta conta</button></form>'
+        '</div>'
     )
     return _frame(content, 'home', False, semi)
 
 
 def _footer(semi: dict | None = None) -> str:
-    """Compact multi-column footer; unknown business contacts stay explicit placeholders."""
+    """Minimal footer with only real, ready items."""
     return (
         '<footer class="pub-footer" aria-label="Rodapé AUTOSEG">'
-        '<div class="pub-footer-inner">'
-        '<section class="pub-footer-brand"><div class="pub-footer-brand-mark">'
-        + _logo_svg() + '</div>'
-        '<p>Automação e segurança. Consulte o catálogo público e organize os serviços '
-        'de seu interesse.</p>'
-        '<div class="pub-footer-contact">'
-        '<span>E-mail oficial: configurar</span>'
-        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
-        '</div></section>'
-        '<div class="pub-footer-cols">'
-        '<section class="pub-footer-col"><h3>Atendimento</h3>'
-        '<a href="/servicos">Serviços</a><a href="/carrinho">Lista de interesse</a>'
-        + ('<a href="/conta">Minha conta</a>' if semi is not None
-           else '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>')
-        + '</section>'
-        '<section class="pub-footer-col"><h3>Empresa</h3>'
-        '<span>Informações institucionais pendentes</span>'
-        '<span>Cadastro de conta em planejamento</span></section>'
-        '<section class="pub-footer-col"><h3>Social</h3>'
-        '<a href="https://github.com/spindler051/AUTOSEG" rel="noopener noreferrer">GitHub</a>'
-        '<span>Instagram — link oficial pendente</span>'
-        '<span>LinkedIn — link oficial pendente</span>'
-        '<span>Bluesky — link oficial pendente</span>'
-        f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">WhatsApp</a></section>'
-        '<section class="pub-footer-col"><h3>Legal</h3>'
-        '<span>Política de privacidade pendente</span>'
-        '<span>Termos de uso pendentes</span></section>'
-        '</div></div>'
-        '<div class="pub-footer-bottom"><span>© AUTOSEG</span>'
-        '<span>Informações e canais oficiais serão adicionados após validação.</span></div>'
-        '</footer>'
+        '<div class="pub-footer-inner pub-footer-minimal">'
+        '<div class="pub-footer-brand-mark">' + _logo_svg() + '</div>'
+        f'<a class="pub-footer-whatsapp" href="{_WHATSAPP_URL}" target="_blank" '
+        'rel="noopener noreferrer">WhatsApp</a>'
+        '<span class="pub-footer-copy">© AUTOSEG</span>'
+        '</div></footer>'
     )
+
 
 _REQUEST_CSS = """
 <style>
@@ -1287,6 +1278,20 @@ body.ui-app .public-site .pub-request-fields input:focus,
 body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 .pub-request-wide { grid-column: 1 / -1; }
 .pub-address-fields { margin-top: 16px; }
+.account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 22px; }
+.account-head h1 { margin: 0 0 5px; font-size: clamp(28px, 4vw, 42px); }
+.account-sub { margin: 0; color: var(--pub-muted); font-size: 12px; }
+.account-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.account-card { max-width: 480px; }
+.account-form .pub-request-fields { grid-template-columns: 1fr; }
+.account-hint { display: block; margin-top: 5px; color: var(--pub-muted); font-size: 11px; font-weight: 400; }
+.account-logout { margin: 16px 0 0; }
+body.ui-app .public-site .pub-link-button { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--pub-muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); background: transparent; transform: none; }
+body.ui-app .public-site .pub-footer-minimal { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 26px; }
+.pub-footer-minimal .pub-footer-whatsapp { color: var(--pub-muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.pub-footer-minimal .pub-footer-whatsapp:hover { color: var(--pub-ink); }
+.pub-footer-minimal .pub-footer-copy { color: var(--pub-muted); font-size: 11px; }
 .pub-request-consent-text { margin: 16px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
 .pub-request-error { border-left: 4px solid var(--pub-danger); background: rgba(163,60,53,.08); color: var(--pub-danger); padding: 12px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; }
 .pub-request .pub-actions { margin-top: 18px; }

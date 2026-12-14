@@ -181,9 +181,10 @@ html[data-acento="roxo"] body.ui-app{--u-accent:#b39bdf;--u-accent-soft:rgba(179
 html[data-acento="ciano"] body.ui-app{--u-accent:#6ec7c7;--u-accent-soft:rgba(110,199,199,.14);--u-accent-ink:#081a1a}
 html[data-acento="laranja"] body.ui-app{--u-accent:#e2a06a;--u-accent-soft:rgba(226,160,106,.14);--u-accent-ink:#1d1107}
 html[data-tema="claro"] body.ui-app{--u-bg:#f3f3f1;--u-side:#eaeae7;--u-card:#fff;--u-card-2:#f4f4f2;--u-raised:#e6e6e2;--u-line:rgba(24,24,24,.10);--u-line-2:rgba(24,24,24,.20);--u-text:#151515;--u-text-2:#1f1f1f;--u-muted:#333333;--u-input:#fff;--u-hover:#d9d9d4;--u-primary-text:#fff;--u-primary-hover:#74746f;--u-good:#1f6d4a;--u-bad:#9c3636;--u-warn:#7a5312}
-html[data-tema="claro"] body.ui-app button,html[data-tema="claro"] body.ui-app .btn{background:#8a8a86;border-color:#8a8a86;color:#fff}
-html[data-tema="claro"] body.ui-app button:hover,html[data-tema="claro"] body.ui-app .btn:hover{background:#74746f;border-color:#74746f}
-html[data-tema="claro"] body.ui-app button.secondary,html[data-tema="claro"] body.ui-app .btn.secondary{background:var(--u-raised);border-color:var(--u-line-2);color:var(--u-text)}
+html[data-tema="claro"] body.ui-app button,html[data-tema="claro"] body.ui-app .btn{background:var(--u-accent);border-color:var(--u-accent);color:var(--u-accent-ink)}
+html[data-tema="claro"] body.ui-app button:hover,html[data-tema="claro"] body.ui-app .btn:hover{background:var(--u-accent);border-color:var(--u-accent);color:var(--u-accent-ink);filter:brightness(.94)}
+html[data-tema="claro"] body.ui-app button.secondary,html[data-tema="claro"] body.ui-app .btn.secondary{background:transparent;border-color:var(--u-line-2);color:var(--u-text)}
+html[data-tema="claro"] body.ui-app button.secondary:hover,html[data-tema="claro"] body.ui-app .btn.secondary:hover{background:var(--u-raised);border-color:var(--u-line-2);color:var(--u-text);filter:none}
 html[data-tema="claro"] body.ui-app button.danger,html[data-tema="claro"] body.ui-app .btn.danger{background:#a34a4a;border-color:#a34a4a;color:#fff}
 html[data-tema="claro"] body.ui-app .side-tool{background:transparent;border-color:var(--u-line);color:var(--u-text-2)}
 html[data-tema="claro"] body.ui-app .os-tab{background:transparent;border-color:transparent;color:var(--u-muted)}
@@ -993,6 +994,9 @@ def layout(titulo,corpo,usuario=None,nonce=None,cliente=False,banco=None,
           '<img src="/logo.png" alt="AUTOSEG" style="height:34px;max-width:150px;object-fit:contain;display:block">'
           '<span style="font-size:13px;color:#ddd;font-weight:600">Gestão de Serviços</span></a>'
           '<span class="tagline">AUTOMAÇÃO E SEGURANÇA · Portal de Serviços</span>')
+    h1_titulo = f'<h1>{esc(titulo)}</h1>' if usuario else ''
+    header_html = (f'<header><div class="top">{topo}{us}{logout}</div>'
+                   f'<nav class="nav">{nav}</nav></header>') if usuario else ''
     return f'''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(titulo)} · AUTOSEG</title>
 <link rel="icon" href="/icone.png" type="image/png" sizes="any">
@@ -1027,7 +1031,7 @@ fieldset{{border:1px solid #444;border-radius:10px;padding:14px;margin:14px 0}}l
 .composicao-preview{{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;color:#bbb;font-size:13px}}.composicao-preview span{{white-space:nowrap}}.composicao-preview b{{font-weight:600;color:#ddd}}.composicao-preview .aviso{{flex-basis:100%;color:#e2b800}}.composicao-preview .filho{{padding-left:14px;color:#aaa}}
 .flash{{background:#163c29;border:1px solid #67e2a8;padding:13px;border-radius:8px}}.notice{{background:#3e320e;border:1px solid #937d2f;border-radius:9px;padding:13px}}.stack{{display:flex;gap:8px;flex-wrap:wrap}}.stack form{{display:inline}}.pic{{display:inline-block;padding:8px 12px;border:1px solid #555;border-radius:6px;margin:4px}}footer{{color:#999;padding:20px;text-align:center;border-top:1px solid #292929;font-size:13px}}
 @media(max-width:620px){{.material-row,.material-row-os{{grid-template-columns:1fr 1fr}}.material-row>div:first-child{{grid-column:1/-1}}.nav a{{font-size:13px;padding:9px}}.top{{padding:12px}}main{{padding:0 12px}}}}
-{CSS_MOBILE}{CSS_FEEDBACK}</style><script src="/static/theme-init.js?v=1"></script><script src="/static/portal.js?v={VERSAO_PORTAL}" defer></script></head><body>{env_banner}<header><div class="top">{topo}{us}{logout}</div><nav class="nav">{nav}</nav></header><main><h1>{esc(titulo)}</h1>{corpo}</main>{footer}{feedback_html}</body></html>'''
+{CSS_MOBILE}{CSS_FEEDBACK}</style><script src="/static/theme-init.js?v=1"></script><script src="/static/portal.js?v={VERSAO_PORTAL}" defer></script></head><body>{env_banner}{header_html}<main>{h1_titulo}{corpo}</main>{footer}{feedback_html}</body></html>'''
 
 
 def _rascunho_web_compativel(rascunho, versao_atual):

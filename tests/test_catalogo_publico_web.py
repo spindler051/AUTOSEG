@@ -315,9 +315,13 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
-        # The only external navigation is the verified project repository.
-        self.assertIn('href="https://github.com/spindler051/AUTOSEG"', body)
-        self.assertIn('rel="noopener noreferrer"', body)
+        footer = body.split('<footer', 1)[1].split('</footer>', 1)[0]
+        self.assertIn('https://wa.me/5551992692007', footer)
+        self.assertIn('rel="noopener noreferrer"', footer)
+        self.assertNotIn('pendente', footer)
+        self.assertNotIn('configurar', footer)
+        self.assertIn('pub-footer-minimal', footer)
+        self.assertIn('© AUTOSEG', footer)
         self.assertNotRegex(body, r'(?:href|src)=\"http://')
 
         status, js_headers, javascript = self.request('/static/catalogo_publico.js')
@@ -571,9 +575,17 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'nome': 'Cliente Semi', 'telefone': '(51) 98888-7777', **ADDRESS,
         })
         self.assertEqual(200, status)
-        self.assertIn('Minha conta', body)
+        self.assertNotIn('<h1>Minha conta</h1>', body)
+        self.assertIn('<h1>Cliente Semi</h1>', body)
         self.assertIn('Conta simplificada', body)
+        self.assertNotIn('<h2>Endereço</h2>', body)
+        self.assertIn('class="account-head-actions"', body)
+        self.assertIn('placeholder="000.000.000-00"', body)
+        self.assertIn('Mínimo 10 caracteres', body)
+        self.assertIn('pub-link-button', body)
         self.assertNotIn('class="app-side"', body)
+        self.assertNotIn('{"Minha conta"', body)
+        self.assertIn('<span>Minha conta</span>', body)
         with opener.open(self.base + '/', timeout=20) as response:
             home = response.read().decode('utf-8', 'replace')
         self.assertIn('href="/conta"', home)
