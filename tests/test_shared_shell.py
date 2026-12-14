@@ -85,10 +85,11 @@ class SharedShellContractTest(unittest.TestCase):
                 self.title, self.body, self.session = title, body, session
         handler = Handler()
         officina_web.login_page(handler, error='internal secret', identifier='<user>')
-        self.assertIn('login-shell', handler.body)
-        self.assertIn('login-brand', handler.body)
+        self.assertIn('pub-auth-card', handler.body)
+        self.assertIn('public-site', handler.body)
         self.assertIn('AUTOSEG', handler.body)
         self.assertIn('action="/login"', handler.body)
+        self.assertIn('href="/criar-conta"', handler.body)
         self.assertNotIn('Usar login antigo', handler.body)
         self.assertNotIn('internal secret', handler.body)
         self.assertNotIn('<user>', handler.body)

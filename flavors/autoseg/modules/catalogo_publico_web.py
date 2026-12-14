@@ -919,7 +919,7 @@ def _nav_icon(name: str) -> str:
 
 
 def _nav(active: str = '', semi: dict | None = None) -> str:
-    account_href = '/conta' if semi is not None else '/login'
+    account_href = '/conta'
     account_label = 'Minha conta' if semi is not None else 'Conta'
     services_class = 'pub-nav-current' if active == 'services' else ''
     cart_class = 'pub-nav-current' if active == 'cart' else ''
@@ -1273,31 +1273,91 @@ def _address_fields(values: dict, *, prefix: str = '') -> str:
     )
 
 
+def _auth_card(*, kicker: str, title: str, lede: str, body: str,
+               footer: str = '') -> str:
+    return (
+        '<div class="pub-auth"><section class="pub-auth-card">'
+        f'<p class="pub-kicker">{_e(kicker)}</p>'
+        f'<h1>{_e(title)}</h1>'
+        f'<p class="pub-auth-lede">{_e(lede)}</p>'
+        + body + footer +
+        '</section></div>'
+    )
+
+
+def _account_chooser_page() -> str:
+    options = (
+        '<div class="pub-auth-options">'
+        '<a class="pub-auth-option" href="/login">'
+        '<span class="pub-auth-option-icon" aria-hidden="true">' + _nav_icon('login') + '</span>'
+        '<span><strong>Entrar</strong>'
+        '<small>Já tenho conta. Use e-mail, CPF ou telefone e senha.</small></span></a>'
+        '<a class="pub-auth-option" href="/criar-conta">'
+        '<span class="pub-auth-option-icon" aria-hidden="true">' + _nav_icon('create') + '</span>'
+        '<span><strong>Criar conta</strong>'
+        '<small>Conta simplificada com nome e telefone para abrir chamados.</small></span></a>'
+        '</div>'
+    )
+    content = _auth_card(
+        kicker='Conta AUTOSEG', title='Acesse sua conta',
+        lede='Entre na sua conta ou crie uma conta simplificada para abrir chamados e acompanhar o atendimento.',
+        body=options)
+    return _frame(_REQUEST_CSS + content, 'account', False, None)
+
+
+def login_page_markup(error: str = '', identifier: str = '') -> str:
+    identifier = str(identifier or '')
+    message = str(error or '')
+    error_html = (f'<p class="pub-request-error login-erro" id="login-erro" role="alert">'
+                  f'{_e(message)}</p>' if message else
+                  '<p class="pub-request-error login-erro" id="login-erro" role="alert" hidden></p>')
+    form = (
+        error_html +
+        '<form method="post" action="/login" class="pub-auth-form" data-login-form="1">'
+        '<div class="pub-request-fields pub-auth-fields">'
+        '<label for="c_identificador">E-mail, CPF ou telefone'
+        '<input id="c_identificador" type="text" name="identificador" '
+        f'autocomplete="username" value="{_e(identifier)}" required></label>'
+        '<label for="c_senha">Senha'
+        '<input id="c_senha" type="password" name="senha" '
+        'autocomplete="current-password" required></label>'
+        '</div>'
+        '<button class="pub-button pub-auth-submit" type="submit">Entrar</button>'
+        '</form>'
+        '<p class="pub-auth-switch">Ainda não tem conta? '
+        '<a href="/criar-conta">Criar conta</a></p>'
+        '<p class="pub-auth-note">Prestadores e clientes usam a mesma entrada.</p>'
+    )
+    content = _auth_card(
+        kicker='Conta AUTOSEG', title='Entrar',
+        lede='Use seu e-mail, CPF ou telefone e senha.', body=form)
+    return _frame(_REQUEST_CSS + content, 'account', False, None)
+
+
 def _create_account_page(*, authenticated: bool = False, error: str = '',
                          data: dict | None = None, semi: dict | None = None) -> str:
     values = _address_defaults(data)
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
-    content = (
-        _REQUEST_CSS + '<div class="pub-request">'
-        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
-        '<p class="pub-kicker">Conta AUTOSEG</p>'
-        '<h1>Criar conta</h1>'
-        '<p>Conta simplificada para abrir chamados e acompanhar o atendimento '
-        'atual. Sem senha, sem histórico; você completa a conta depois.</p></div></div>'
-        + error_html
-        + '<form method="post" action="/criar-conta" data-public-account-form>'
-        '<section><h2>Seus dados</h2>'
-        '<p class="pub-request-help">Use seu nome ou o nome do condomínio/empresa e o telefone. '
-        'O endereço será informado em cada chamado.</p>'
-        '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Nome ou usuário<input name="nome" maxlength="120" autocomplete="name" required value="{_e(values["nome"])}"></label>'
-        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" required value="{_e(values["telefone"])}"></label>'
-        '</div></section>'
-        '<div class="pub-actions"><button class="pub-button" type="submit">Criar conta</button>'
-        '<a class="pub-button secondary" href="/login">Já tenho conta</a></div>'
-        '</form></div>'
+    form = (
+        error_html +
+        '<form method="post" action="/criar-conta" class="pub-auth-form" data-public-account-form>'
+        '<div class="pub-request-fields pub-auth-fields">'
+        '<label>Nome ou usuário<input name="nome" maxlength="120" autocomplete="name" '
+        f'required value="{_e(values["nome"])}"></label>'
+        '<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" '
+        f'autocomplete="tel" required value="{_e(values["telefone"])}"></label>'
+        '</div>'
+        '<button class="pub-button pub-auth-submit" type="submit">Criar conta</button>'
+        '</form>'
+        '<p class="pub-auth-switch">Já tem conta? <a href="/login">Entrar</a></p>'
+        '<p class="pub-auth-note">Conta simplificada: sem senha e sem histórico. '
+        'Você completa a conta com CPF, e-mail e senha depois.</p>'
     )
-    return _frame(content, 'home', authenticated, semi)
+    content = _auth_card(
+        kicker='Conta AUTOSEG', title='Criar conta',
+        lede='Abra chamados e acompanhe o atendimento atual com nome e telefone.',
+        body=form)
+    return _frame(_REQUEST_CSS + content, 'account', authenticated, semi)
 
 
 def _format_phone(phone: str) -> str:
@@ -1449,6 +1509,24 @@ body.ui-app .public-site .pub-request-fields input:focus,
 body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 .pub-request-wide { grid-column: 1 / -1; }
 .pub-address-fields { margin-top: 16px; }
+.pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
+.pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
+.pub-auth-card .pub-kicker { margin-bottom: 10px; }
+.pub-auth-card h1 { margin: 0 0 8px; color: var(--pub-ink); font-size: clamp(28px, 4vw, 38px); line-height: 1.08; }
+.pub-auth-lede { margin: 0 0 22px; color: var(--pub-muted); font-size: 13px; line-height: 1.6; }
+.pub-auth-form { display: grid; gap: 18px; }
+.pub-auth-fields { grid-template-columns: 1fr; }
+.pub-auth-submit { width: 100%; cursor: pointer; }
+.pub-auth-switch { margin: 18px 0 0; color: var(--pub-muted); font-size: 13px; text-align: center; }
+.pub-auth-switch a { color: var(--pub-ink); font-weight: 700; text-decoration: underline; text-decoration-color: var(--pub-accent); text-underline-offset: 4px; }
+.pub-auth-note { margin: 12px 0 0; color: var(--pub-muted); font-size: 11px; line-height: 1.55; text-align: center; }
+.pub-auth-options { display: grid; gap: 10px; }
+body.ui-app .public-site .pub-auth-option { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--pub-line); border-radius: 12px; background: var(--pub-surface-raised); color: var(--pub-ink); transition: border-color .16s ease, background .16s ease, transform .16s ease; }
+body.ui-app .public-site .pub-auth-option:hover { border-color: var(--pub-accent); background: var(--pub-surface); color: var(--pub-ink); transform: translateY(-1px); }
+.pub-auth-option-icon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border-radius: 10px; background: var(--u-accent-soft); color: var(--pub-accent); }
+.pub-auth-option-icon .pub-nav-icon { width: 20px; height: 20px; }
+.pub-auth-option strong { display: block; font-size: 15px; line-height: 1.25; }
+.pub-auth-option small { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 12px; line-height: 1.45; }
 .account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 22px; }
 .account-head h1 { margin: 0 0 5px; font-size: clamp(28px, 4vw, 42px); }
 .account-sub { margin: 0; color: var(--pub-muted); font-size: 12px; }
@@ -2296,16 +2374,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Criar conta', _create_account_page(authenticated=authenticated, semi=semi), session)
     if path == '/conta':
         if semi is None:
-            content = (
-                _REQUEST_CSS + '<div class="pub-request"><section class="pub-request-success">'
-                '<p class="pub-kicker">Minha conta</p>'
-                '<h1>Nenhuma conta neste navegador.</h1>'
-                '<p class="pub-request-help">Crie uma conta simplificada ou entre com sua conta completa.</p>'
-                '<a class="pub-button" href="/criar-conta">Criar conta</a> '
-                '<a class="pub-button secondary" href="/login">Entrar</a>'
-                '</section></div>'
-            )
-            return handler.pagina('Minha conta', _frame(content, 'home', authenticated, semi), session)
+            return handler.pagina('Minha conta', _account_chooser_page(), session)
         return handler.pagina('Minha conta', _account_page(semi), session)
     if path == '/pedido/novo':
         query = parse_qs(urlsplit(handler.path).query)

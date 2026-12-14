@@ -59,30 +59,13 @@ def page(handler, title: str, body: str, session=None, status: int = 200) -> Non
     return handler.pagina(title, body, session, status=status)
 
 def login_page(handler, error: str = '', identifier: str = '') -> None:
-    identifier = escape(str(identifier or '')[:180], quote=True)
     if error == 'rate':
         message = 'Muitas tentativas. Aguarde dez minutos.'
     elif error:
         message = 'Credenciais inválidas.'
     else:
         message = ''
-    alert = (f'<p class="bad login-erro" id="login-erro" role="alert">{message}</p>'
-             if message else
-             '<p class="bad login-erro" id="login-erro" role="alert" hidden></p>')
-    form_html = ('<form class="login-form" method="post" action="/login" data-login-form="1">'
-                 + alert +
-                 '<label for="c_identificador">E-mail, CPF ou telefone</label>'
-                 f'<input id="c_identificador" type="text" name="identificador" '
-                 f'value="{identifier}" autocomplete="username" required>'
-                 '<label for="c_senha">Senha</label>'
-                 '<input id="c_senha" type="password" name="senha" '
-                 'autocomplete="current-password" required>'
-                 '<button type="submit">Entrar</button></form>')
-    from flavors.autoseg.modules.portal_prestador import login_shell_markup
-    body = login_shell_markup(
-        form_html=form_html,
-        lede='Use seu e-mail, CPF ou telefone e senha.',
-        note='Prestadores e clientes usam a mesma entrada. O cadastro de prestadores '
-             'é feito pelo aplicativo desktop.',
-    )
+    from flavors.autoseg.modules import catalogo_publico_web
+    body = catalogo_publico_web.login_page_markup(
+        error=message, identifier=str(identifier or '')[:180])
     return page(handler, 'Entrar', body)
