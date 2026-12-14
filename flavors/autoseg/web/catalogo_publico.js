@@ -698,7 +698,7 @@
           }
           syncUrl(value);
           applyQuery(value);
-        }, 120);
+        }, 550);
       });
     }
     applyQuery(query);
