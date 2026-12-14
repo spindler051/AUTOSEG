@@ -100,6 +100,8 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b'Complete o perfil PF', profile)
         oid = self.owned_work(self.client_id, 'Portão particular da revisão')
+        customer, code, _, _ = self.login('customer@example.test', self.client_pass)
+        self.assertEqual(code, 303)
         self.assertEqual(self.req(customer, f'/os/{oid}')[0], 200)
         self.assertIn(b'Port', self.req(customer, '/os')[2])
         other, _, _, _ = self.login('other@example.test', self.client_pass)

@@ -42,7 +42,7 @@ class LoginWebTest(unittest.TestCase):
         self.assertIn('autocomplete="username"', self.handler.body)
         self.assertIn('autocomplete="current-password"', self.handler.body)
         self.assertNotIn('Usar login antigo', self.handler.body)
-        self.assertEqual(1, self.handler.body.count('<form'))
+        self.assertEqual(1, self.handler.body.count('data-login-form="1"'))
 
     def test_render_rate_limit_message(self):
         login_web.render_login(self.handler, error='rate')
