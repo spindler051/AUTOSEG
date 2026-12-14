@@ -1513,9 +1513,13 @@ body.ui-app .public-site .pub-request-fields input:focus,
 body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 .pub-request-wide { grid-column: 1 / -1; }
 .pub-address-fields { margin-top: 16px; }
-.pub-identity-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.cep-location-action { display: flex; align-items: flex-end; min-width: 0; }
-.cep-location-action .pub-button { width: 100%; min-height: 42px; padding: 8px 11px; font-size: 12px; }
+.pub-identity-fields,
+.pub-address-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pub-address-details { display: contents; }
+.pub-address-details[hidden] { display: none; }
+.pub-address-grid > label { align-self: end; }
+.pub-address-grid .pub-address-details > label { min-width: 0; }
+.pub-location-action { margin-top: 16px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
 .pub-auth-card .pub-kicker { margin-bottom: 10px; }
@@ -1596,8 +1600,8 @@ body.ui-app .public-site .payment-option input { width: 17px; height: 17px; min-
   .pub-request section { padding: 17px; border-radius: 13px; }
   .pub-request-items { grid-template-columns: 1fr; }
   .pub-request-fields { grid-template-columns: 1fr; }
-  .pub-identity-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cep-location-action .pub-button { padding: 8px 8px; font-size: 11px; }
+  .pub-identity-fields,
+  .pub-address-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
 """
@@ -1622,9 +1626,10 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
     disabled = '' if unlocked else ' disabled'
     hidden = '' if unlocked else ' hidden'
     return (
-        f'<div class="pub-address-fields" data-address-fields{hidden}>'
-        '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
+        '<div class="pub-request-fields pub-address-grid">'
+        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
+        f'<div class="pub-address-details" data-address-fields{hidden}>'
+        f'<label>Endereço<input name="endereco" maxlength="220" autocomplete="street-address" data-cep-street required{disabled} value="{val("endereco")}"></label>'
         f'<label>Número<input name="numero" maxlength="30" required{disabled} value="{val("numero")}"></label>'
         f'<label>Complemento<input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
         f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
@@ -1721,11 +1726,6 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
             '<p class="pub-request-account-line">Chamado para <strong>'
             + _e(semi['display_name']) + '</strong> · ' + _e(_format_phone(semi['phone_normalized']))
             + '</p>'
-            '<div class="pub-request-fields pub-identity-fields">'
-            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
-            '<div class="cep-location-action">'
-            '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
-            '</div></div>'
         )
         account_note = ''
     else:
@@ -1733,10 +1733,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
             '<div class="pub-request-fields pub-identity-fields">'
             f'<label>Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(defaults["nome"])}" required></label>'
             f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(defaults["telefone"])}" required></label>'
-            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
-            '<div class="cep-location-action">'
-            '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
-            '</div></div>'
+            '</div>'
         )
         account_note = ('<p class="pub-request-consent-text">Ao enviar, criamos uma conta '
                         'simplificada com seu nome e telefone para você acompanhar este chamado.</p>')
@@ -1793,9 +1790,12 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<section><h2>Seus dados</h2>'
         '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
         + identity
-        + '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
         + _request_address_fields(defaults, unlocked=unlocked)
         + account_note
+        + '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
+        + '<div class="pub-actions pub-location-action">'
+        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
+        '</div>'
         + '<div class="pub-actions">'
         '<button class="pub-button secondary" type="button" data-request-back>Voltar</button>'
         '<button class="pub-button" type="submit">Enviar chamado</button>'
