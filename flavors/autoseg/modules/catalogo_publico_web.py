@@ -287,7 +287,6 @@ body.ui-app .public-site {
 body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
 body.ui-app:has(.public-site) > footer { display: none; }
-body.ui-app .public-site:has(.pub-footer) { padding-bottom: 0; }
 body.ui-app:has(.public-site) > header { display: none !important; }
 .pub-nav-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
@@ -346,7 +345,15 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
-.pub-footer { width: 100vw; margin: 54px 0 0 calc(50% - 50vw) !important; padding: 0; border: 0; border-top: 1px solid var(--pub-line); border-radius: 0; background: var(--pub-surface); text-align: left; }
+.pub-footer {
+  --pub-surface: var(--u-card);
+  --pub-line: var(--u-line-2);
+  --pub-ink: var(--u-text);
+  --pub-muted: var(--u-muted);
+  --pub-accent: var(--u-accent);
+  --pub-accent-ink: var(--u-accent-ink);
+  width: 100%; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--pub-line); border-radius: 0; background: var(--pub-surface); text-align: left;
+}
 .pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.15fr) minmax(0, 2.85fr); gap: 48px; max-width: 1160px; margin: 0 auto; padding: 48px 0 32px; }
 .pub-footer-brand-mark svg { display: block; width: 150px; height: auto; }
 .pub-footer-brand p { max-width: 36ch; margin: 14px 0 0; color: var(--pub-muted); font-size: 14px; line-height: 1.5; }
@@ -364,7 +371,7 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-footer-social a:hover { color: var(--pub-ink); border-color: var(--pub-accent); }
 .pub-footer-social svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-brand { --pub-logo-auto: var(--u-text); }
-body.ui-app .public-site .pub-footer-brand-mark { --pub-logo-auto: var(--u-text); }
+body.ui-app .pub-footer-brand-mark { --pub-logo-auto: var(--u-text); }
 
 .pub-nav {
   display: flex;
@@ -702,7 +709,6 @@ body.ui-app .public-site .pub-logo-dark { display: none; }
 html[data-tema="claro"] body.ui-app .public-site .pub-logo-light,
 html[data-tema="escuro"] body.ui-app .public-site .pub-logo-dark { display: block; }
 body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; filter: none; }
-body.ui-app .public-site .pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
 html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: none; }
 html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-auto { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
 html[data-tema="claro"] body.ui-app .public-site .pub-brand .logo-seg,
@@ -745,26 +751,6 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
-body.ui-app .public-site .pub-footer {
-  margin: 54px 0 0 !important; border-top: 1px solid var(--pub-line);
-  background: var(--pub-surface); border-radius: 0 0 16px 16px; text-align: left;
-}
-.pub-footer-inner {
-  display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(0, 2.3fr);
-  gap: 28px; padding: 16px 26px 13px;
-}
-.pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
-.pub-footer-brand p { max-width: 42ch; margin: 8px 0 0; color: var(--pub-muted); font-size: 10.5px; line-height: 1.4; }
-.pub-footer-contact { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 9px 0 0; }
-.pub-footer-contact span, .pub-footer-contact a { display: flex; align-items: center; gap: 7px; color: var(--pub-muted); font-size: 10px; line-height: 1.3; }
-.pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.pub-footer-col h3 { margin: 0 0 7px; color: var(--pub-ink); font: 750 9px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
-.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 6px; color: var(--pub-muted); font-size: 11px; line-height: 1.3; }
-.pub-footer-col a:hover { color: var(--pub-ink); }
-.pub-footer-bottom {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 7px 26px 10px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 9px;
-}
 @media (max-width: 620px) {
   body.ui-app .public-site { padding-bottom: 96px; }
   body.ui-app .public-site .pub-nav { display: block; margin-bottom: 18px; padding: 7px 0 10px; }
@@ -781,9 +767,6 @@ body.ui-app .public-site .pub-footer {
   .pub-benefit-icon svg { width: 21px; height: 21px; }
   .pub-benefit strong { font-size: 11px; }
   .pub-benefit small { font-size: 9px; }
-  .pub-footer-inner { grid-template-columns: 1fr; gap: 18px; padding: 18px 16px 14px; }
-  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
-  .pub-footer-bottom { padding: 8px 16px 12px; }
   .pub-mobile-tabs {
     position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0;
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;
@@ -942,7 +925,7 @@ def _frame(content: str, active: str, authenticated: bool,
     """Render storefront content; logged users get the app sidebar, not public nav."""
     nav = '' if authenticated else _nav(active, semi)
     footer = '' if authenticated else _footer(semi)
-    return _STYLE + '<div class="public-site">' + nav + content + footer + _script() + '</div>'
+    return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
 def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dict | None = None) -> str:
