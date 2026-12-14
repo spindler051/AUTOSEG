@@ -170,6 +170,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         markup = catalogo_publico_web._logo_svg()
         self.assertIn('viewBox="16 21 480 102"', markup)
         self.assertIn('fill="var(--pub-logo-auto)"', markup)
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }', body)
         self.assertNotIn('<img src="/logo.png"', markup)
 
     def test_theme_bootstrap_is_loaded_before_deferred_portal_script(self):

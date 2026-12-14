@@ -670,7 +670,8 @@ body.ui-app .public-site .pub-brand {
   min-width: 0; min-height: 42px; padding: 4px 8px;
   border: 0; border-radius: 8px; background: transparent;
 }
-body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; }
+body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; filter: none; }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
 .pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 body.ui-app .public-site .pub-nav .pub-nav-actions a,
 body.ui-app .public-site .pub-nav .pub-nav-categories a,
