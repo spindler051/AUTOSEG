@@ -244,7 +244,16 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
         self.assertRegex(
-            body, rf'<input type="checkbox" form="request-form" name="item\[\]" value="{self.fixed_id}" checked>')
+            body, rf'<input type="checkbox" form="request-form" name="item\[\]" value="{self.fixed_id}" '
+                  rf'data-pick-id="{self.fixed_id}" data-pick-name="[^"]+" checked>')
+        page = body.split('class="pub-request request-flow"', 1)[1]
+        self.assertIn('Solicitar serviço', page)
+        self.assertIn('Serviço selecionado', page)
+        self.assertLess(page.index('Serviço selecionado'), page.index('Descreva o que você precisa'))
+        self.assertIn('readonly', page)
+        self.assertIn('name="alterar_texto"', page)
+        self.assertRegex(page, r'<textarea name="descricao"[^>]*readonly[^>]*>Troca de interfone')
+        self.assertIn('initRequestSelection', self.request('/static/catalogo_publico.js')[2])
 
     def test_catalogue_only_lists_published_active_services(self):
         status, _headers, body = self.request('/servicos')
@@ -332,7 +341,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=10', body)
+        self.assertIn('/static/catalogo_publico.js?v=11', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')

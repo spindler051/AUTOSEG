@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=10" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=11" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1447,6 +1447,16 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .pub-request .pub-button.secondary { cursor: pointer; }
 .pub-service-picks { margin-top: 4px; }
 .pub-request .pub-request-suggestions { margin: 30px 0 0; padding: 0; border: 0; background: transparent; }
+.pub-request .request-selected { padding: 18px 20px; }
+.request-selected-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.request-selected-card { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); }
+.request-selected-card img { width: 62px; height: 62px; flex: 0 0 62px; object-fit: cover; border-radius: 8px; }
+.request-selected-card div { min-width: 0; display: grid; gap: 2px; }
+.request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
+.request-selected-card .pub-price { font-size: 13px; }
+body.ui-app .public-site .pub-request-alter { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--pub-muted); font-size: 12px; font-weight: 650; cursor: pointer; }
+body.ui-app .public-site .pub-request-alter input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); }
+body.ui-app .public-site .pub-request textarea[readonly] { opacity: .72; cursor: default; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .pub-service-pick:has(input:checked) { border-color: var(--pub-accent); box-shadow: 0 0 0 1px var(--pub-accent); }
@@ -1510,7 +1520,8 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
     mark = ' checked' if checked else ''
     return (
         '<label class="pub-card pub-service-pick">'
-        f'<input type="checkbox" form="request-form" name="item[]" value="{int(service["id"])}"{mark}>'
+        f'<input type="checkbox" form="request-form" name="item[]" value="{int(service["id"])}" '
+        f'data-pick-id="{int(service["id"])}" data-pick-name="{_e(service["name"])}"{mark}>'
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="pub-card-body">'
         '<div class="pub-card-top">'
@@ -1523,6 +1534,20 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
     )
 
 
+def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
+    label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
+    image = service.get('image_url') or _category_image_url(
+        service.get('category') or '', service.get('name') or '')
+    hidden_attr = ' hidden' if hidden else ''
+    return (
+        f'<article class="request-selected-card" data-selected-id="{int(service["id"])}"{hidden_attr}>'
+        f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
+        '<div><span class="pub-category">' + _e(service['category'] or 'Serviço') + '</span>'
+        f'<strong>{_e(service["name"])}</strong>'
+        f'<span class="pub-price">{_e(label)}</span></div></article>'
+    )
+
+
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
                   semi: dict | None = None) -> str:
@@ -1532,6 +1557,13 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         if data.get(key) not in (None, ''):
             defaults[key] = data.get(key)
     checked = _checked_items(data)
+    selected_services = [s for s in services if int(s['id']) in checked]
+    alter_checked = str(data.get('alterar_texto') or '').lower() in ('1', 'on', 'true')
+    selected_names = ', '.join(str(s['name']) for s in selected_services)
+    description = str(data.get('descricao') or '')
+    if not description and selected_services:
+        description = selected_names
+    locked = bool(selected_services) and not alter_checked
     selected_urgency = str(data.get('urgencia') or 'Normal')
     selected_payment = str(data.get('payment_method') or '')
     request_key = str(data.get('request_key') or secrets.token_urlsafe(32))
@@ -1542,6 +1574,10 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     if not cards:
         cards = ('<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
                  '<p>Descreva o que você precisa no campo acima.</p></div>')
+    selected_cards = ''.join(
+        _request_selected_card(service, int(service['id']) not in checked)
+        for service in services
+    )
     urgency_options = ''.join(
         f'<option value="{value}"{" selected" if selected_urgency == value else ""}>{value}</option>'
         for value in ('Baixa', 'Normal', 'Alta')
@@ -1553,11 +1589,18 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     )
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     unlocked = len(_digitos(defaults.get('cep'))) == 8
+    heading = 'Solicitar serviço' if selected_services else 'Olhe, o que você precisa?'
+    lede = ('Confira o serviço selecionado e complete os dados do chamado.'
+            if selected_services else
+            'Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.')
     if semi is not None:
         identity = (
             '<p class="pub-request-account-line">Chamado para <strong>'
             + _e(semi['display_name']) + '</strong> · ' + _e(_format_phone(semi['phone_normalized']))
             + '</p>'
+            '<div class="pub-request-fields">'
+            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
+            '</div>'
         )
         account_note = ''
     else:
@@ -1570,26 +1613,34 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         )
         account_note = ('<p class="pub-request-consent-text">Ao enviar, criamos uma conta '
                         'simplificada com seu nome e telefone para você acompanhar este chamado.</p>')
-    if semi is not None:
-        identity += (
-            '<div class="pub-request-fields">'
-            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
-            '</div>'
-        )
     content = (
         _REQUEST_CSS + '<div class="pub-request request-flow">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Solicitação de serviço</p>'
-        '<h1>Olhe, o que você precisa?</h1>'
-        '<p>Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.</p></div></div>'
+        f'<h1 data-request-title>{heading}</h1>'
+        f'<p data-request-lede>{lede}</p></div></div>'
         + error_html
         + '<form method="post" action="/pedido/novo" id="request-form" data-public-request-form>'
         f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
+        '<section class="request-selected" data-selected-list'
+        + ('' if selected_services else ' hidden')
+        + '><h2>Serviço selecionado</h2>'
+        '<p class="pub-request-help">Este serviço será incluído no chamado. '
+        'Marque outro abaixo se precisar.</p>'
+        f'<div class="request-selected-grid">{selected_cards}</div></section>'
         '<section><h2><span>1</span> Descreva o que você precisa</h2>'
         '<p class="pub-request-help">Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
-        f'<textarea name="descricao" maxlength="2000" required placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(data.get("descricao", ""))}</textarea>'
-        '<div class="pub-request-fields" style="margin-top:14px"><label>Urgência'
-        f'<select name="urgencia">{urgency_options}</select></label></div></section>'
+        f'<textarea name="descricao" maxlength="2000" required '
+        + ('readonly ' if locked else '')
+        + f'placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(description)}</textarea>'
+        + ('<label class="pub-request-alter" data-alter-wrap><input type="checkbox" '
+           'name="alterar_texto" value="1" data-alter-text'
+           + (' checked' if alter_checked else '') + '> Alterar texto</label>'
+           if selected_services else
+           '<label class="pub-request-alter" data-alter-wrap hidden><input type="checkbox" '
+           'name="alterar_texto" value="1" data-alter-text> Alterar texto</label>')
+        + '<div class="pub-request-fields" style="margin-top:14px"><label>Urgência'
+        + f'<select name="urgencia">{urgency_options}</select></label></div></section>'
         '<section><h2><span>2</span> Pagamento</h2>'
         '<div class="pub-request-fields"><label>Forma de pagamento'
         '<select name="payment_method" data-payment-method required><option value="">Selecione</option>'

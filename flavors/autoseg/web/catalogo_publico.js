@@ -469,11 +469,60 @@
     update();
   }
 
+
+  function initRequestSelection() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const picks = Array.from(document.querySelectorAll('[data-pick-id]'));
+    const cards = Array.from(document.querySelectorAll('[data-selected-id]'));
+    const list = document.querySelector('[data-selected-list]');
+    const title = document.querySelector('[data-request-title]');
+    const lede = document.querySelector('[data-request-lede]');
+    const alterWrap = document.querySelector('[data-alter-wrap]');
+    const alter = document.querySelector('[data-alter-text]');
+    const textarea = form.querySelector('textarea[name="descricao"]');
+    if (!picks.length) return;
+    let lastAuto = '';
+    const checked = () => picks.filter((item) => item.checked);
+    const names = () => checked().map((item) => item.dataset.pickName || '').filter(Boolean).join(', ');
+    const sync = () => {
+      const chosen = checked();
+      const ids = new Set(chosen.map((item) => item.dataset.pickId));
+      for (const card of cards) card.hidden = !ids.has(card.dataset.selectedId);
+      if (list) list.hidden = chosen.length === 0;
+      const has = chosen.length > 0;
+      const manual = Boolean(alter && alter.checked);
+      if (title) title.textContent = has ? 'Solicitar serviço' : 'Olhe, o que você precisa?';
+      if (lede) lede.textContent = has
+        ? 'Confira o serviço selecionado e complete os dados do chamado.'
+        : 'Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.';
+      if (alterWrap) alterWrap.hidden = !has;
+      if (textarea) {
+        if (has && !manual) {
+          const auto = names();
+          if (!textarea.value || textarea.value === lastAuto) textarea.value = auto;
+          lastAuto = auto;
+          textarea.readOnly = true;
+        } else {
+          if (!has && textarea.value === lastAuto) textarea.value = '';
+          textarea.readOnly = false;
+        }
+      }
+    };
+    for (const pick of picks) pick.addEventListener('change', sync);
+    if (alter) alter.addEventListener('change', sync);
+    if (textarea) textarea.addEventListener('input', () => {
+      if (textarea.value !== lastAuto) lastAuto = '';
+    });
+    sync();
+  }
+
   function init() {
     initRequestFlow();
     initCepLookup();
     initGeolocationAssist();
     initPaymentHint();
+    initRequestSelection();
     initPublicProtocolMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
