@@ -1542,6 +1542,9 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
             '<section class="account-card"><h2>Completar conta</h2>'
             '<p class="pub-request-help">Adicione CPF, e-mail e uma senha para liberar '
             'histórico, documentos e o painel completo.</p>'
+            '<p class="account-warning">Enquanto a conta estiver simplificada, qualquer pessoa '
+            'que informar seu telefone pode entrar e ver as OS abertas nesse número. '
+            'Complete a conta para bloquear esse acesso.</p>'
             '<form method="post" action="/conta" class="account-form" data-public-account-form>'
             '<div class="pub-request-fields">'
             f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="{_e(values.get("cpf", ""))}" required></label>'
@@ -1737,6 +1740,7 @@ body.ui-app .public-site .tracking-os-link.active { border-color: var(--pub-acce
 .account-sub { margin: 0; color: var(--pub-muted); font-size: 12px; }
 .account-bottom-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; max-width: 480px; margin: 18px 0 0; }
 .account-card { max-width: 480px; }
+.account-warning { margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid var(--pub-accent); border-radius: 0 8px 8px 0; background: var(--pub-surface-raised); color: var(--pub-ink); font-size: 12px; line-height: 1.55; }
 .account-form .pub-request-fields { grid-template-columns: 1fr; }
 .account-hint { display: block; margin-top: 5px; color: var(--pub-muted); font-size: 11px; font-weight: 400; }
 .account-logout { margin: 12px 0 0; }

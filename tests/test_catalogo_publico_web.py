@@ -748,6 +748,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Precisa de instalação ou manutenção?', body)
         self.assertIn('class="pub-footer-cta"', body)
         self.assertIn('Conta simplificada', body)
+        self.assertIn('qualquer pessoa', body)
+        self.assertIn('que informar seu telefone pode entrar e ver as OS abertas nesse número', body)
         self.assertNotIn('<h2>Endereço</h2>', body)
         account_page = body.split('class="pub-request account-page"', 1)[1]
         self.assertIn('class="account-bottom-actions"', account_page)
