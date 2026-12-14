@@ -6,6 +6,7 @@ from officina.web import NavItem, WebRoute
 from officina.web.navigation import navigation_for as filter_navigation, active_for
 
 ITEMS = (
+    NavItem("store", "Loja", "/loja", contexts=("provider",), group="Operação", icon="store", top=True, top_order=-1, surfaces=("web",), surface_reason="Public storefront is a web surface; GTK provider phase has no storefront page"),
     NavItem("home", "Início", "/", contexts=("provider",), group="Operação", icon="home", top=True, top_order=0, gtk_page="inicio"),
     NavItem("work", "Ordens de serviço", "/os", contexts=("provider",), group="Operação", icon="clipboard", top=True, top_order=2, gtk_page="os"),
     NavItem("customers", "Clientes", "/clientes", contexts=("provider",), group="Operação", icon="users", top=True, top_order=1, gtk_page="clientes"),
@@ -20,6 +21,7 @@ ITEMS = (
     NavItem("public", "Solicitações PJ", "/pj-publicas", permission="provider.manage.all", contexts=("provider",), group="Registros", icon="building", top=True, top_order=5, gtk_page="pj"),
     NavItem("settings", "Configurações", "/configuracoes", contexts=("provider",), group="Registros", icon="settings", surfaces=("web",), surface_reason="Browser theme and accent preferences; GTK follows native Adwaita appearance"),
     NavItem("feedback", "Feedbacks", "/feedback/recebidos", permission="*", contexts=("provider",), group="Registros", icon="message", top=True, top_order=12, surfaces=("web",), surface_reason="Feedback inbox and moderation currently have a web-only administration flow"),
+    NavItem("client-store", "Loja", "/loja", contexts=("client",), group="Minha conta", icon="store", top=True, top_order=-1, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web storefront section"),
     NavItem("client-home", "Painel", "/", contexts=("client",), group="Minha conta", icon="home", top=True, top_order=0, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-work", "Minhas OS", "/os", permission="work_item.view", contexts=("client",), group="Minha conta", icon="clipboard", top=True, top_order=1, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-documents", "Documentos", "/documentos", permission="document.view", contexts=("client",), group="Minha conta", icon="file", top=True, top_order=2, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),

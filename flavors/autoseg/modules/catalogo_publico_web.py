@@ -15,7 +15,7 @@ from officina.core import catalogo_servicos as catalogo
 from officina.core import prestadores_ext as ext
 
 
-PUBLIC_PATHS = frozenset(('/', '/servicos', '/carrinho'))
+PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho'))
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
 _ASSET_PATH = '/static/catalogo_publico.js'
 
@@ -1090,6 +1090,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
     services = public_services(banco)
     if path == '/':
         return handler.pagina('Início', _home(services, authenticated), session)
+    if path == '/loja':
+        return handler.pagina('Loja', _home(services, authenticated), session)
     if path == '/servicos':
         return handler.pagina('Catálogo de serviços', _services_page(services, authenticated), session)
     return handler.erro('Página não encontrada.', 404, None)

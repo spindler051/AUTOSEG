@@ -279,6 +279,29 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotEqual(404, status)
         self.assertNotIn('Catálogo AUTOSEG', body)
 
+    def test_authenticated_storefront_route_shows_sidebar_and_loja_item(self):
+        for token in (self.provider_token, self.client_token):
+            status, _headers, body = self.request('/loja', token=token)
+            self.assertEqual(200, status)
+            self.assertIn('class="app-side"', body)
+            self.assertIn('Abra seu chamado.', body)
+            self.assertIn('<span>Loja</span>', body)
+            self.assertNotIn('<nav class="pub-nav"', body)
+            nav = body.split('<nav class="side-nav"', 1)[1].split('</nav>', 1)[0]
+            self.assertLess(nav.index('href="/loja"'), nav.index('href="/"'))
+
+        status, _headers, body = self.request('/loja', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('href="/servicos"', body)
+
+        status, _headers, body = self.request('/loja', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertIn('href="/os"', body)
+
+        status, _headers, body = self.request('/loja')
+        self.assertEqual(200, status)
+        self.assertIn('<nav class="pub-nav"', body)
+
     def test_provider_catalogue_management_precedence_and_cart_denial(self):
         status, _headers, body = self.request('/servicos', token=self.provider_token)
         self.assertEqual(200, status)

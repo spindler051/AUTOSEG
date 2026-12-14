@@ -3928,6 +3928,11 @@ class PortalPrestador:
                                 and catalogo_publico_web.switch_enabled(banco)):
                             return catalogo_publico_web.dispatch(self, banco, path)
                         return self.login()
+                    if path == '/loja':
+                        if catalogo_publico_web.switch_enabled(banco):
+                            return catalogo_publico_web.dispatch(
+                                self, banco, path, session=s)
+                        return self.erro('Recurso indisponível.', 404, s)
                     if path=='/contas':
                         if not object_policy_flags.enforcement_enabled(banco):
                             return self.erro('Página não encontrada.',404,s)
