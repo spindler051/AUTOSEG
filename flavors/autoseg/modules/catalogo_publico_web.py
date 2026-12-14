@@ -888,11 +888,9 @@ body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min
     html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
 }
 
-/* WhatsApp buttons keep the platform green in both themes */
-html[data-tema] body.ui-app .public-site .pub-button[href*="wa.me"],
-html[data-tema] body.ui-app footer.pub-footer a.pub-footer-btn[href*="wa.me"] { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; }
-html[data-tema] body.ui-app .public-site .pub-button[href*="wa.me"]:hover,
-html[data-tema] body.ui-app footer.pub-footer a.pub-footer-btn[href*="wa.me"]:hover { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; filter: brightness(.94); }
+/* Home hero WhatsApp button keeps the platform green in both themes */
+html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"] { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; }
+html[data-tema] body.ui-app .public-site .pub-button.pub-whatsapp-home[href*="wa.me"]:hover { background: #25d366 !important; border-color: #25d366 !important; color: #0b1a0f !important; filter: brightness(.94); }
 
 </style>'''
 
@@ -1064,7 +1062,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False, semi: dic
         'alarmes, portas automáticas e interfones.</p>'
         '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">'
         'Abrir chamado <span aria-hidden="true">→</span></a>'
-        f'<a class="pub-button secondary" href="{_WHATSAPP_URL}" target="_blank" '
+        f'<a class="pub-button secondary pub-whatsapp-home" href="{_WHATSAPP_URL}" target="_blank" '
         'rel="noopener noreferrer">WhatsApp</a></div></div>'
         '</section>'
         '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
