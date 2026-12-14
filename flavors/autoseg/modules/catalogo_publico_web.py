@@ -1149,15 +1149,7 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False, 
             '<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
             '<p>O catálogo não possui serviços disponíveis no momento.</p></div>'
         )
-    count_label = 'serviço publicado' if len(services) == 1 else 'serviços publicados'
     content = (
-        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
-        '<p class="pub-kicker">Catálogo AUTOSEG</p>'
-        '<h1>Serviços disponíveis</h1>'
-        '<p>Consulte os detalhes, opções e valores informados no catálogo.</p>'
-        '</div>'
-        f'<div class="pub-page-kpi"><strong>{len(services)}</strong> {_e(count_label)}</div>'
-        '</div>'
         f'<div class="pub-grid">{cards}</div>'
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'

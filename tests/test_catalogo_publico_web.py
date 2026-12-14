@@ -297,6 +297,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('class="pub-card-image"', body)
         self.assertIn('/catalogo-publico/interfones.png', body)
         self.assertIn('/catalogo-publico/cerca-eletrica.png', body)
+        self.assertNotIn('Serviços disponíveis', body)
+        self.assertNotIn('Consulte os detalhes, opções e valores informados no catálogo.', body)
+        self.assertNotIn('pub-page-kpi', body)
 
         status, _headers, body = self.request(
             f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
