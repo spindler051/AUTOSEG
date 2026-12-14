@@ -670,11 +670,38 @@
     const list = document.querySelector('[data-catalog-list]');
     if (!list) return;
     const empty = document.querySelector('[data-catalog-empty]');
+    const searchInputs = Array.from(document.querySelectorAll(
+      '.pub-nav-search input[name="q"], .pub-page-search input[name="q"]'));
     const cards = Array.from(list.querySelectorAll('.pub-card')).map((card) =>
       prepareSuggestionItem(card, card.dataset.searchName,
         card.dataset.searchCategory, card.dataset.searchHint));
     const query = (new URLSearchParams(window.location.search).get('q') || '').trim();
-    applyRankedVisibility(cards, rankSuggestionItems(cards, query), list, empty);
+    const applyQuery = (value) => {
+      applyRankedVisibility(cards, rankSuggestionItems(cards, value), list, empty);
+    };
+    const syncUrl = (value) => {
+      const url = new URL(window.location.href);
+      const clean = value.trim();
+      if (clean) url.searchParams.set('q', clean);
+      else url.searchParams.delete('q');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    };
+    for (const input of searchInputs) {
+      if (input.value !== query) input.value = query;
+      let timer = 0;
+      input.addEventListener('input', () => {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          const value = input.value;
+          for (const other of searchInputs) {
+            if (other !== input && other.value !== value) other.value = value;
+          }
+          syncUrl(value);
+          applyQuery(value);
+        }, 120);
+      });
+    }
+    applyQuery(query);
   }
 
 
