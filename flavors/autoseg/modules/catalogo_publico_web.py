@@ -1438,6 +1438,22 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .pub-request .pub-actions { margin-top: 18px; }
 .pub-request .pub-button { border: 1px solid var(--pub-accent); cursor: pointer; }
 .pub-request .pub-button.secondary { cursor: pointer; }
+.pub-service-picks { margin-top: 4px; }
+.pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pub-service-pick:has(input:checked) { border-color: var(--pub-accent); box-shadow: 0 0 0 1px var(--pub-accent); }
+.pub-service-pick:has(input:focus-visible) { outline: 2px solid var(--pub-accent); outline-offset: 2px; }
+.pub-pick-action { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 8px 12px; border: 1px solid var(--pub-line); border-radius: 6px; color: var(--pub-ink); font-size: 12px; font-weight: 700; }
+.pub-service-pick:has(input:checked) .pub-pick-action { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
+.payment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.payment-option { display: flex; align-items: flex-start; gap: 11px; padding: 14px; border: 1px solid var(--pub-line); border-radius: 11px; background: var(--pub-surface); cursor: pointer; }
+.payment-option:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-surface-raised); }
+.payment-option.is-disabled { opacity: .55; cursor: not-allowed; }
+body.ui-app .public-site .payment-option input { width: 17px; height: 17px; min-height: 0; margin: 2px 0 0; padding: 0; accent-color: var(--pub-accent); }
+.payment-option strong { display: block; font-size: 14px; line-height: 1.3; }
+.payment-option small { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; line-height: 1.4; }
+.pub-request-account-line { margin: 0 0 12px; color: var(--pub-ink); font-size: 13px; }
+@media (max-width: 620px) { .payment-options { grid-template-columns: 1fr; } }
 .pub-request-success { text-align: center; padding: 44px 24px; border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); }
 .pub-request-success .pub-request-protocol { display: inline-block; margin: 12px 0 20px; padding: 10px 16px; border: 1px solid var(--pub-line); border-radius: 10px; font: 700 20px/1.2 var(--u-mono, monospace); letter-spacing: .06em; }
 @media (max-width: 700px) {
@@ -1479,6 +1495,26 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
     )
 
 
+def _request_service_card(service: dict[str, Any], index: int, checked: bool) -> str:
+    label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
+    image = service.get('image_url') or _category_image_url(
+        service.get('category') or '', service.get('name') or '')
+    mark = ' checked' if checked else ''
+    return (
+        '<label class="pub-card pub-service-pick">'
+        f'<input type="checkbox" name="item[]" value="{int(service["id"])}"{mark}>'
+        f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
+        '<div class="pub-card-body">'
+        '<div class="pub-card-top">'
+        f'<span class="pub-category">{_e(service["category"] or "Serviço")}</span>'
+        f'<span class="pub-card-number">{index + 1:02d}</span></div>'
+        f'<h3>{_e(service["name"])}</h3>'
+        '<div class="pub-card-foot"><div>'
+        f'<span class="pub-price">{_e(label)}</span></div>'
+        '<span class="pub-pick-action">Adicionar</span></div></div></label>'
+    )
+
+
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
                   semi: dict | None = None) -> str:
@@ -1489,70 +1525,86 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
             defaults[key] = data.get(key)
     checked = _checked_items(data)
     selected_urgency = str(data.get('urgencia') or 'Normal')
+    selected_payment = str(data.get('payment_method') or '')
     request_key = str(data.get('request_key') or secrets.token_urlsafe(32))
-    cards = []
-    for service in services:
-        label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
-        image = service.get('image_url') or _category_image_url(service['category'], service['name'])
-        is_checked = ' checked' if int(service['id']) in checked else ''
-        cards.append(
-            '<label class="pub-request-item">'
-            f'<input type="checkbox" name="item[]" value="{int(service["id"])}"{is_checked}>'
-            f'<img src="{image}" alt="" loading="lazy" decoding="async">'
-            f'<span><strong>{_e(service["name"])}</strong>'
-            f'<small>{_e(service["category"] or "Serviço")} · {_e(label)}</small></span>'
-            '</label>'
-        )
+    cards = ''.join(
+        _request_service_card(service, index, int(service['id']) in checked)
+        for index, service in enumerate(services)
+    )
     if not cards:
-        cards.append('<p class="pub-request-help">Nenhum serviço publicado no momento. '
-                     'Descreva o que você precisa no campo acima.</p>')
+        cards = ('<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
+                 '<p>Descreva o que você precisa no campo acima.</p></div>')
     urgency_options = ''.join(
         f'<option value="{value}"{" selected" if selected_urgency == value else ""}>{value}</option>'
         for value in ('Baixa', 'Normal', 'Alta')
     )
+    payment_options = ''.join(
+        f'<option value="{_e(value)}"{" selected" if selected_payment == value else ""}>{_e(value)}</option>'
+        for value in ('Proprietário ou imobiliária', 'PIX', 'Cartão de crédito',
+                      'Transferência', 'Boleto')
+    )
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
-    contact_hidden = ' hidden' if not error else ''
-    continue_hidden = ' hidden' if error else ''
+    unlocked = len(_digitos(defaults.get('cep'))) == 8
+    if semi is not None:
+        identity = (
+            '<p class="pub-request-account-line">Chamado para <strong>'
+            + _e(semi['display_name']) + '</strong> · ' + _e(_format_phone(semi['phone_normalized']))
+            + '</p>'
+        )
+        account_note = ''
+    else:
+        identity = (
+            '<div class="pub-request-fields">'
+            f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(defaults["nome"])}" required></label>'
+            f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(defaults["telefone"])}" required></label>'
+            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
+            '</div>'
+        )
+        account_note = ('<p class="pub-request-consent-text">Ao enviar, criamos uma conta '
+                        'simplificada com seu nome e telefone para você acompanhar este chamado.</p>')
+    if semi is not None:
+        identity += (
+            '<div class="pub-request-fields">'
+            f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
+            '</div>'
+        )
     content = (
-        _REQUEST_CSS + '<div class="pub-request">'
+        _REQUEST_CSS + '<div class="pub-request request-flow">'
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Solicitação de serviço</p>'
-        '<h1>Abra seu chamado</h1>'
-        '<p>Descreva o que precisa. A AUTOSEG recebe uma solicitação e abre uma '
-        'ordem de serviço para análise.</p></div></div>'
+        '<h1>Olhe, o que você precisa?</h1>'
+        '<p>Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.</p></div></div>'
         + error_html
         + '<form method="post" action="/pedido/novo" data-public-request-form>'
         f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
-        '<section><h2><span>1</span> O que você precisa?</h2>'
+        '<section><h2><span>1</span> Descreva o que você precisa</h2>'
         '<p class="pub-request-help">Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
-        f'<textarea name="descricao" maxlength="2000" placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(data.get("descricao", ""))}</textarea>'
-        '</section>'
-        '<section><h2><span>2</span> Quer escolher um serviço?</h2>'
-        '<p class="pub-request-help">Opcional. Isso ajuda a AUTOSEG a entender o pedido.</p>'
-        f'<div class="pub-request-items">{"".join(cards)}</div></section>'
-        '<section><h2><span>3</span> Urgência</h2>'
-        '<div class="pub-request-fields"><label>Urgência'
+        f'<textarea name="descricao" maxlength="2000" required placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(data.get("descricao", ""))}</textarea>'
+        '<div class="pub-request-fields" style="margin-top:14px"><label>Urgência'
         f'<select name="urgencia">{urgency_options}</select></label></div></section>'
-        f'<section data-public-contact{contact_hidden}><h2><span>4</span> Seus dados</h2>'
-        '<p class="pub-request-help">Preencha nome, telefone e o CEP. Depois do CEP, '
-        'o endereço é preenchido e você pode ajustar o restante.</p>'
-        '<div class="pub-request-fields">'
-        f'<label class="pub-request-wide">Nome completo<input name="nome" maxlength="120" autocomplete="name" value="{_e(defaults["nome"])}"></label>'
-        f'<label>Telefone com DDD<input name="telefone" inputmode="tel" maxlength="20" autocomplete="tel" value="{_e(defaults["telefone"])}"></label>'
-        f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{_e(defaults["cep"])}"></label>'
+        '<section><h2><span>2</span> Serviços sugeridos</h2>'
+        '<p class="pub-request-help">Opcional. Escolha um ou mais serviços para incluir no chamado.</p>'
+        f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
+        '<section><h2><span>3</span> Pagamento</h2>'
+        '<div class="payment-options">'
+        '<label class="payment-option is-disabled"><input type="radio" name="payment_timing" value="agora" disabled>'
+        '<span><strong>Pagar agora</strong><small>PIX online — em breve</small></span></label>'
+        '<label class="payment-option"><input type="radio" name="payment_timing" value="depois" checked>'
+        '<span><strong>Pagar depois</strong><small>Combine a forma de pagamento com a AUTOSEG</small></span></label>'
         '</div>'
-        '<div class="pub-actions" style="margin-top:12px">'
-        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button>'
-        '</div>'
+        '<div class="pub-request-fields" style="margin-top:14px"><label>Forma de pagamento'
+        '<select name="payment_method" required><option value="">Selecione</option>'
+        + payment_options + '</select></label></div></section>'
+        '<section><h2><span>4</span> Seus dados</h2>'
+        '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
+        + identity
+        + '<div class="pub-actions" style="margin-top:12px">'
+        '<button class="pub-button secondary" type="button" data-use-location>Usar minha localização</button></div>'
         '<p class="pub-request-help" data-location-status role="status" aria-live="polite"></p>'
-        + _request_address_fields(defaults, unlocked=len(_digitos(defaults["cep"])) == 8)
-        + '<p class="pub-request-consent-text">Ao enviar, você autoriza a AUTOSEG a usar '
-        'seus dados exclusivamente para responder e organizar este pedido.</p>'
-        '<div class="pub-actions"><button class="pub-button" type="submit">Confirmar envio</button>'
-        '<button class="pub-button secondary" type="button" data-public-request-back>Voltar</button>'
-        '</div></section>'
-        f'<div class="pub-actions" data-public-request-start{continue_hidden}>'
-        '<button class="pub-button" type="button" data-public-request-continue>Enviar solicitação</button>'
+        + _request_address_fields(defaults, unlocked=unlocked)
+        + account_note
+        + '</section>'
+        '<div class="pub-actions"><button class="pub-button" type="submit">Enviar chamado</button>'
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a></div>'
         '</form></div>'
     )
@@ -1638,6 +1690,17 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
     urgencia = str(data.get('urgencia') or 'Normal')
     if urgencia not in ('Baixa', 'Normal', 'Alta'):
         raise ValueError('Urgência inválida.')
+    payment_timing = str(data.get('payment_timing') or 'depois')
+    if payment_timing == 'agora':
+        raise ValueError('Pagamento agora ainda não implementado nesta versão de desenvolvimento.')
+    if payment_timing != 'depois':
+        raise ValueError('Escolha a forma de pagamento.')
+    payment_method = str(data.get('payment_method') or '').strip()
+    if not payment_method:
+        raise ValueError('Selecione a forma de pagamento.')
+    if payment_method not in ('Proprietário ou imobiliária',):
+        raise ValueError(
+            f'Pagamento via {payment_method} ainda não implementado nesta versão de desenvolvimento.')
     request_key = str(data.get('request_key') or '')
     if not re.fullmatch(r'[A-Za-z0-9_-]{32,64}', request_key):
         raise ValueError('A sessão do pedido expirou. Atualize a página e tente novamente.')
@@ -1710,6 +1773,11 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
              1 if has_quote else 0, now, '2026-12-11', due, now, now),
         )
         request_id = int(cursor.lastrowid)
+        connection.execute(
+            '''INSERT INTO public_service_request_payments
+               (request_id,timing,method,created_at) VALUES(?,?,?,?)''',
+            (request_id, payment_timing, payment_method, now),
+        )
         if semi is not None:
             client_id = int(semi['client_id'])
             connection.execute(
@@ -1852,9 +1920,18 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             _request_page(public_services(banco), authenticated=authenticated,
                           error=str(error), data=data, semi=semi),
             session, status=400)
-    cookie = (f'autoseg_public_request={result["protocol"]}; Path=/; HttpOnly; '
-              f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
-    return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookie=cookie)
+    request_cookie = (f'autoseg_public_request={result["protocol"]}; Path=/; HttpOnly; '
+                      f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
+    if semi is None:
+        try:
+            _account, account_token = public_accounts.create_semi(banco, {
+                'nome': data.get('nome'), 'telefone': data.get('telefone')})
+            cookies = (request_cookie, public_accounts.set_cookie(account_token, secure))
+        except ValueError:
+            cookies = request_cookie
+    else:
+        cookies = request_cookie
+    return handler.redir('/pedido/recebido?protocol=' + result['protocol'], cookies)
 
 
 def _info_page(title: str, kicker: str, body: str, *,

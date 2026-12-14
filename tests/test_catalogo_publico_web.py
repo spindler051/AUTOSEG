@@ -449,7 +449,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('data-public-request-form', body)
         self.assertIn('name="request_key"', body)
-        self.assertIn('Abra seu chamado', body)
+        self.assertIn('Olhe, o que você precisa?', body)
+        self.assertIn('name="payment_method"', body)
+        self.assertIn('Proprietário ou imobiliária', body)
+        self.assertIn('pub-service-pick', body)
         form = body.split('data-public-request-form', 1)[1].split('</form>', 1)[0]
         self.assertIn('data-use-location', form)
         self.assertIn('data-address-fields', form)
@@ -460,6 +463,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'descricao': 'Meu portão não abre e o controle não responde.',
             'item[]': str(self.fixed_id),
             'urgencia': 'Alta',
+            'payment_timing': 'depois',
+            'payment_method': 'Proprietário ou imobiliária',
             'nome': 'Cliente Teste',
             'telefone': '(51) 99999-9999',
             **ADDRESS,
@@ -552,6 +557,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'request_key': 'D' * 43,
             'descricao': 'Cerca elétrica com estouro de tensão.',
             'item[]': str(self.quote_id),
+            'payment_timing': 'depois',
+            'payment_method': 'Proprietário ou imobiliária',
             'nome': 'Cliente Acompanhar',
             'telefone': '51988887777',
             **ADDRESS,
@@ -568,6 +575,17 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, body = self.request('/acompanhar?protocol=AS-0000000000000000')
         self.assertEqual(404, status)
         self.assertIn('Protocolo não encontrado.', body)
+        with sqlite3.connect(self.database) as connection:
+            payment = connection.execute(
+                'SELECT timing, method FROM public_service_request_payments').fetchone()
+            self.assertEqual(payment, ('depois', 'Proprietário ou imobiliária'))
+
+        unimplemented = dict(data)
+        unimplemented['request_key'] = 'G' * 43
+        unimplemented['payment_method'] = 'PIX'
+        status, _headers, body = self.request('/pedido/novo', method='POST', data=unimplemented)
+        self.assertEqual(400, status)
+        self.assertIn('ainda não implementado', body)
 
     def _opener(self):
         cookies = http.cookiejar.CookieJar()
@@ -634,6 +652,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'descricao': 'Preciso de troca de interfone.',
             'item[]': str(self.fixed_id),
             'urgencia': 'Normal',
+            'payment_timing': 'depois',
+            'payment_method': 'Proprietário ou imobiliária',
             'nome': 'Outro Nome',
             'telefone': '51900000000',
             **ADDRESS,
@@ -710,6 +730,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'descricao': 'Instalar cerca elétrica.',
             'item[]': str(self.fixed_id),
             'urgencia': 'Normal',
+            'payment_timing': 'depois',
+            'payment_method': 'Proprietário ou imobiliária',
             'nome': 'Cliente Provider',
             'telefone': '51966665555',
             **ADDRESS,

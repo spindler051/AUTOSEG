@@ -318,6 +318,33 @@ def _criar_ou_validar(connection: sqlite3.Connection, nome: str, ddl: str,
         )
 
 
+def install_payment_fields(banco) -> str:
+    """Create the additive public request payment table (schema v4)."""
+    caminho = str(banco)
+    connection = sqlite3.connect(caminho, timeout=20, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("PRAGMA busy_timeout=20000")
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS public_service_request_payments (
+                request_id INTEGER PRIMARY KEY REFERENCES public_service_requests(id) ON DELETE CASCADE,
+                timing TEXT NOT NULL DEFAULT 'depois',
+                method TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )"""
+        )
+        connection.commit()
+        return caminho
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def install(banco) -> str:
     """Install the v2 public-catalog schema atomically and idempotently.
 

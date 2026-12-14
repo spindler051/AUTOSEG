@@ -32,7 +32,8 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
         # Construct a real PC-A1/v1 database through the canonical entry point.
         # The no-op v2 hook represents a build that predates this migration.
         with patch.object(schema_bootstrap, "_install_v2", return_value=None), \
-             patch.object(schema_bootstrap, "_install_v3", return_value=None):
+             patch.object(schema_bootstrap, "_install_v3", return_value=None), \
+             patch.object(schema_bootstrap, "_install_v4", return_value=None):
             schema_bootstrap.preparar_esquema_compartilhado(self.database)
         with sqlite3.connect(self.database) as connection:
             connection.execute("PRAGMA user_version=1")
@@ -81,7 +82,7 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
         schema_bootstrap.preparar_esquema_compartilhado(self.database)
 
         with self._connect() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
             columns = {
                 row[1]: row for row in connection.execute("PRAGMA table_info(catalogo_servicos)")
             }
@@ -145,7 +146,7 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
             after_counts = self._table_row_counts(connection)
             for name, count in before_counts.items():
                 self.assertEqual(after_counts[name], count, name)
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_migration_is_idempotent_after_schema_commit_before_version_record(self):
         self._create_v1_database()
@@ -160,7 +161,7 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
         with sqlite3.connect(self.database) as connection:
             self.assertEqual(self._schema_snapshot(connection), before_schema)
             self.assertEqual(self._table_row_counts(connection), before_counts)
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
 
     def test_failed_install_rolls_back_ddl_seed_and_leaves_version_one(self):
         self._create_v1_database()
@@ -185,7 +186,7 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
             ).fetchone())
 
         schema_bootstrap.preparar_esquema_compartilhado(self.database)
-        self.assertEqual(self._version(), 3)
+        self.assertEqual(self._version(), 4)
 
     def test_rejects_incompatible_existing_catalogue_column_without_partial_changes(self):
         self._create_v1_database()
@@ -201,13 +202,13 @@ class PublicServiceRequestsSchemaTests(unittest.TestCase):
     def test_future_version_is_rejected_before_schema_is_touched(self):
         Path(self.database).touch()
         with sqlite3.connect(self.database) as connection:
-            connection.execute("PRAGMA user_version=4")
+            connection.execute("PRAGMA user_version=5")
             before = self._schema_snapshot(connection)
         with self.assertRaisesRegex(RuntimeError, "newer"):
             schema_bootstrap.preparar_esquema_compartilhado(self.database)
         with sqlite3.connect(self.database) as connection:
             self.assertEqual(self._schema_snapshot(connection), before)
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 5)
 
     def test_status_price_mode_and_fixed_quote_price_checks(self):
         schema_bootstrap.preparar_esquema_compartilhado(self.database)
