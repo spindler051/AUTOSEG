@@ -822,6 +822,35 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Aberta', body)
         self.assertNotIn('class="app-side"', body)
 
+    def test_request_with_existing_semi_phone_resumes_its_account_cookie(self):
+        first_opener, _cookies = self._opener()
+        status, _url, _body = self._post(first_opener, '/criar-conta', {
+            'nome': 'Cliente Existente', 'telefone': '51966665555', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        second_opener, _cookies2 = self._opener()
+        status, _url, body = self._post(second_opener, '/pedido/novo', {
+            'request_key': 'F' * 43,
+            'descricao': 'Portão não abre.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Cliente Existente',
+            'telefone': '51966665555',
+            **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        nav = body.split('<nav class="pub-nav"', 1)[1].split('</nav>', 1)[0]
+        self.assertIn('href="/conta"', nav)
+        self.assertIn('Minha conta', nav)
+        self.assertNotIn('href="/login"', nav)
+        self.assertNotIn('href="/criar-conta"', nav)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_accounts WHERE phone_normalized=?',
+                ('51966665555',)).fetchone()[0], 1)
+
     def test_semi_account_upgrade_unlocks_full_client_sidebar(self):
         opener, _cookies = self._opener()
         status, _url, _body = self._post(opener, '/criar-conta', {

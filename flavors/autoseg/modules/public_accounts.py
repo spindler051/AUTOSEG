@@ -258,6 +258,33 @@ def create_semi(banco, data: dict) -> tuple[dict, str]:
     return account, token
 
 
+def resume_semi(banco, *, phone: str | None = None,
+                client_id: int | None = None) -> tuple[dict, str]:
+    """Issue a fresh semi-account cookie token for an existing simplified account."""
+    if (phone is None) == (client_id is None):
+        raise ValueError('Conta simplificada inválida.')
+    token = secrets.token_urlsafe(32)
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        if phone is not None:
+            row = c.execute(
+                'SELECT * FROM public_accounts WHERE phone_normalized=?',
+                (normalize_phone(phone),)).fetchone()
+        else:
+            row = c.execute(
+                'SELECT * FROM public_accounts WHERE client_id=? ORDER BY id LIMIT 1',
+                (int(client_id),)).fetchone()
+        if row is None or row['status'] != 'semi':
+            raise ValueError('Conta simplificada não encontrada.')
+        now = _now()
+        c.execute(
+            'UPDATE public_accounts SET cookie_token_hash=?, updated_at=? WHERE id=?',
+            (_token_hash(token), now, int(row['id'])))
+        account = _row(c.execute(
+            'SELECT * FROM public_accounts WHERE id=?', (int(row['id']),)).fetchone())
+    return account, token
+
+
 def logout(banco, account_id: int) -> None:
     with ext.db(banco) as c:
         c.execute("UPDATE public_accounts SET cookie_token_hash=NULL, updated_at=? WHERE id=?",

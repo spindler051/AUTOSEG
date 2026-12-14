@@ -2351,8 +2351,15 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
         try:
             _account, account_token = public_accounts.create_semi(banco, {
                 'nome': data.get('nome'), 'telefone': data.get('telefone')})
-            cookies = (request_cookie, public_accounts.set_cookie(account_token, secure))
         except ValueError:
+            try:
+                _account, account_token = public_accounts.resume_semi(
+                    banco, phone=data.get('telefone'))
+            except ValueError:
+                account_token = None
+        if account_token:
+            cookies = (request_cookie, public_accounts.set_cookie(account_token, secure))
+        else:
             cookies = request_cookie
     else:
         cookies = request_cookie
@@ -2477,12 +2484,31 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         numero_os = receipt_query.get('os', [''])[0][:40]
         with ext.db(banco) as connection:
             row = connection.execute(
-                """SELECT os.numero_os, os.status
+                """SELECT os.numero_os, os.status, l.client_id
                      FROM ordens_servico os
                      JOIN public_service_request_links l ON l.os_id=os.id
                     WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
         if row is None:
             return handler.erro('Solicitação não encontrada.', 404, session)
+        if semi is None and not authenticated:
+            request_cookie_value = None
+            for part in handler.headers.get('Cookie', '').split(';'):
+                key, _, value = part.strip().partition('=')
+                if key == 'autoseg_public_os':
+                    request_cookie_value = value.strip()
+                    break
+            if request_cookie_value == numero_os:
+                try:
+                    _account, account_token = public_accounts.resume_semi(
+                        banco, client_id=int(row['client_id']))
+                except ValueError:
+                    pass
+                else:
+                    return handler.redir(
+                        '/pedido/recebido?os=' + quote(numero_os),
+                        public_accounts.set_cookie(
+                            account_token,
+                            public_accounts.secure_request(handler.headers)))
         return handler.pagina('Solicitação recebida', _receipt_page(
             str(row['numero_os']), str(row['status']), authenticated, semi), session)
     if path == '/acompanhar':
