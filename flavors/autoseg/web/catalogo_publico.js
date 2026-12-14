@@ -481,6 +481,8 @@
     const alterWrap = document.querySelector('[data-alter-wrap]');
     const alter = document.querySelector('[data-alter-text]');
     const textarea = form.querySelector('textarea[name="descricao"]');
+    const descTitle = document.querySelector('[data-description-title]');
+    const descHelp = document.querySelector('[data-description-help]');
     const urgency = document.querySelector('[data-urgency-field]');
     const urgencySelected = document.querySelector('[data-urgency-slot="selected"]');
     const urgencyDescription = document.querySelector('[data-urgency-slot="description"]');
@@ -494,18 +496,23 @@
       for (const card of cards) card.hidden = !ids.has(card.dataset.selectedId);
       if (list) list.hidden = chosen.length === 0;
       const has = chosen.length > 0;
+      if (!has && alter) alter.checked = false;
       const manual = Boolean(alter && alter.checked);
+      const locked = has && !manual;
       if (title) title.textContent = has ? 'Solicitar serviço' : 'Olhe, o que você precisa?';
       if (lede) lede.textContent = has
         ? 'Confira o serviço selecionado e complete os dados do chamado.'
         : 'Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.';
+      if (descTitle) descTitle.textContent = locked ? 'Texto livre' : 'Descreva o que você precisa';
+      if (descHelp) descHelp.hidden = locked;
       if (alterWrap) alterWrap.hidden = !has;
       if (urgency) {
         const slot = has ? urgencySelected : urgencyDescription;
         if (slot && urgency.parentElement !== slot) slot.appendChild(urgency);
       }
       if (textarea) {
-        if (has && !manual) {
+        textarea.hidden = locked;
+        if (locked) {
           const auto = names();
           if (!textarea.value || textarea.value === lastAuto) textarea.value = auto;
           lastAuto = auto;
