@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=13" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=14" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1454,8 +1454,9 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-card div { min-width: 0; display: grid; gap: 2px; }
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
 .request-selected-card .pub-price { font-size: 13px; }
-body.ui-app .public-site .pub-request-alter { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--pub-muted); font-size: 12px; font-weight: 650; cursor: pointer; }
-body.ui-app .public-site .pub-request-alter input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); }
+body.ui-app .public-site .request-description-head { gap: 10px; }
+body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
+body.ui-app .public-site .pub-request-alter-check input { width: 17px; height: 17px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); }
 body.ui-app .public-site .pub-request textarea[readonly] { opacity: .72; cursor: default; }
 .pub-service-pick { position: relative; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
 .pub-service-pick input { position: absolute; opacity: 0; pointer-events: none; }
@@ -1634,19 +1635,19 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<div data-urgency-slot="selected">'
         + (urgency_html if selected_services else '')
         + '</div></section>'
-        '<section><h2 data-description-title>'
-        + ('Texto livre' if locked else 'Descreva o que você precisa') + '</h2>'
+        '<section><h2 class="request-description-head">'
+        '<span data-description-title>'
+        + ('Texto livre' if locked else 'Descreva o que você precisa') + '</span>'
+        '<label class="pub-request-alter-check" data-alter-wrap'
+        + ('' if selected_services else ' hidden') + '>'
+        '<input type="checkbox" name="alterar_texto" value="1" data-alter-text '
+        'aria-label="Alterar texto"'
+        + (' checked' if alter_checked else '') + '></label></h2>'
         '<p class="pub-request-help" data-description-help'
         + (' hidden' if locked else '') + '>Texto livre. Não envie CPF, senha ou dados de cartão.</p>'
         f'<textarea name="descricao" maxlength="2000" required '
         + ('hidden readonly ' if locked else '')
         + f'placeholder="Ex.: meu portão não abre, faz barulho e o controle não responde.">{_e(description)}</textarea>'
-        + ('<label class="pub-request-alter" data-alter-wrap><input type="checkbox" '
-           'name="alterar_texto" value="1" data-alter-text'
-           + (' checked' if alter_checked else '') + '> Alterar texto</label>'
-           if selected_services else
-           '<label class="pub-request-alter" data-alter-wrap hidden><input type="checkbox" '
-           'name="alterar_texto" value="1" data-alter-text> Alterar texto</label>')
         + '<div data-urgency-slot="description">'
         + ('' if selected_services else urgency_html)
         + '</div></section>'

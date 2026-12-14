@@ -249,7 +249,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         page = body.split('class="pub-request request-flow"', 1)[1]
         self.assertIn('Solicitar serviço', page)
         self.assertIn('Serviço selecionado', page)
-        self.assertIn('<h2 data-description-title>Texto livre</h2>', page)
+        self.assertIn('<span data-description-title>Texto livre</span>', page)
+        self.assertIn('aria-label="Alterar texto"', page)
+        self.assertNotIn('> Alterar texto<', page)
         self.assertIn('data-description-help hidden', page)
         self.assertNotIn('<h2><span>1</span>', page)
         selected_block = page.split('data-selected-list', 1)[1].split('<h2 data-description-title>', 1)[0]
@@ -345,7 +347,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=13', body)
+        self.assertIn('/static/catalogo_publico.js?v=14', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
