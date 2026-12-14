@@ -1688,12 +1688,12 @@ def _status_page(*, protocol: str = '', number_os: str = '', status: str = '',
                  semi: dict | None = None) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     if protocol:
+        identifier = number_os or protocol
         body = (
             '<section class="pub-request-success">'
             '<p class="pub-kicker">Acompanhar chamado</p>'
             f'<h1>{_e(status or "Solicitação recebida")}</h1>'
-            f'<p class="pub-request-protocol">{_e(protocol)}</p>'
-            + (f'<p class="pub-request-help">Ordem de serviço: <strong>{_e(number_os)}</strong></p>' if number_os else '')
+            f'<p class="pub-request-protocol">{_e(identifier)}</p>'
             + '<p class="pub-request-help">Esta página mostra apenas o chamado criado neste navegador. '
             'Para ver o histórico completo, crie sua conta de cliente.</p>'
             '<a class="pub-button" href="/loja">Loja</a> '
@@ -1723,8 +1723,7 @@ def _receipt_page(protocol: str, number_os: str = '', status: str = '',
         '<section class="pub-request-success">'
         '<p class="pub-kicker">Solicitação recebida</p>'
         '<h1>Recebemos seu chamado.</h1>'
-        f'<p class="pub-request-protocol">{_e(protocol)}</p>'
-        + (f'<p class="pub-request-help">Ordem de serviço aberta: <strong>{_e(number_os)}</strong></p>' if number_os else '')
+        f'<p class="pub-request-protocol">{_e(number_os or protocol)}</p>'
         + (f'<p class="pub-request-help">Situação: <strong>{_e(status)}</strong></p>' if status else '')
         + '<p class="pub-request-help">A AUTOSEG fará a análise. A abertura não confirma '
         'preço, prazo ou disponibilidade.</p>'
@@ -1826,7 +1825,9 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
         ).fetchone()
         if existing:
             return {'protocol': existing['protocol'], 'status': existing['status'], 'duplicate': True}
-        protocol = 'AS-' + secrets.token_hex(8).upper()
+        from officina.core.banco import proximo_numero_os
+        numero_os = proximo_numero_os(connection.cursor())
+        protocol = numero_os
         cursor = connection.execute(
             """INSERT INTO public_service_requests
                (protocol,idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
@@ -1891,8 +1892,6 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                          address['neighborhood'], address['postal_code'], address['city'],
                          address['state'], now, client_id),
                     )
-        from officina.core.banco import proximo_numero_os
-        numero_os = proximo_numero_os(connection.cursor())
         os_cursor = connection.execute(
             """INSERT INTO ordens_servico
                (numero_os,cliente_id,data_abertura,tecnico,descricao,

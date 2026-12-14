@@ -518,8 +518,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/pedido/novo', method='POST', data=data)
         self.assertEqual(200, status)
         self.assertIn('Recebemos seu chamado', body)
-        self.assertIn('AS-', body)
-        self.assertIn('Ordem de serviço aberta', body)
+        self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
+        self.assertNotIn('AS-', body)
+        self.assertIn('Situação:', body)
         self.assertIn('Aberta', body)
         with sqlite3.connect(self.database) as connection:
             connection.row_factory = sqlite3.Row
@@ -543,6 +544,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertEqual(os_row['origem'], 'Site')
             self.assertEqual(os_row['urgencia'], 'Alta')
             self.assertEqual(os_row['cliente_id'], client_row['id'])
+            self.assertEqual(request_row['protocol'], os_row['numero_os'])
             link = connection.execute(
                 'SELECT client_id, os_id FROM public_service_request_links').fetchone()
             self.assertEqual((link['client_id'], link['os_id']),
@@ -564,7 +566,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Nenhum chamado neste navegador.', status_body)
         with opener.open(self.base + '/acompanhar', timeout=20) as response:
             status_body = response.read().decode('utf-8', 'replace')
-        self.assertIn('AS-', status_body)
+        self.assertRegex(status_body, r'OS-[0-9A-Za-z-]+')
+        self.assertNotIn('AS-', status_body)
         self.assertIn('Aberta', status_body)
         # Same phone with a new request reuses the provisional client and opens a new OS.
         data['request_key'] = 'B' * 43
@@ -611,14 +614,14 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         }
         status, headers, body = self.request('/pedido/novo', method='POST', data=data)
         self.assertEqual(200, status)
-        protocol = re.search(r'AS-[A-F0-9]{16}', body).group(0)
+        protocol = re.search(r'OS-[0-9A-Za-z-]+', body).group(0)
         status, _headers, body = self.request(f'/acompanhar?protocol={protocol}')
         self.assertEqual(200, status)
         self.assertIn(protocol, body)
         self.assertIn('Aberta', body)
-        self.assertIn('Ordem de serviço', body)
+        self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
         self.assertNotIn('Cliente Acompanhar', body)
-        status, _headers, body = self.request('/acompanhar?protocol=AS-0000000000000000')
+        status, _headers, body = self.request('/acompanhar?protocol=OS-999999')
         self.assertEqual(404, status)
         self.assertIn('Protocolo não encontrado.', body)
         with sqlite3.connect(self.database) as connection:
@@ -730,7 +733,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         # GET /acompanhar with the semi cookie shows its current request.
         with opener.open(self.base + '/acompanhar', timeout=20) as response:
             body = response.read().decode('utf-8', 'replace')
-        self.assertIn('AS-', body)
+        self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
+        self.assertNotIn('AS-', body)
         self.assertIn('Aberta', body)
         self.assertNotIn('class="app-side"', body)
 

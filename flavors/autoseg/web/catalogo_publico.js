@@ -339,7 +339,7 @@
     if (status && !new URLSearchParams(location.search).get('protocol')) {
       let protocol = '';
       try { protocol = localStorage.getItem(key) || ''; } catch (_error) {}
-      if (/^AS-[A-Z0-9]+$/.test(protocol)) {
+      if (/^(?:OS-)?[A-Za-z0-9-]{3,40}$/.test(protocol)) {
         location.replace('/acompanhar?protocol=' + encodeURIComponent(protocol));
       }
     }
