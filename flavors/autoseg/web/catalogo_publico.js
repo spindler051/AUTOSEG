@@ -540,6 +540,90 @@
   }
 
 
+  const REQUEST_DRAFT_KEY = 'autoseg.public.request.draft.v1';
+
+  function initRequestDraft() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const fields = () => Array.from(form.querySelectorAll('input[name], select[name], textarea[name]'));
+    const readDraft = () => {
+      try {
+        const parsed = JSON.parse(sessionStorage.getItem(REQUEST_DRAFT_KEY) || 'null');
+        return parsed && typeof parsed === 'object' ? parsed : null;
+      } catch (_error) {
+        return null;
+      }
+    };
+    const saveDraft = () => {
+      try {
+        const entries = {};
+        for (const field of fields()) {
+          const key = field.name;
+          if (field.type === 'checkbox') {
+            if (!Array.isArray(entries[key])) entries[key] = [];
+            entries[key].push({ value: field.value, checked: field.checked });
+          } else if (field.type !== 'file' && field.type !== 'submit' && field.type !== 'button') {
+            entries[key] = field.value;
+          }
+        }
+        const step2 = form.querySelector('[data-request-step="2"]');
+        sessionStorage.setItem(REQUEST_DRAFT_KEY, JSON.stringify({
+          entries,
+          step: step2 && !step2.hidden ? 2 : 1
+        }));
+      } catch (_error) {}
+    };
+    const restoreDraft = (draft) => {
+      const entries = draft && draft.entries;
+      if (!entries) return;
+      for (const [key, saved] of Object.entries(entries)) {
+        const nodes = Array.from(form.querySelectorAll(`[name="${key.replace(/"/g, '\\"')}"]`));
+        if (!nodes.length) continue;
+        if (Array.isArray(saved)) {
+          nodes.forEach((field, index) => {
+            const state = saved[index];
+            if (!state || field.type !== 'checkbox') return;
+            field.checked = Boolean(state.checked);
+          });
+        } else if (nodes[0].type !== 'checkbox') {
+          nodes[0].value = saved;
+        }
+      }
+      // Re-run selection/urgency/description sync from the restored checkboxes.
+      for (const pick of form.querySelectorAll('[data-pick-id]')) {
+        pick.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      const alter = form.querySelector('[data-alter-text]');
+      if (alter) alter.dispatchEvent(new Event('change', { bubbles: true }));
+      const payment = form.querySelector('[data-payment-method]');
+      if (payment) payment.dispatchEvent(new Event('change', { bubbles: true }));
+      const cep = form.querySelector('[data-cep-input]');
+      const addressBox = form.querySelector('[data-address-fields]');
+      if (addressBox && ((cep && cep.value.replace(/\D/g, '').length === 8) ||
+          Array.from(addressBox.querySelectorAll('input')).some((input) => input.value))) {
+        addressBox.hidden = false;
+        for (const input of addressBox.querySelectorAll('input')) input.disabled = false;
+      }
+      if (cep && cep.value) cep.dispatchEvent(new Event('input', { bubbles: true }));
+      if (Number(draft.step) === 2) {
+        const step1 = form.querySelector('[data-request-step="1"]');
+        const step2 = form.querySelector('[data-request-step="2"]');
+        if (step1 && step2) { step1.hidden = true; step2.hidden = false; }
+      }
+    };
+    restoreDraft(readDraft());
+    form.addEventListener('input', saveDraft);
+    form.addEventListener('change', saveDraft);
+    for (const button of form.querySelectorAll('[data-request-next], [data-request-back]')) {
+      button.addEventListener('click', () => { window.setTimeout(saveDraft, 0); });
+    }
+    form.addEventListener('submit', (event) => {
+      if (event.defaultPrevented) return;
+      try { sessionStorage.removeItem(REQUEST_DRAFT_KEY); } catch (_error) {}
+    });
+  }
+
+
   function initRequestSteps() {
     const form = document.getElementById('request-form');
     if (!form) return;
@@ -574,6 +658,7 @@
     initPaymentHint();
     initRequestSelection();
     initRequestSteps();
+    initRequestDraft();
     initPublicOsMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

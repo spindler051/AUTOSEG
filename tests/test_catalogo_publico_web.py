@@ -503,8 +503,12 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Olhe, o que você precisa?', body)
         self.assertIn('name="payment_method"', body)
         self.assertIn('class="request-selected-remove"', body)
+        self.assertIn('<span>Remover</span>', body)
         self.assertIn('data-remove-selected="', body)
-        self.assertIn('data-remove-selected', self.request('/static/catalogo_publico.js')[2])
+        request_js = self.request('/static/catalogo_publico.js')[2]
+        self.assertIn('data-remove-selected', request_js)
+        self.assertIn('autoseg.public.request.draft.v1', request_js)
+        self.assertIn('initRequestDraft', request_js)
         self.assertIn('Proprietário ou imobiliária', body)
         request_page = body.split('class="pub-request request-flow"', 1)[1]
         self.assertLess(request_page.index('Enviar chamado'),
