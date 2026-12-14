@@ -124,10 +124,6 @@ def _corpo(handler, limite: int = MAX_BODY) -> dict:
     return dados
 
 
-def instalar(banco) -> None:
-    prestador_auth.instalar(banco)
-
-
 def _ip(handler) -> str:
     from flavors.autoseg.modules import feedback_portal
     return feedback_portal.ip_requisicao(

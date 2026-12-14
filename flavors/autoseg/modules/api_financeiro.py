@@ -743,7 +743,8 @@ def _cli(banco):
     sub.add_parser('openapi', help='imprimir o contrato OpenAPI em JSON')
     args = parser.parse_args()
 
-    instalar(banco)
+    from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+    preparar_esquema_compartilhado(banco)
     if args.comando == 'openapi':
         print(json.dumps(_openapi(), ensure_ascii=False, indent=2))
         return 0

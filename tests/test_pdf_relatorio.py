@@ -49,15 +49,8 @@ class PdfRelatorioTest(unittest.TestCase):
         ext.RELATORIOS = Path(self.pasta.name) / "relatorios"
         ext.ANEXOS.mkdir(exist_ok=True)
         ext.RELATORIOS.mkdir(exist_ok=True)
-        from officina.core import banco
-        from officina.core import fluxo_os
-        from officina.core import atendimento_os
-        from officina.core import cadastros_v9
-        banco.criar_banco(self.db)
-        for modulo in (ext, fluxo_os, atendimento_os, cadastros_v9):
-            modulo.instalar(self.db)
-        from officina.core import produtividade_os
-        produtividade_os.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self._criar_os()
 
     def tearDown(self):

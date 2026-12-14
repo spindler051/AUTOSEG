@@ -21,7 +21,6 @@ def main():
     ext.RELATORIOS=td/'relatorios';ext.ANEXOS=td/'anexos';ext.RASCUNHOS=td/'rascunhos'
     for x in (ext.RELATORIOS,ext.ANEXOS,ext.RASCUNHOS):x.mkdir()
     sys.modules['officina.core.banco']=types.SimpleNamespace(proximo_numero_os=lambda cursor:'OS-0002')
-    ext.instalar(db);fluxo_os.instalar(db);atendimento_os.instalar(db);cad.instalar(db)
     adminid=ext.cadastrar(db,'Operador','operador@teste.local','Senhateste-2026')
     portal=PortalPrestador(db,'127.0.0.1',0);portal.iniciar();base='http://127.0.0.1:'+str(portal.servidor.server_port)
     try:

@@ -12,9 +12,8 @@ from flavors.autoseg.modules import os_commands
 from officina.application.object_policy import Principal
 from officina.application.policy import PADRAO, load_policy, PolicyStore
 from officina.application import work_item_access as access
-from officina.core import prestadores_ext as ext, cadastros_v9 as cad, fluxo_os
+from officina.core import prestadores_ext as ext, cadastros_v9 as cad
 from officina.core import portal_negocios as neg
-from officina.core.banco import criar_banco
 
 
 class EffectivePolicyTest(unittest.TestCase):
@@ -57,10 +56,8 @@ class DirectAuthorizationDatabaseTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='p0_missing_checks_')
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'test.db')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        fluxo_os.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.owner = ext.cadastrar(self.db, 'Provider A', 'direct-a@invalid.test', 'Pass12345678')
         self.other = ext.cadastrar(self.db, 'Provider B', 'direct-b@invalid.test', 'Pass12345678')
         self.admin = ext.cadastrar(self.db, 'Admin', 'direct-admin@invalid.test', 'Pass12345678')

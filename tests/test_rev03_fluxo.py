@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 import sqlite3
 import json
-from officina.core.banco import criar_banco
 from officina.core import cadastros_v9 as cad
 from officina.core import prestadores_ext as ext
 from officina.core import atendimento_os as aten
@@ -13,7 +12,8 @@ class Rev03Test(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix='autoseg_rev03_')
         self.db=str(Path(self.tmp.name)/'teste.db')
-        criar_banco(self.db);ext.instalar(self.db);aten.instalar(self.db);cad.instalar(self.db);catalogo.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.uid=cad.cadastrar_usuario(self.db,'Usuário de Teste','52998224725','51999999999','senha-bem-longa-2026')
         self.form={'nome':'Residencial Aurora Fictício','tipo':'Condomínio','cnpj':'','cidade':'Porto Alegre',
                    'bairro':'Centro','endereco':'Rua das Flores 123','telefone':'(51) 99999-0000',

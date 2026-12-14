@@ -36,8 +36,8 @@ class NumeroPublicoTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='numero_publico_')
         self.db = str(Path(self.tmp.name) / 'teste.db')
         criar_banco(self.db)
-        for modulo in (ext, fluxo_os, cad9):
-            modulo.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid = ext.cadastrar(
             self.db, 'Prestador Número', 'numero@exemplo.com', 'senha-numero-2026!')
         with ext.db(self.db) as c:
@@ -93,8 +93,6 @@ class NumeroPublicoTest(unittest.TestCase):
     def test_workflow_actions_persist_form_client(self):
         from officina.core import atendimento_os as aten
         from officina.core import produtividade_os as prod
-        aten.instalar(self.db)
-        prod.instalar(self.db)
         cad9.definir_admin(self.db, self.pid, True)
         with ext.db(self.db) as c:
             provisorio = c.execute(

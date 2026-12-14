@@ -8,10 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from officina.core import cadastros_v9 as cad
-from officina.core import fluxo_os
 from officina.core import portal_negocios as neg
 from officina.core import prestadores_ext as ext
-from officina.core.banco import criar_banco
 
 
 class FinancialReceiptAuthorizationA5aTest(unittest.TestCase):
@@ -19,10 +17,8 @@ class FinancialReceiptAuthorizationA5aTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='a5a_receipt_')
         self.addCleanup(self.temp.cleanup)
         self.database = str(Path(self.temp.name) / 'receipt.db')
-        criar_banco(self.database)
-        ext.instalar(self.database)
-        cad.instalar(self.database)
-        fluxo_os.instalar(self.database)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.database)
 
         self.finalizer = ext.cadastrar(self.database, 'Finalizer A',
                                       'a5a-finalizer@example.invalid', 'SafePassword123')

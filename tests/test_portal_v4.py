@@ -38,6 +38,8 @@ def schema(db):
          ('OS-003',1,'hoje','Redes',100,0,100,'PIX','Aberta',''),
          ('OS-004',1,'ontem','Antiga',100,0,100,'PIX','Concluída','');
         """)
+    from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+    preparar_esquema_compartilhado(db)
 
 
 @patch.dict('os.environ', {'AUTOSEG_UNIFIED_LOGIN': '0'})
@@ -48,7 +50,6 @@ def run():
         fake=types.ModuleType('banco')
         fake.proximo_numero_os=lambda cursor: f"OS-{cursor.execute('SELECT COALESCE(MAX(id),0)+1 FROM ordens_servico').fetchone()[0]:03d}"
         sys.modules['officina.core.banco']=fake
-        ext.instalar(banco)
         joao=ext.cadastrar(banco,'João','joao@example.com','senha-bem-segura-2026')
         ana=ext.cadastrar(banco,'Ana','ana@example.com','senha-bem-segura-2026')
         ext.atribuir(banco,1,joao)

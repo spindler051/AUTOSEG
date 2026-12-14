@@ -14,7 +14,8 @@ class ApiServerTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='api_server_')
         self.db = str(Path(self.tmp.name) / 'teste.db')
         banco.criar_banco(self.db)
-        ext.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.server = api_server.start(self.db, '127.0.0.1', 0)
         host, porta = self.server.server_address[:2]
         self.base = f'http://{host}:{porta}'

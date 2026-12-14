@@ -17,6 +17,10 @@ from urllib.parse import urlparse
 from officina.application.public_limits import PublicBudget, guarded
 from flavors.autoseg.modules import api_desktop
 from flavors.autoseg.modules import api_financeiro as api_financeiro
+from flavors.autoseg.modules.schema_bootstrap import (
+    assert_schema_ready,
+    preparar_esquema_compartilhado,
+)
 from officina.core.versao_app import versao_local
 
 LOG = logging.getLogger('autoseg.api_server')
@@ -86,9 +90,8 @@ class _APIServer(ThreadingHTTPServer):
 
 
 def start(banco, host='127.0.0.1', port=8766):
-    """Create and start the API server; returns the server object."""
-    api_desktop.instalar(banco)
-    api_financeiro.instalar(banco)
+    """Start the API after its caller has prepared the canonical schema."""
+    assert_schema_ready(banco)
     server = _APIServer((host, int(port)), _APIHandler, banco)
     # Per-server state avoids cross-instance/test interference.
     class GuardedAPI(_APIHandler):
@@ -118,29 +121,9 @@ def main(argv=None):
     parser.add_argument('--banco', default=None)
     args = parser.parse_args(argv)
 
-    from officina.core.banco import BANCO, criar_banco
-    from officina.core import atendimento_os as aten
-    from officina.core import cadastros_v9 as cad9
-    from officina.core import catalogo_servicos as catalogo
-    from officina.core import composicao
-    from officina.core import empresa_financeiro as empresa
-    from officina.core import estoque_materiais as estoque
-    from officina.core import fluxo_os as fluxo
-    from officina.core import prestadores_ext as ext
-    from officina.core import produtividade_os as prod
+    from officina.core.banco import BANCO
     banco = args.banco or BANCO
-    criar_banco(banco)
-    ext.instalar(banco)
-    fluxo.instalar(banco)
-    aten.instalar(banco)
-    cad9.instalar(banco)
-    estoque.instalar(banco)
-    catalogo.instalar(banco)
-    empresa.instalar(banco)
-    composicao.instalar()
-    composicao.instalar_banco(banco)
-    prod.instalar(banco)
-    api_financeiro.instalar(banco)
+    preparar_esquema_compartilhado(banco)
 
     server = start(banco, args.host, args.port)
     parar = False

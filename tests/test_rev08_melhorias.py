@@ -3,16 +3,14 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from officina.core.banco import criar_banco
 from officina.core import catalogo_servicos as catalogo
 from officina.core import estoque_materiais as estoque
 class Rev08EstoqueTestes(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_rev08_')
         self.banco = str(Path(self.tmp.name) / 'rev08.db')
-        criar_banco(self.banco)
-        estoque.instalar(self.banco)
-        catalogo.instalar(self.banco)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.banco)
 
     def tearDown(self):
         self.tmp.cleanup()

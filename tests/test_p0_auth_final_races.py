@@ -6,10 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from flavors.autoseg.modules import os_commands
-from officina.core import (prestadores_ext as ext, atendimento_os as aten,
-    cadastros_v9 as cad9, fluxo_os as fluxo, produtividade_os as prod,
+from officina.core import (prestadores_ext as ext, cadastros_v9 as cad9,
     os_effect_outbox as outbox)
-from officina.core.banco import criar_banco
 
 
 class WriterRaceTests(unittest.TestCase):
@@ -17,10 +15,8 @@ class WriterRaceTests(unittest.TestCase):
         self.tmp = TemporaryDirectory(prefix='p0_final_race_')
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'db.sqlite')
-        criar_banco(self.db)
-        for installer in (ext.instalar, fluxo.instalar, cad9.instalar,
-                          aten.instalar, prod.instalar):
-            installer(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.employee = ext.cadastrar(self.db, 'Worker', 'racer@example.invalid', 'test-password')
         self.admin = ext.cadastrar(self.db, 'Admin', 'admin@example.invalid', 'test-password')
         cad9.definir_admin(self.db, self.admin, True)

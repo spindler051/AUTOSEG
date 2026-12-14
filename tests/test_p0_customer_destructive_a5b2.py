@@ -17,7 +17,6 @@ from officina.application.session import Sessao
 from officina.application import work_item_access as access
 from officina.core import cadastros_v9 as cad, portal_negocios as neg
 from officina.core import prestadores_ext as ext
-from officina.core.banco import criar_banco
 
 
 def _locked_customer_writer(db, customer_id, actor, pipe):
@@ -65,9 +64,8 @@ class DestructiveCustomerAuthorizationTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='a5b2_destructive_')
         self.addCleanup(self.temp.cleanup)
         self.db = str(Path(self.temp.name) / 'test.sqlite')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin = ext.cadastrar(self.db, 'A5b2 Admin', 'a5b2-admin@invalid.test', 'Pass12345678')
         self.employee = ext.cadastrar(self.db, 'A5b2 Employee', 'a5b2-employee@invalid.test', 'Pass12345678')
         cad.definir_admin(self.db, self.admin, True)
@@ -77,7 +75,6 @@ class DestructiveCustomerAuthorizationTest(unittest.TestCase):
             self.source = c.execute("INSERT INTO clientes(nome,tipo_pessoa,status) VALUES('Source','Física','Ativo')").lastrowid
             self.dest = c.execute("INSERT INTO clientes(nome,tipo_pessoa,status) VALUES('Destination','Física','Ativo')").lastrowid
             self.os_id = c.execute("INSERT INTO ordens_servico(cliente_id,numero_os,status,descricao) VALUES(?,'A5B2-OS','Aberta','Work')", (self.source,)).lastrowid
-            neg.criar_auditoria(c)
 
     def _state(self):
         with ext.db(self.db) as c:

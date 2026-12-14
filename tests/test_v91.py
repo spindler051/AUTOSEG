@@ -27,7 +27,6 @@ def main():
         c.execute("UPDATE clientes SET documento=?,sindico_nome='Síndica Teste',sindico_telefone='51987654321' WHERE id=1",(cnpj(),))
     m=types.ModuleType('banco');m.proximo_numero_os=lambda cu: 'OS-'+str(cu.execute('SELECT COALESCE(MAX(id),0)+1 FROM ordens_servico').fetchone()[0]).zfill(4)
     sys.modules['officina.core.banco']=m
-    ext.instalar(db);fluxo_os.instalar(db);atendimento_os.instalar(db);cad.instalar(db)
     with ext.db(db) as c:
         c.execute("UPDATE v9_organizacoes SET situacao='Validado'")
         org=c.execute('SELECT * FROM v9_organizacoes').fetchone()

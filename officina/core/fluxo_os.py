@@ -58,7 +58,6 @@ def instalar(banco):
             atualizado_em TEXT NOT NULL
         );
         ''')
-    composicao.instalar_banco(banco)
 
 
 def definir_senha_cliente(banco,cliente_id,senha=None,*,principal=None):
@@ -187,7 +186,6 @@ def recuperar_relatorios_antigos(banco, os_id=None):
     correspondência exata com a OS concluída/cancelada. Cópia imutável,
     registro sha256 e versionamento em os_documentos.
     """
-    instalar(banco)
     encontrados=[]
     raiz=ext.RELATORIOS
     publicados=raiz/'publicados'
@@ -238,7 +236,6 @@ def publicar_relatorio(banco,os_id,*,authorize=None):
     Generation stays outside the lock; the final path is created exclusively
     under BEGIN IMMEDIATE. On rollback, remove only this attempt's new file.
     """
-    instalar(banco)
     with LOCK_PDF:
         arq=Path(ext.gerar_pdf(banco,os_id))
         if not arq.is_file() or arq.stat().st_size<100:

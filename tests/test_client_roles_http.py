@@ -27,8 +27,8 @@ class RolesHttpTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db=str(Path(self.tmp.name)/'db.sqlite')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin=ext.cadastrar(self.db,'Admin Example','admin@example.test','Password12345')
         self.employee=ext.cadastrar(self.db,'Employee Example','employee@example.test','Password12345')
         self.client=cad.cadastrar_usuario(self.db,'Client Example','52998224725',

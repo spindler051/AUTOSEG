@@ -2,7 +2,6 @@
 import os, tempfile, unittest, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent))
-from officina.core.banco import criar_banco
 from officina.core import atendimento_os as aten
 from officina.core import cadastros_v9 as cad
 from officina.core import prestadores_ext as ext
@@ -11,7 +10,8 @@ from officina.core import fluxo_os as fluxo
 class Fluxo(unittest.TestCase):
     def setUp(self):
         fd,self.path=tempfile.mkstemp(suffix='.db');os.close(fd)
-        criar_banco(self.path);ext.instalar(self.path);fluxo.instalar(self.path);aten.instalar(self.path);cad.instalar(self.path)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.path)
         with ext.db(self.path) as c:
             self.uid=c.execute("INSERT INTO v9_usuarios(nome,cpf,telefone,senha_hash,criado_em) VALUES(?,?,?,?,?)",('Pessoa de teste','52998224725','','hash',ext.agora())).lastrowid
 

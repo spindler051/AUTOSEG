@@ -4,24 +4,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from officina.core import atendimento_os as aten
 from officina.core import cadastros_v9 as cad
-from officina.core import fluxo_os
 from flavors.autoseg.modules import importacao_yaml as iy
 from officina.core import portal_negocios as neg
 from officina.core import prestadores_ext as ext
-from officina.core.banco import criar_banco
 
 
 class AutoSegMelhorias(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_regressao_')
         self.db = str(Path(self.tmp.name)/'teste.db')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        fluxo_os.instalar(self.db)
-        aten.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
 
     def _creation_actor(self):
         from officina.application.object_policy import Principal

@@ -3,20 +3,18 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from officina.core.banco import criar_banco
 from officina.core import prestadores_ext as ext
 from officina.core import catalogo_servicos as cat
 from officina.core import estoque_materiais as est
 from flavors.autoseg.modules import importacao_yaml as imp
-from officina.core import atendimento_os as aten
 from officina.core import fluxo_os as fluxo
 from officina.core import portal_negocios as neg
 class Operacoes(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix='rev04_ops_')
         self.db=str(Path(self.tmp.name)/'teste.db')
-        criar_banco(self.db);ext.instalar(self.db);aten.instalar(self.db);fluxo.instalar(self.db)
-        cat.instalar(self.db);est.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid=ext.cadastrar(self.db,'Prestador de Teste','rev04@example.invalid','Senha-ficticia-2026')
         with ext.db(self.db) as c:
             self.cid=c.execute("INSERT INTO clientes(nome,tipo_pessoa,status) VALUES('Cliente fictício','Jurídica','Ativo')").lastrowid
@@ -99,6 +97,7 @@ class Operacoes(unittest.TestCase):
     def test_historico_preexistente_nao_baixa_retroativo(self):
         with tempfile.TemporaryDirectory(prefix='rev04_legado_') as tmp:
             b=str(Path(tmp)/'velho.db')
+            from officina.core.banco import criar_banco
             criar_banco(b);ext.instalar(b)
             with ext.db(b) as c:
                 cid=c.execute("INSERT INTO clientes(nome) VALUES('Cliente demo')").lastrowid

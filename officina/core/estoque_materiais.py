@@ -81,13 +81,11 @@ def instalar(banco):
 
 def listar(banco,ativos=False):
     with ext.db(banco) as c:
-        instalar_conexao(c)
         return [dict(r) for r in c.execute('SELECT * FROM estoque_produtos '+('WHERE ativo=1 ' if ativos else '')+'ORDER BY nome,id')]
 
 
 def movimentos(banco,produto_id=None,limite=200):
     with ext.db(banco) as c:
-        instalar_conexao(c)
         sql='''SELECT m.*,p.nome FROM estoque_movimentos m JOIN estoque_produtos p ON p.id=m.produto_id'''
         if produto_id is not None:
             sql+=' WHERE m.produto_id=? ORDER BY m.id DESC LIMIT ?'
@@ -110,7 +108,6 @@ def cadastrar(banco,nome,sku='',unidade='un',custo='0',venda='0',minimo='0',iden
     if minimo_val<0:raise ValueError('Estoque mínimo não pode ser negativo.')
     campos=(nome,_chave(nome),str(sku).strip(),str(unidade).strip() or 'un',_valor_centavos(custo),_valor_centavos(venda),float(minimo_val),ext.agora())
     with ext.db(banco) as c:
-        instalar_conexao(c)
         c.execute('BEGIN IMMEDIATE')
         if identificador is None:
             if c.execute('SELECT 1 FROM estoque_produtos WHERE chave=?',(campos[1],)).fetchone():
@@ -126,7 +123,6 @@ def cadastrar(banco,nome,sku='',unidade='un',custo='0',venda='0',minimo='0',iden
 def excluir(banco, produto_id):
     """Exclui o material. Se houver histórico, apenas o arquiva para preservar auditoria."""
     with ext.db(banco) as c:
-        instalar_conexao(c)
         c.execute('BEGIN IMMEDIATE')
         if not c.execute('SELECT 1 FROM estoque_produtos WHERE id=?', (int(produto_id),)).fetchone():
             raise ValueError('Material não encontrado.')
@@ -153,7 +149,7 @@ def _movimentar(c,pid,delta,tipo,motivo,ator,os_id=None):
 def ajuste(banco,produto_id,delta,motivo,ator='Desktop'):
     if not str(motivo).strip():raise ValueError('Informe o motivo da movimentação.')
     with ext.db(banco) as c:
-        instalar_conexao(c);c.execute('BEGIN IMMEDIATE')
+        c.execute('BEGIN IMMEDIATE')
         if not c.execute('SELECT 1 FROM estoque_produtos WHERE id=?',(produto_id,)).fetchone():raise ValueError('Produto não encontrado.')
         _movimentar(c,int(produto_id),delta,'Ajuste manual',motivo,ator)
 
@@ -164,7 +160,6 @@ def reconciliar_os_conexao(c,os_id,ator='OS'):
     Dados históricos antes da implantação não devem ser baixados retroativamente:
     marcar_aplicacoes_legadas() pode estabelecer referência sem desconto.
     """
-    instalar_conexao(c)
     os_=c.execute('SELECT status FROM ordens_servico WHERE id=?',(int(os_id),)).fetchone()
     if os_ is None:raise ValueError('OS inexistente para movimentar estoque.')
     desejado={}
@@ -231,7 +226,6 @@ def importar_lote(banco, materiais):
         preparados.append((nome, chave, sku, unidade, custo, venda, float(minimo)))
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
-        instalar_conexao(c)
         existentes = c.execute(
             'SELECT nome FROM estoque_produtos WHERE chave IN (' +
             ','.join('?' * len(preparados)) + ')',

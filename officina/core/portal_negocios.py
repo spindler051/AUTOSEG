@@ -80,7 +80,6 @@ def criar_auditoria(c):
 
 
 def audit(c,pid,acao,referencia,detalhes):
-    criar_auditoria(c)
     c.execute('INSERT INTO portal_auditoria(prestador_id,acao,referencia,detalhes,criado_em) VALUES(?,?,?,?,?)',
         (pid,acao,str(referencia),str(detalhes)[:4000],ext.agora()))
 
@@ -293,9 +292,6 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
         # discard it or mistake a modular composition for a frozen total.
         comp['valor_total_override']=round(float(total_negociado),2)
     comp_json=composicao.para_json(comp)
-    if connection is None:
-        composicao.instalar_banco(banco)
-        aten.instalar(banco)
     with (nullcontext(connection) if connection is not None else ext.db(banco)) as c:
         if connection is None:
             c.execute('BEGIN IMMEDIATE')

@@ -2,16 +2,16 @@ name: AUTOSEG DEV - qualidade e versionamento
 
 on:
   push:
-    branches: [develop]
+    branches: [dev]
   pull_request:
-    branches: [develop]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: autoseg-develop-${{ github.ref }}
+  group: autoseg-dev-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

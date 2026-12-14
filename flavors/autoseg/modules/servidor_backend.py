@@ -45,31 +45,13 @@ def _validar_ambiente():
 
 _validar_ambiente()
 
-from officina.core.banco import BANCO, criar_banco
-from officina.core import prestadores_ext as ext
-from officina.core import fluxo_os as fluxo
-from officina.core import atendimento_os as aten
-from officina.core import cadastros_v9 as cad9
-from officina.core import estoque_materiais as estoque
-from officina.core import catalogo_servicos as catalogo
-from officina.core import composicao
-from officina.core import empresa_financeiro as empresa
-from officina.core import produtividade_os as prod
+from officina.core.banco import BANCO
+from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
 PASTA_APP = runtime_config.base_dir()
 
 
 def _instalar_base():
-    criar_banco()
-    ext.instalar(BANCO)
-    fluxo.instalar(BANCO)
-    aten.instalar(BANCO)
-    cad9.instalar(BANCO)
-    estoque.instalar(BANCO)
-    catalogo.instalar(BANCO)
-    empresa.instalar(BANCO)
-    composicao.instalar()
-    composicao.instalar_banco(BANCO)
-    prod.instalar(BANCO)
+    return preparar_esquema_compartilhado(BANCO)
 
 
 def _esperar():

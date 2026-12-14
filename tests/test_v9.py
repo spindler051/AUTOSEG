@@ -41,7 +41,6 @@ def main():
         mod=types.ModuleType('banco')
         mod.proximo_numero_os=lambda cu:'OS-'+str(cu.execute('SELECT COALESCE(MAX(id),0)+1 FROM ordens_servico').fetchone()[0]).zfill(4)
         sys.modules['officina.core.banco']=mod
-        ext.instalar(db);fluxo_os.instalar(db);atendimento_os.instalar(db);cad.instalar(db)
         with ext.db(db) as c:
             org=c.execute("SELECT id FROM v9_organizacoes WHERE nome='Condomínio Alfa'").fetchone()['id']
         admin=ext.cadastrar(db,'Admin','admin@teste.local','Senha-de-teste-2026')

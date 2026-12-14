@@ -48,8 +48,8 @@ class FeedbackPortalTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_feedback_')
         self.db = str(Path(self.tmp.name) / 'teste.db')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid = ext.cadastrar(self.db, 'Prestador Feedback',
                                  'feedback@example.org', 'senha-bem-segura-2026')
         self.servidor = PortalPrestador(self.db, host='127.0.0.1', porta=0)

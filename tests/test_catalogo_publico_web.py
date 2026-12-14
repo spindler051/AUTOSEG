@@ -1,0 +1,377 @@
+"""Real HTTP coverage for the read-only AUTOSEG public catalogue."""
+from __future__ import annotations
+
+import http.cookiejar
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+from officina.core import cadastros_v9 as cad
+from officina.core import prestadores_ext as ext
+from flavors.autoseg.modules import accounts, auth, web_session
+from flavors.autoseg.modules.portal_prestador import PortalPrestador
+
+
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; "
+       "connect-src 'self'; form-action 'self'; base-uri 'none'; "
+       "frame-ancestors 'none'; img-src 'self'")
+
+
+def _insert_service(database: str, name: str, *, published: int = 1,
+                    active: int = 1, mode: str = 'fixo', cents: int = 99999,
+                    category: str = 'Interfones', minimum: int = 1,
+                    maximum: int = 4, order: int = 100) -> int:
+    with ext.db(database) as connection:
+        cursor = connection.execute(
+            '''INSERT INTO catalogo_servicos
+               (nome, descricao, preco_servico_centavos, materiais_json,
+                relatorio_padrao, ativo, criado_em, atualizado_em, tempo_horas,
+                composicao_json, published, public_category, public_price_mode,
+                quantity_unit, min_quantity, max_quantity, public_order)
+               VALUES (?, '', ?, '[]', '', ?, '2026-12-10', '2026-12-10',
+                       0, '', ?, ?, ?, 'un', ?, ?, ?)''',
+            (name, cents, active, published, category, mode, minimum, maximum, order))
+        return int(cursor.lastrowid)
+
+
+class CatalogoPublicoHttpTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_catalogo_publico_')
+        self.addCleanup(self.tmp.cleanup)
+        self.database = str(Path(self.tmp.name) / 'catalogue.db')
+        preparar_esquema_compartilhado(self.database)
+        with ext.db(self.database) as connection:
+            connection.execute(
+                "UPDATE public_catalog_settings SET enabled=1 WHERE id=1")
+        accounts.install(self.database)
+
+        self.fixed_id = _insert_service(
+            self.database, 'Troca de interfone — referência DEV', cents=99999,
+            category='Interfones', minimum=1, maximum=6)
+        self.quote_id = _insert_service(
+            self.database, 'Instalação de cerca elétrica — orçamento DEV',
+            mode='orcamento', cents=0, category='Segurança perimetral')
+        self.unpublished_id = _insert_service(
+            self.database, 'Serviço sigiloso não publicado', published=0)
+        self.inactive_id = _insert_service(
+            self.database, 'Serviço arquivado', active=0)
+
+        with ext.db(self.database) as connection:
+            group = connection.execute(
+                '''INSERT INTO service_option_groups
+                   (service_id, key, label, kind, required, min_choices,
+                    max_choices, force_quote, active, sort_order, created_at, updated_at)
+                   VALUES (?, 'acabamento', 'Acabamento', 'unica', 1, 1, 1,
+                           0, 1, 1, '2026-12-10', '2026-12-10')''',
+                (self.fixed_id,)).lastrowid
+            connection.execute(
+                '''INSERT INTO service_options
+                   (group_id, key, label, additional_cents, requires_quote,
+                    active, sort_order)
+                   VALUES (?, 'reforcado', 'Cabo reforçado', 2500, 0, 1, 1)''',
+                (group,))
+            connection.execute(
+                '''INSERT INTO service_option_groups
+                   (service_id, key, label, kind, required, min_choices,
+                    max_choices, force_quote, active, sort_order, created_at, updated_at)
+                   VALUES (?, 'medida', 'Extensão especial', 'texto', 0, 0, 1,
+                           1, 1, 2, '2026-12-10', '2026-12-10')''',
+                (self.quote_id,))
+
+        self.provider_password = 'ProviderPassword123'
+        self.client_password = 'ClientPassword123'
+        self.provider_id = ext.cadastrar(
+            self.database, 'Provider Private Name', 'provider@example.test',
+            self.provider_password)
+        cad.definir_admin(self.database, self.provider_id, True)
+        self.client_id = cad.cadastrar_usuario(
+            self.database, 'Client Private Name', '52998224725', '51999999999',
+            self.client_password, 'client@example.test')
+        accounts.migrate_legacy(self.database, dry_run=False)
+
+        self.env = patch.dict(os.environ, {'AUTOSEG_UNIFIED_LOGIN': '1'})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        web_session.clear()
+        self.addCleanup(web_session.clear)
+        self.portal = PortalPrestador(self.database, '127.0.0.1', 0)
+        self.portal.iniciar()
+        self.addCleanup(self.portal.parar)
+        self.base = f'http://127.0.0.1:{self.portal.porta}'
+        self.provider_token = self._token(
+            'provider@example.test', self.provider_password)
+        self.client_token = self._token('client@example.test', self.client_password)
+
+    def _token(self, identifier, password):
+        result = auth.authenticate(self.database, identifier, password)
+        credential = web_session.current_credential(
+            self.database, result.source, result.account_id, result.identity)
+        token, _session = web_session.create(
+            self.database, result.account_id, result.identity, result.membership,
+            result.principal, credential, result.source)
+        return token
+
+    def request(self, path, *, token=None, method='GET', data=None):
+        headers = {}
+        if token:
+            headers['Cookie'] = f'autosseg_unified={token}'
+        body = None
+        if data is not None:
+            body = urllib.parse.urlencode(data, doseq=True).encode()
+            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        req = urllib.request.Request(self.base + path, body, headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as response:
+                return response.status, response.headers, response.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read().decode('utf-8', 'replace')
+
+    def test_anonymous_landing_and_switch_fail_closed(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('Segurança e automação', body)
+        self.assertIn('href="/login"', body)
+
+        with ext.db(self.database) as connection:
+            connection.execute(
+                'UPDATE public_catalog_settings SET enabled=0 WHERE id=1')
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('action="/login"', body)
+        self.assertNotIn('Áreas de atuação', body)
+
+        with ext.db(self.database) as connection:
+            connection.execute('DELETE FROM public_catalog_settings WHERE id=1')
+        status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('action="/login"', body)
+
+    def test_uploaded_logo_is_inline_and_themes_the_auto_wordmark(self):
+        from flavors.autoseg.modules import catalogo_publico_web
+        markup = catalogo_publico_web._logo_svg()
+        self.assertIn('viewBox="16 21 480 102"', markup)
+        self.assertIn('fill="var(--pub-logo-auto)"', markup)
+        self.assertNotIn('<img src="/logo.png"', markup)
+
+    def test_theme_bootstrap_is_loaded_before_deferred_portal_script(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        theme_script = '<script src="/static/theme-init.js?v=1"></script>'
+        portal_script = '<script src="/static/portal.js?v='
+        self.assertIn(theme_script, body)
+        self.assertLess(body.index(theme_script), body.index(portal_script))
+
+        status, headers, javascript = self.request('/static/theme-init.js')
+        self.assertEqual(200, status)
+        self.assertIn('application/javascript', headers['Content-Type'])
+        self.assertIn('prefers-color-scheme: dark', javascript)
+        self.assertIn('autoseg.public-catalogue.theme.v1', javascript)
+
+    def test_home_uses_original_category_photos_and_images_are_same_origin(self):
+        status, headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertEqual(CSP, headers['Content-Security-Policy'])
+        for category, image in (
+            ('Portões eletrônicos', 'portoes-eletronicos.jpg'),
+            ('Interfones', 'interfones.png'),
+            ('Cerca elétrica', 'cerca-eletrica.png'),
+            ('CFTV', 'cftv.jpg'),
+            ('Alarmes', 'alarmes.jpg'),
+            ('Portas automáticas', 'portas-automaticas.jpg'),
+        ):
+            self.assertIn(category, body)
+            self.assertIn(f'src="/catalogo-publico/{image}"', body)
+            image_status, image_headers, _image_body = self.request(
+                f'/catalogo-publico/{image}')
+            self.assertEqual(200, image_status, image)
+            self.assertTrue(image_headers['Content-Type'].startswith('image/'))
+            self.assertEqual(CSP, image_headers['Content-Security-Policy'])
+
+        # The image routes are an exact allowlist, not a directory server.
+        from flavors.autoseg.modules import catalogo_publico_web
+        self.assertFalse(catalogo_publico_web.is_public_path(
+            '/catalogo-publico/../branding/logo.png'))
+        self.assertFalse(catalogo_publico_web.is_public_path(
+            '/catalogo-publico/unknown.png'))
+
+    def test_catalogue_only_lists_published_active_services(self):
+        status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('Troca de interfone', body)
+        self.assertIn('Instalação de cerca elétrica', body)
+        self.assertNotIn('Serviço sigiloso não publicado', body)
+        self.assertNotIn('Serviço arquivado', body)
+        self.assertIn('R$ 999,99', body)
+        self.assertIn('Sob orçamento', body)
+        self.assertNotIn('R$ 0,00', body)
+
+    def test_detail_is_published_only_and_dev_fixed_price_has_warning(self):
+        status, _headers, body = self.request(f'/servicos/{self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertIn('R$ 999,99', body)
+        self.assertIn('valor é fictício e não é comercial', body)
+        self.assertIn('Cabo reforçado', body)
+        self.assertIn('data-additional-cents="2500"', body)
+
+        for identifier in (self.unpublished_id, 999999):
+            status, _headers, body = self.request(f'/servicos/{identifier}')
+            self.assertEqual(404, status)
+            self.assertIn('Serviço não encontrado', body)
+            self.assertNotIn('Serviço sigiloso não publicado', body)
+
+        status, _headers, body = self.request(f'/servicos/{self.quote_id}')
+        self.assertEqual(200, status)
+        self.assertIn('Sob orçamento', body)
+        self.assertNotIn('R$ 0,00', body)
+
+    def test_cart_shell_and_same_origin_javascript_security_headers(self):
+        status, headers, body = self.request('/carrinho')
+        self.assertEqual(200, status)
+        self.assertIn('data-public-cart', body)
+        self.assertIn('/static/catalogo_publico.js?v=5', body)
+        self.assertEqual(CSP, headers['Content-Security-Policy'])
+        self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
+        self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
+        # The only external navigation is the verified project repository.
+        self.assertIn('href="https://github.com/spindler051/AUTOSEG"', body)
+        self.assertIn('rel="noopener noreferrer"', body)
+        self.assertNotRegex(body, r'(?:href|src)=\"http://')
+
+        status, js_headers, javascript = self.request('/static/catalogo_publico.js')
+        self.assertEqual(200, status)
+        self.assertIn('application/javascript', js_headers['Content-Type'])
+        self.assertIn('sessionStorage', javascript)
+        self.assertIn('Subtotal conhecido', javascript)
+        self.assertIn('Os itens sob orçamento não estão incluídos', javascript)
+        self.assertIn('sessionStorage.setItem', javascript)
+        self.assertNotIn('telefone', javascript.lower())
+        self.assertNotIn('endereco', javascript.lower())
+        self.assertNotIn('nome_completo', javascript.lower())
+
+    def test_client_context_gets_public_catalogue_but_keeps_dashboard_and_request(self):
+        status, _headers, body = self.request('/servicos', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertIn('Catálogo AUTOSEG', body)
+        self.assertNotIn('Client Private Name', body)
+
+        status, _headers, body = self.request('/', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertNotIn('Catálogo AUTOSEG', body)
+        self.assertIn('Client Private Name', body)
+
+        image_status, image_headers, _image_body = self.request(
+            '/catalogo-publico/interfones.png', token=self.client_token)
+        self.assertEqual(200, image_status)
+        self.assertEqual('image/png', image_headers['Content-Type'])
+
+        status, _headers, body = self.request('/solicitar', token=self.client_token)
+        self.assertNotEqual(404, status)
+        self.assertNotIn('Catálogo AUTOSEG', body)
+
+    def test_provider_catalogue_management_precedence_and_cart_denial(self):
+        status, _headers, body = self.request('/servicos', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Serviços e valores', body)
+        self.assertNotIn('Catálogo AUTOSEG', body)
+
+        status, _headers, body = self.request(
+            f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('form-servico', body)
+
+        status, _headers, _body = self.request('/carrinho', token=self.provider_token)
+        self.assertEqual(404, status)
+
+    def test_no_public_post_route_is_added(self):
+        status, _headers, _body = self.request(
+            '/carrinho', method='POST', data={'item': 'ignored'})
+        self.assertIn(status, (200, 302, 303, 404, 403))
+        self.assertNotEqual(201, status)
+        self.assertNotEqual(204, status)
+
+
+    def test_browser_cart_mix_and_session_storage_survive_reload(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest('Playwright não instalado; cobertura HTTP continua ativa.')
+        executable = shutil.which('chromium') or shutil.which('chromium-browser')
+        if not executable:
+            self.skipTest('Chromium não instalado; cobertura HTTP continua ativa.')
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                headless=True, executable_path=executable, args=['--no-sandbox'])
+            try:
+                page = browser.new_page()
+                page.on('dialog', lambda dialog: dialog.accept())
+                try:
+                    page.goto(f'{self.base}/servicos/{self.fixed_id}')
+                except Exception as error:
+                    if 'ERR_BLOCKED_BY_ADMINISTRATOR' in str(error):
+                        self.skipTest('Chromium do ambiente bloqueia navegação loopback.')
+                    raise
+                page.locator(f'input[name="pub-group-1"]').check()
+                page.locator('#pub-quantity').fill('2')
+                page.locator('[data-public-add]').click()
+
+                page.goto(f'{self.base}/servicos/{self.quote_id}')
+                page.locator('[data-public-add]').click()
+                page.goto(f'{self.base}/carrinho')
+                page.locator('.pub-cart-summary').wait_for()
+                cart_text = page.locator('[data-public-cart]').inner_text()
+                self.assertIn('Subtotal conhecido', cart_text)
+                self.assertIn('Sob orçamento', cart_text)
+                self.assertIn('Os itens sob orçamento não estão incluídos', cart_text)
+                self.assertRegex(cart_text.replace('\xa0', ' '), r'2\.049,98')
+
+                stored = page.evaluate(
+                    "sessionStorage.getItem('autoseg.public-catalogue.cart.v1')")
+                self.assertIsNotNone(stored)
+                self.assertNotIn('telefone', stored.lower())
+                self.assertNotIn('endereco', stored.lower())
+                self.assertNotIn('email', stored.lower())
+                page.reload()
+                page.locator('.pub-cart-summary').wait_for()
+                reloaded = page.locator('[data-public-cart]').inner_text()
+                self.assertIn('Subtotal conhecido', reloaded)
+                self.assertIn('Troca de interfone', reloaded)
+                self.assertIn('Instalação de cerca elétrica', reloaded)
+
+                quantity = page.locator('.pub-cart-line input[type="number"]').first
+                quantity.fill('3')
+                quantity.dispatch_event('change')
+                page.locator('.pub-cart-summary').wait_for()
+                updated = page.locator('[data-public-cart]').inner_text()
+                self.assertRegex(updated.replace('\xa0', ' '), r'3\.074,97')
+            finally:
+                browser.close()
+
+    def test_read_paths_do_not_start_a_writer_transaction(self):
+        statements = []
+        original_connect = sqlite3.connect
+
+        def tracked_connect(*args, **kwargs):
+            connection = original_connect(*args, **kwargs)
+            connection.set_trace_callback(statements.append)
+            return connection
+
+        with patch.object(sqlite3, 'connect', side_effect=tracked_connect):
+            status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('Troca de interfone', body)
+        begins = [sql for sql in statements
+                  if sql.lstrip().upper().startswith('BEGIN')]
+        self.assertEqual([], begins, statements)
+
+
+if __name__ == '__main__':
+    unittest.main()

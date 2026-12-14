@@ -21,7 +21,6 @@ class ReviewedDocumentsHttp(unittest.TestCase):
         ext.RELATORIOS = Path(self.tmp.name) / 'relatorios'
         ext.NOTAS = Path(self.tmp.name) / 'notas'
         self.addCleanup(self._restore_dirs)
-        fluxo.instalar(self.db)
         self.account = accounts.find_account_by_identifier(
             self.db, 'email', 'customer@example.test').id
 

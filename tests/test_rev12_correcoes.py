@@ -98,8 +98,8 @@ class CorrecoesRev12(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.db = str(self.dir / 'teste.db')
         criar_banco(self.db)
-        for modulo in (ext, fluxo, aten, cad, cat, prod, estoque):
-            modulo.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         ext.ANEXOS = self.dir / 'anexos'
         ext.RELATORIOS = self.dir / 'relatorios'
         ext.RASCUNHOS = self.dir / 'rascunhos'

@@ -34,6 +34,8 @@ class FeedbackDevTest(unittest.TestCase):
         os.environ['AUTOSEG_BASE'] = self.tmp.name
         self.db = str(Path(self.tmp.name) / 'dev.db')
         criar_banco(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.server = PortalPrestador(self.db, '127.0.0.1', 0)
         self.server.iniciar()
         self.base = f'http://127.0.0.1:{self.server.servidor.server_port}'

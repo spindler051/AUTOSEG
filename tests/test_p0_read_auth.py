@@ -45,8 +45,8 @@ class ReadAuthorizationTest(unittest.TestCase):
         os.environ['AUTOSEG_BASE'] = cls.tmp.name
         cls.banco = str(Path(cls.tmp.name) / 'sandbox.db')
         criar_banco(cls.banco)
-        for installer in (ext.instalar, fluxo_os.instalar, cad.instalar):
-            installer(cls.banco)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(cls.banco)
         cls.first = ext.cadastrar(cls.banco, 'First Provider', 'first@invalid.test', 'password123')
         cls.second = ext.cadastrar(cls.banco, 'Second Provider', 'second@invalid.test', 'password123')
         cls.participant = ext.cadastrar(cls.banco, 'Participant', 'part@invalid.test', 'password123')
@@ -277,7 +277,6 @@ class ReadAuthorizationTest(unittest.TestCase):
 
     def test_portal_budget_picker_has_no_pii_and_pdf_checks_customer(self):
         from officina.core import catalogo_servicos as catalogue
-        catalogue.instalar(self.banco)
         item=catalogue.salvar(self.banco,{'nome':'Orcamento Access Test',
                                            'descricao':'Serviço teste','preco_servico':'10,00'})
         try:

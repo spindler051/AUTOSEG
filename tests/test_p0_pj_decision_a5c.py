@@ -10,7 +10,6 @@ from unittest.mock import patch
 from flavors.autoseg.modules import solicitacoes_pj as pj
 from officina.application.object_policy import Principal
 from officina.core import cadastros_v9 as cad, prestadores_ext as ext
-from officina.core.banco import criar_banco
 
 
 class PjDecisionAuthorizationA5cTest(unittest.TestCase):
@@ -18,10 +17,8 @@ class PjDecisionAuthorizationA5cTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix='a5c_pj_')
         self.addCleanup(tmp.cleanup)
         self.db = str(Path(tmp.name) / 'pj.sqlite')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        pj.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin = ext.cadastrar(self.db, 'Admin A5c', 'admin-a5c@example.invalid', 'Pass12345678')
         self.employee = ext.cadastrar(self.db, 'Employee A5c', 'employee-a5c@example.invalid', 'Pass12345678')
         cad.definir_admin(self.db, self.admin, True)

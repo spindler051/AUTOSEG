@@ -33,6 +33,8 @@ class PublicRequestBudgetTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / 'api.db')
             banco.criar_banco(path)
+            from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+            preparar_esquema_compartilhado(path)
             server = api_server.start(path, '127.0.0.1', 0)
             self.addCleanup(server.server_close)
             self.addCleanup(server.shutdown)

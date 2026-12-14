@@ -561,7 +561,6 @@ def _criar_os_no_registro(c, chamado_id, ator):
 def gerar_os(banco,chamado_id,ator):
     """Compatibilidade: idempotente, inclusive para chamados anteriores à correção."""
     from officina.core import atendimento_os as aten
-    aten.instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         return _criar_os_no_registro(c,chamado_id,ator)
@@ -570,7 +569,6 @@ def gerar_os(banco,chamado_id,ator):
 def sincronizar_solicitacoes_pendentes(banco):
     """Recupera chamados históricos ativos que nunca viraram OS; sem duplicar."""
     from officina.core import atendimento_os as aten
-    aten.instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         ids=[r['id'] for r in c.execute("SELECT id FROM v9_chamados WHERE os_id IS NULL AND status NOT IN ('Recusado','Cancelado') ORDER BY id")]
@@ -908,7 +906,6 @@ def criar_organizacao_e_os(banco, usuario_id, dados):
     if len(solicitante) < 3:raise ValueError('Informe seu nome completo para contato.')
     if not 10 <= len(solicitante_tel) <= 13:raise ValueError('Informe seu telefone de contato com DDD.')
     if any(len(x)>100 for x in (cidade,bairro)):raise ValueError('Cidade ou bairro muito longo.')
-    aten.instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         if not c.execute('SELECT 1 FROM v9_usuarios WHERE id=? AND ativo=1',(usuario_id,)).fetchone():

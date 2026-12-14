@@ -15,7 +15,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, Gtk
 
-from officina.application.bootstrap import preparar_banco_local
+from flavors.autoseg.modules.schema_bootstrap import preparar_banco_local
 from officina.application.connection import (
     ConnectionMode,
     ConnectionSettings,

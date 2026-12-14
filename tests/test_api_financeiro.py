@@ -35,10 +35,8 @@ class ApiFinanceiroTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_api_')
         self.db = str(Path(self.tmp.name) / 'teste.db')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        fluxo_os.instalar(self.db)
-        prod.instalar(self.db)
-        api.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.a = ext.cadastrar(
             self.db, 'Técnico A', 'a@example.org', 'senha-segura-api-1')
         self.b = ext.cadastrar(

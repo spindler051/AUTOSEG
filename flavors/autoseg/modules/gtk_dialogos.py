@@ -1420,8 +1420,6 @@ class DialogoOS(Adw.Dialog):
         except (ValueError, TypeError) as erro:
             ui.aviso_erro(self.janela, 'Composição dos valores', str(erro))
             return
-        if getattr(self.janela.service, "mode", "local") == "local":
-            composicao.instalar_banco(BANCO)
         observacoes = self.observacoes.get_texto()
         texto_adicional = self.texto_adicional.get_texto()
         dados_incompletos = 1 if completude.os_faltantes({

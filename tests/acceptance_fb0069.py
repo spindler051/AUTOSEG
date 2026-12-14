@@ -21,8 +21,8 @@ class InstallmentAcceptance(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.db = str(Path(tmp.name) / 'test.db')
         banco.criar_banco(self.db)
-        for install in (ext.instalar, fluxo_os.instalar, cad.instalar, prod.instalar):
-            install(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.owner = ext.cadastrar(self.db, 'Owner', 'owner@example.invalid', 'Password12345!')
         self.other = ext.cadastrar(self.db, 'Other', 'other@example.invalid', 'Password12345!')
         with ext.db(self.db) as c:

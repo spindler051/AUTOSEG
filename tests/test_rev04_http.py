@@ -37,9 +37,10 @@ class Rev04Http(unittest.TestCase):
     @patch.dict('os.environ', {'AUTOSEG_UNIFIED_LOGIN': '0'})
     def test_servico_yaml_catalogo_e_estoque_admin_sem_permissao(self):
         with tempfile.TemporaryDirectory(prefix='rev04_http_') as tmp:
-            db=str(Path(tmp)/'app.db');criar_banco(db);ext.instalar(db)
+            db=str(Path(tmp)/'app.db');criar_banco(db)
+            from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+            preparar_esquema_compartilhado(db)
             admin=ext.cadastrar(db,'Prestador REV04','prestador@example.invalid','SenhaSegura123456')
-            cad.instalar(db)
             cad.definir_admin(db,admin,True)
             ext.cadastrar(db,'Prestador Comum','comum@example.invalid','SenhaSegura123456')
             serv=PortalPrestador(db,host='127.0.0.1',porta=0)

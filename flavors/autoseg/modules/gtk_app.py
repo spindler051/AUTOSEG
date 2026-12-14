@@ -34,7 +34,7 @@ from officina.core import portal_negocios as neg
 from flavors.autoseg.modules import links_publicos as links9
 from flavors.autoseg.modules import importacao_yaml
 from officina.core import composicao
-from officina.application.bootstrap import preparar_banco_local
+from flavors.autoseg.modules.schema_bootstrap import preparar_banco_local
 from officina.application.contracts import AppError, Health
 from officina.application.connection import (
     ConnectionMode,

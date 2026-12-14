@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 from flavors.autoseg.modules import accounts, account_roles, web_session
 from officina.application.object_policy import Principal
-from officina.core.banco import criar_banco
 from officina.core import cadastros_v9 as cad, prestadores_ext as ext
 
 
@@ -16,9 +15,8 @@ class RolesDatabaseTest(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db=str(Path(self.tmp.name)/'db.sqlite')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.provider=ext.cadastrar(self.db,'Example Provider',
                                     'provider@example.test','Password12345')
         self.uid=cad.cadastrar_usuario(self.db,'Example Client','52998224725',

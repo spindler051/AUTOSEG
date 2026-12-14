@@ -104,12 +104,10 @@ def salvar(banco,d,identificador=None):
         total_centavos=preco+total_materiais, materiais_centavos=total_materiais,
         horas=tempo_horas, tipo_servico=nome, mao_obra_centavos=preco)
     comp_json=composicao.para_json(comp)
-    composicao.instalar_banco(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         # Materiais de serviço pertencem ao catálogo central e não alteram saldo de estoque.
-        from officina.core.estoque_materiais import instalar_conexao, _chave
-        instalar_conexao(c)
+        from officina.core.estoque_materiais import _chave
         for material in materiais:
             material_nome = material['nome'].strip()
             chave_material = _chave(material_nome)

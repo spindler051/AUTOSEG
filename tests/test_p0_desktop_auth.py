@@ -22,10 +22,8 @@ class DesktopObjectAuthorizationTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'desktop.db')
         banco.criar_banco(self.db)
-        for installer in (ext.instalar, cad.instalar, fluxo_os.instalar,
-                          atendimento_os.instalar, prestador_auth.instalar,
-                          catalogo_servicos.instalar, estoque_materiais.instalar):
-            installer(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.users = {}
         for name in ('first','second','participant','admin'):
             pid = ext.cadastrar(self.db, name, f'{name}@test.invalid', 'Pass12345678')
@@ -163,7 +161,6 @@ class DesktopObjectAuthorizationTest(unittest.TestCase):
 
     def test_employee_personal_finance_cannot_mutate_foreign_payment(self):
         from officina.core import produtividade_os as prod
-        prod.instalar(self.db)
         with ext.db(self.db) as c:
             c.execute("UPDATE ordens_servico SET status='Concluída' WHERE id=?",
                       (self.own,))
@@ -204,7 +201,6 @@ class DesktopObjectAuthorizationTest(unittest.TestCase):
 
     def test_personal_finance_mask_is_private_and_preserves_ledger(self):
         from officina.core import produtividade_os as prod
-        prod.instalar(self.db)
         with ext.db(self.db) as c:
             for oid, actor in ((self.own, 'first'), (self.other, 'second')):
                 c.execute("UPDATE ordens_servico SET status='Concluída' WHERE id=?", (oid,))

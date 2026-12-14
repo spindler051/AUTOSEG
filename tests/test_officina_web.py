@@ -76,9 +76,8 @@ class OfficinaWebHttpTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'test.db')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        aten.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         accounts.install(self.db)
         self.provider_pass = 'ProviderPassword123'
         self.client_pass = 'ClientPassword123'

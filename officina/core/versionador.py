@@ -68,7 +68,7 @@ def diagnostico():
     data = carregar()
     branch = executar_git('branch', '--show-current')
     dirty = executar_git('status', '--porcelain')
-    esperado = {'dev': 'develop', 'stable': 'main', 'rc': 'develop'}[data['canal']]
+    esperado = {'dev': 'dev', 'stable': 'main', 'rc': 'dev'}[data['canal']]
     return {
         **data,
         'branch': branch,
@@ -92,8 +92,8 @@ def main(argv=None):
                 parser.error('Informe --tipo para simular a proxima versao')
             nova = proxima_versao(d['versao'], args.tipo)
             if args.acao == 'avancar':
-                if d['branch'] != 'develop' or args.tipo != 'dev':
-                    raise ValueError('Avanco automatico permitido apenas em develop com --tipo dev')
+                if d['branch'] != 'dev' or args.tipo != 'dev':
+                    raise ValueError('Avanco automatico permitido apenas em dev com --tipo dev')
                 if executar_git('status', '--porcelain', '--', 'versao.json') is None:
                     raise ValueError('Nao foi possivel conferir o estado Git de versao.json')
                 if executar_git('status', '--porcelain', '--', 'versao.json'):

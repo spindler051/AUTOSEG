@@ -963,7 +963,6 @@ def recalcular_tudo(banco=None):
     caminho = str(banco or _banco_padrao())
     if not Path(caminho).is_file():
         return {"servicos": 0, "os": 0, "preservadas": 0}
-    instalar_banco(caminho)
     config = carregar()
     servicos = ordens = preservadas = 0
     with sqlite3.connect(caminho, timeout=20) as conexao:

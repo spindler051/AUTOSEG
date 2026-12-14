@@ -1,0 +1,109 @@
+"""Canonical AUTOSEG schema owner and forward-only migration ledger."""
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from officina.application.bootstrap import preparar_esquema_core
+from officina.core.banco import BANCO
+from officina.core import prestadores_ext as ext
+from officina.core import portal_negocios as negocios
+from officina.core import composicao
+from flavors.autoseg.modules import api_financeiro
+from flavors.autoseg.modules import feedback_portal
+from flavors.autoseg.modules import prestador_auth
+from flavors.autoseg.modules import solicitacoes_pj
+from flavors.autoseg.modules import web_session
+from officina.core import public_service_requests
+
+
+SCHEMA_VERSION = 2
+
+
+def _schema_version(banco: str) -> int:
+    if not Path(banco).is_file():
+        return 0
+    with sqlite3.connect(banco, timeout=20) as connection:
+        return int(connection.execute("PRAGMA user_version").fetchone()[0])
+
+
+def assert_schema_ready(banco=None) -> None:
+    """Fail closed when an entry point was called without explicit bootstrap."""
+    caminho = str(banco or BANCO)
+    if not Path(caminho).is_file():
+        raise RuntimeError(
+            f"AUTOSEG database does not exist: {caminho}. Run "
+            "preparar_esquema_compartilhado() before starting a server."
+        )
+    version = _schema_version(caminho)
+    if version != SCHEMA_VERSION:
+        raise RuntimeError(
+            f"AUTOSEG database schema version {version}; "
+            f"expected {SCHEMA_VERSION}. Run preparar_esquema_compartilhado() "
+            "before starting a server or using application services."
+        )
+
+
+def _install_v1(banco: str) -> None:
+    """Install the complete current schema before version 1 is recorded."""
+    preparar_esquema_core(banco)
+    solicitacoes_pj.instalar(banco)
+    prestador_auth.instalar(banco)
+    api_financeiro.instalar(banco)
+    feedback_portal.instalar(banco)
+    web_session.install(banco)
+    with ext.db(banco) as connection:
+        negocios.criar_auditoria(connection)
+
+
+def _install_v2(banco: str) -> None:
+    """Install the additive public-catalog schema migration."""
+    public_service_requests.install(banco)
+
+
+def _record_version(banco: str, version: int) -> None:
+    with sqlite3.connect(banco, timeout=20, isolation_level=None) as connection:
+        connection.execute("PRAGMA busy_timeout = 20000")
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(f"PRAGMA user_version = {int(version)}")
+        connection.commit()
+
+
+def preparar_esquema_compartilhado(banco=None) -> str:
+    """Run each forward migration once; publish its version only after success.
+
+    Installers are deliberately outside request/service code. They are
+    idempotent, so an interrupted installation can be retried while
+    ``user_version`` remains at the previous completed migration.
+    """
+    caminho = str(banco or BANCO)
+    version = _schema_version(caminho)
+    if version > SCHEMA_VERSION:
+        raise RuntimeError(
+            f"Database schema version {version} is newer than this AUTOSEG "
+            f"build supports ({SCHEMA_VERSION})."
+        )
+
+    migrations = {1: _install_v1, 2: _install_v2}
+    while version < SCHEMA_VERSION:
+        next_version = version + 1
+        migration = migrations.get(next_version)
+        if migration is None:
+            raise RuntimeError(f"Missing forward migration {next_version}.")
+        migration(caminho)
+        _record_version(caminho, next_version)
+        version = next_version
+
+    composicao.instalar()
+    return caminho
+
+
+def preparar_banco_local(banco=None) -> str:
+    """Prepare the AUTOSEG schema and perform local-only initialization."""
+    caminho = preparar_esquema_compartilhado(banco)
+    from officina.core import fluxo_os
+    try:
+        fluxo_os.recuperar_relatorios_antigos(caminho)
+    except Exception as erro:
+        print('Aviso: recuperação de PDFs anteriores:', erro)
+    return caminho

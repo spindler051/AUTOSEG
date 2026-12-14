@@ -30,9 +30,8 @@ class CustomerSecurityPhase3234Test(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'test.sqlite')
         banco.criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        prestador_auth.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin = ext.cadastrar(self.db, 'Merge Admin',
                                    'merge-admin@invalid.test', 'Pass12345678')
         self.employee = ext.cadastrar(self.db, 'Merge Employee',
@@ -49,7 +48,6 @@ class CustomerSecurityPhase3234Test(unittest.TestCase):
             self.os_id = c.execute("INSERT INTO ordens_servico(numero_os,cliente_id,status,descricao) VALUES('P3-OS',?,'Aberta','Service')", (self.source,)).lastrowid
             c.execute("INSERT INTO financeiro(os_id,cliente_id,descricao,valor) VALUES(?,?,?,?)",
                       (self.os_id,self.source,'P3 finance',10))
-            neg.criar_auditoria(c)
 
     def _state(self):
         with ext.db(self.db) as c:

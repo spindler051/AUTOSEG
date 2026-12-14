@@ -36,9 +36,8 @@ class CustomerPasswordA5dTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.db = str(Path(tmp.name) / 'isolated.sqlite')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        fluxo.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin = ext.cadastrar(self.db, 'A5d Administrator',
                                    'a5d-admin@example.invalid', 'Pass12345678')
         self.employee = ext.cadastrar(self.db, 'A5d Employee',
@@ -51,7 +50,6 @@ class CustomerPasswordA5dTest(unittest.TestCase):
         with ext.db(self.db) as c:
             self.customer = c.execute('''INSERT INTO clientes(nome,tipo_pessoa,status)
                 VALUES('A5d Test Client','Física','Ativo')''').lastrowid
-            neg.criar_auditoria(c)
 
     def _snapshot(self):
         with ext.db(self.db) as c:

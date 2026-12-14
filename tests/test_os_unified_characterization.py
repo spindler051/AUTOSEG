@@ -18,9 +18,8 @@ from unittest.mock import Mock, patch
 from officina.application.contracts import OSInput
 from officina.application.local_service import LocalService
 from officina.application.object_policy import Principal
-from officina.core import (atendimento_os as aten, banco, cadastros_v9 as cad9,
-                          composicao, estoque_materiais as estoque, fluxo_os as fluxo,
-                          prestadores_ext as ext, produtividade_os as prod)
+from officina.core import (banco, cadastros_v9 as cad9, composicao,
+                          fluxo_os as fluxo, prestadores_ext as ext)
 from flavors.autoseg.modules import os_commands, api_server, prestador_auth
 
 
@@ -38,11 +37,8 @@ class OneWriterCharacterization(unittest.TestCase):
         for surface in ('web', 'local', 'api'):
             filename = str(Path(self.temp.name) / f'{surface}.sqlite')
             banco.criar_banco(filename)
-            for installer in (ext.instalar, cad9.instalar, aten.instalar,
-                              fluxo.instalar, estoque.instalar, prod.instalar,
-                              prestador_auth.instalar):
-                installer(filename)
-            composicao.instalar_banco(filename)
+            from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+            preparar_esquema_compartilhado(filename)
             pid = ext.cadastrar(filename, 'Responsible',
                                 'responsible@example.invalid', 'Password12345')
             cad9.definir_admin(filename, pid, True)
@@ -207,11 +203,8 @@ class ClosingEffectParity(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='os_effect_parity_')
         self.addCleanup(self.temp.cleanup)
         self.db = str(Path(self.temp.name) / 'effects.sqlite')
-        banco.criar_banco(self.db)
-        for installer in (ext.instalar, cad9.instalar, aten.instalar,
-                          fluxo.instalar, estoque.instalar, prod.instalar):
-            installer(self.db)
-        composicao.instalar_banco(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid = ext.cadastrar(self.db, 'Admin', 'effect@example.invalid',
                                   'Password12345')
         cad9.definir_admin(self.db, self.pid, True)

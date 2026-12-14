@@ -36,8 +36,8 @@ class LocalServiceClientTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='app_service_')
         self.db = Path(self.tmp.name) / 'teste.db'
         banco.criar_banco(self.db)
-        ext.instalar(self.db)
-        cad9.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         from officina.application.object_policy import Principal
         pid = ext.cadastrar(self.db, 'Fixture creator',
                             'app-service-fixture@invalid.test', 'Pass12345678')
@@ -313,15 +313,8 @@ class DesktopApiTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='desktop_api_')
         self.db = str(Path(self.tmp.name) / 'api.db')
         banco.criar_banco(self.db)
-        ext.instalar(self.db)
-        fluxo_os.instalar(self.db)
-        atendimento_os.instalar(self.db)
-        cad9.instalar(self.db)
-        estoque_materiais.instalar(self.db)
-        catalogo_servicos.instalar(self.db)
-        empresa_financeiro.instalar(self.db)
-        composicao.instalar()
-        composicao.instalar_banco(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         investidor = self.service_prestador()
         self.admin_id = investidor['id']
         self.server = api_server.start(self.db, '127.0.0.1', 0)

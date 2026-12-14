@@ -33,8 +33,8 @@ class FinanceiroVencimentoTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='autoseg_venc_')
         self.db = str(Path(self.tmp.name) / 'teste.db')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        fluxo_os.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.a = ext.cadastrar(
             self.db, 'Técnico A', 'a@example.org', 'senha-teste-a!')
         self.b = ext.cadastrar(

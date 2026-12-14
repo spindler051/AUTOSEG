@@ -6,8 +6,6 @@ import unittest
 from pathlib import Path
 
 from officina.core import banco
-from officina.core import cadastros_v9
-from officina.core import fluxo_os
 from officina.core import portal_negocios as neg
 from officina.core import prestadores_ext as ext
 from flavors.autoseg.modules import texto_os
@@ -56,10 +54,8 @@ class TextoOsPersistenceTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='texto_os_db_')
         self.db = Path(self.tmp.name) / 'teste.db'
-        banco.criar_banco(self.db)
-        ext.instalar(self.db)
-        fluxo_os.instalar(self.db)
-        cadastros_v9.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid = ext.cadastrar(
             self.db, 'Técnico A', 'a@example.org', 'senha-teste-a!')
         with ext.db(self.db) as c:

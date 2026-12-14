@@ -14,7 +14,6 @@ from officina.application import work_item_access as access
 from officina.core import cadastros_v9 as cad, fluxo_os
 from officina.core import portal_negocios as neg
 from officina.core import prestadores_ext as ext
-from officina.core.banco import criar_banco
 
 
 def _edit_with_writer_lock(db, customer, pid, principal, signal):
@@ -70,10 +69,8 @@ class CustomerWriterTransactionTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix='a5b_customer_')
         self.addCleanup(tmp.cleanup)
         self.db = str(Path(tmp.name) / 'test.db')
-        criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
-        fluxo_os.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.owner = ext.cadastrar(self.db,'A5b owner','a5b-owner@invalid.test','Pass12345678')
         self.other = ext.cadastrar(self.db,'A5b unrelated','a5b-other@invalid.test','Pass12345678')
         self.admin = ext.cadastrar(self.db,'A5b admin','a5b-admin@invalid.test','Pass12345678')
@@ -84,7 +81,6 @@ class CustomerWriterTransactionTest(unittest.TestCase):
                                    (self.customer,)).lastrowid
             c.execute('INSERT INTO os_responsaveis(os_id,prestador_id,assumido_em) VALUES(?,?,?)',
                       (self.os_id,self.owner,ext.agora()))
-            neg.criar_auditoria(c)
         self.owner_actor = Principal(self.owner,'employee',organization_id='autoseg',provider_id=self.owner)
         self.other_actor = Principal(self.other,'employee',organization_id='autoseg',provider_id=self.other)
         self.admin_actor = Principal(self.admin,'admin',organization_id='autoseg',provider_id=self.admin)

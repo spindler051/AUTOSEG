@@ -21,9 +21,8 @@ class CloseGateHTTPTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db=str(Path(self.tmp.name)/'db.sqlite')
         criar_banco(self.db)
-        for install in (ext.instalar,fluxo_os.instalar,atendimento_os.instalar,
-                        cadastros_v9.instalar,produtividade_os.instalar):
-            install(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pid=ext.cadastrar(self.db,'Worker','worker@example.invalid','valid-password')
         self.admin=ext.cadastrar(self.db,'Admin','admin@example.invalid','valid-password')
         cadastros_v9.definir_admin(self.db,self.admin,True)

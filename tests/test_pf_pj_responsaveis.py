@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from officina.core.banco import criar_banco, proximo_numero_os
+from officina.core.banco import proximo_numero_os
 from officina.core import atendimento_os
 from officina.core import fluxo_os
 from officina.core import cadastros_v9 as cad
@@ -16,8 +16,8 @@ class PF_PJ(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix='autosseg_pf_pj_')
         self.db=str(Path(self.tmp.name)/'base.db')
-        criar_banco(self.db);ext.instalar(self.db);fluxo_os.instalar(self.db)
-        atendimento_os.instalar(self.db);cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.pfs=[]
         for nome,base in (('Pessoa Responsável A','987611120'),('Pessoa Moradora B','987611121'),
                           ('Pessoa Gestora C','987611122')):

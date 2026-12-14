@@ -1,3 +1,27 @@
+## PC-A2 — public service catalog schema v2 (DEV)
+
+- Added the additive public-catalog migration to the canonical AUTOSEG
+  schema owner. Catalogue publication defaults OFF; legacy prices are not
+  interpreted as public fixed prices.
+- Added option groups, options, singleton publication settings, settings audit,
+  public request snapshots and request events with the specified constraints,
+  indexes and foreign-key actions.
+- DDL and the OFF settings seed run atomically; schema version 2 is recorded
+  only after the migration completes. No public UI, route or request intake
+  was added.
+
+## PC-A1 — canonical schema startup (DEV)
+
+- Added the AUTOSEG flavor schema owner with a forward-only SQLite
+  `PRAGMA user_version` ledger. The version is committed only after core and
+  flavor schema installers complete.
+- Consolidated server, API and GTK startup on that owner; portal/API listeners
+  now fail closed unless callers explicitly prepare the database.
+- Removed runtime schema installation from catalogue, stock, OS, PJ request and
+  portal audit service paths. Updated direct HTTP test fixtures and aligned
+  development CI/version checks with the `dev` branch.
+- No public catalogue routes or public catalogue switch were added.
+
 ## Security procedure — 2026-12-09
 
 - Documented the current security posture, known gaps, daily/weekly/monthly

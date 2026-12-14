@@ -4,14 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from officina.core import atendimento_os
-from officina.core import banco
 from officina.core import cadastros_v9
-from officina.core import composicao
-from officina.core import estoque_materiais
 from officina.core import fluxo_os
 from officina.core import prestadores_ext as ext
-from officina.core import produtividade_os
 from officina.application.contracts import OSInput
 from officina.application.local_service import LocalService
 from officina.application.object_policy import Principal
@@ -21,12 +16,8 @@ class OSWriteTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='os_write_')
         self.db = Path(self.tmp.name) / 'teste.db'
-        banco.criar_banco(self.db)
-        for modulo in (ext, fluxo_os, atendimento_os, cadastros_v9,
-                       estoque_materiais, produtividade_os):
-            modulo.instalar(self.db)
-        composicao.instalar()
-        composicao.instalar_banco(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         pid = ext.cadastrar(self.db, 'Local admin', 'admin-os@test.invalid', 'Password12345')
         cadastros_v9.definir_admin(self.db, pid, True)
         self.actor = Principal(pid, 'admin', organization_id='autoseg',provider_id=pid)

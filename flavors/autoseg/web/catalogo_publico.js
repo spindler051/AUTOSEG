@@ -1,0 +1,321 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'autoseg.public-catalogue.cart.v1';
+  const MAX_LINES = 50;
+
+  const THEME_KEY = 'autoseg.public-catalogue.theme.v1';
+  const THEME_ORDER = ['auto', 'claro', 'escuro'];
+
+  initPublicTheme();
+
+  function applyPublicTheme(preference) {
+    const root = document.documentElement;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const dark = preference === 'escuro' ||
+      (preference === 'auto' && media.matches);
+    root.dataset.preferenciaTema = preference;
+    root.dataset.tema = dark ? 'escuro' : 'claro';
+    for (const button of document.querySelectorAll('[data-public-theme]')) {
+      const label = button.querySelector('[data-public-theme-label]');
+      const text = preference === 'auto' ? 'Auto' :
+        (preference === 'claro' ? 'Claro' : 'Escuro');
+      if (label) label.textContent = text;
+      button.setAttribute('aria-label', `Tema: ${text}. Clique para alternar.`);
+      button.setAttribute('title', `Tema: ${text}`);
+    }
+  }
+
+  function initPublicTheme() {
+    const root = document.documentElement;
+    let preference = root.dataset.preferenciaTema || root.dataset.tema || 'auto';
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'auto' || saved === 'claro' || saved === 'escuro') {
+        preference = saved;
+      }
+    } catch (_error) {}
+    applyPublicTheme(preference);
+    for (const button of document.querySelectorAll('[data-public-theme]')) {
+      button.addEventListener('click', () => {
+        const current = root.dataset.preferenciaTema || 'auto';
+        const index = THEME_ORDER.indexOf(current);
+        const next = THEME_ORDER[(index + 1) % THEME_ORDER.length];
+        try { localStorage.setItem(THEME_KEY, next); } catch (_error) {}
+        applyPublicTheme(next);
+      });
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemThemeChange = () => {
+      if ((root.dataset.preferenciaTema || 'auto') === 'auto') {
+        applyPublicTheme('auto');
+      }
+    };
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onSystemThemeChange);
+    } else if (typeof media.addListener === 'function') {
+      media.addListener(onSystemThemeChange);
+    }
+  }
+
+  function readCart() {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]');
+      if (!Array.isArray(parsed)) return [];
+      return parsed.slice(0, MAX_LINES).filter((item) => item &&
+        Number.isInteger(Number(item.serviceId)) &&
+        typeof item.name === 'string' &&
+        (item.mode === 'fixo' || item.mode === 'orcamento') &&
+        Number.isInteger(Number(item.quantity)) &&
+        Number.isInteger(Number(item.minQuantity)) &&
+        Number.isInteger(Number(item.maxQuantity)));
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  function writeCart(items) {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_LINES)));
+      return true;
+    } catch (_error) {
+      window.alert('Não foi possível guardar a lista nesta aba do navegador.');
+      return false;
+    }
+  }
+
+  function money(cents) {
+    return new Intl.NumberFormat('pt-BR', {
+      style: 'currency', currency: 'BRL'
+    }).format(cents / 100);
+  }
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function selectedGroups(root) {
+    const choices = [];
+    let forceQuote = false;
+    for (const group of root.querySelectorAll('[data-public-group]')) {
+      const label = group.querySelector('legend')?.textContent?.trim() || 'Opção';
+      const required = group.dataset.required === '1';
+      forceQuote = forceQuote || group.dataset.forceQuote === '1';
+      const freeInput = group.querySelector('[data-public-free-input]');
+      if (freeInput) {
+        const value = freeInput.value.trim();
+        if (required && !value) {
+          window.alert(`Preencha: ${label}.`);
+          freeInput.focus();
+          return null;
+        }
+        if (freeInput.dataset.publicFreeInput === 'integer' && value) {
+          const numeric = Number(value);
+          if (!Number.isSafeInteger(numeric) ||
+              (freeInput.min !== '' && numeric < Number(freeInput.min)) ||
+              (freeInput.max !== '' && numeric > Number(freeInput.max))) {
+            window.alert(`Informe um número válido para: ${label}.`);
+            freeInput.focus();
+            return null;
+          }
+        }
+        if (value) choices.push({ group: label, values: [value], additionalCents: 0 });
+        continue;
+      }
+      const selected = Array.from(group.querySelectorAll('[data-public-option]:checked'));
+      if (required && selected.length === 0) {
+        window.alert(`Escolha uma opção em: ${label}.`);
+        group.querySelector('input')?.focus();
+        return null;
+      }
+      const minimum = Number(group.dataset.minChoices || 0);
+      const maximum = Number(group.dataset.maxChoices || 0);
+      if ((minimum > 0 && selected.length < minimum) ||
+          (maximum > 0 && selected.length > maximum)) {
+        window.alert(`Revise as escolhas em: ${label}.`);
+        group.querySelector('input')?.focus();
+        return null;
+      }
+      if (selected.length) {
+        const values = selected.map((input) => ({
+          label: input.parentElement?.querySelector('span')?.textContent?.trim() || '',
+          additionalCents: Number(input.dataset.additionalCents || 0),
+          requiresQuote: input.dataset.requiresQuote === '1'
+        }));
+        choices.push({ group: label, values });
+        if (values.some((value) => value.requiresQuote)) forceQuote = true;
+      }
+    }
+    return { choices, forceQuote };
+  }
+
+  function lineKey(item) {
+    return `${item.serviceId}|${JSON.stringify(item.choices || [])}`;
+  }
+
+  function updateCount(items) {
+    const count = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    for (const element of document.querySelectorAll('.pub-cart-count')) {
+      element.textContent = count ? `(${count})` : '';
+    }
+  }
+
+  function addCurrentService(root) {
+    const quantityInput = root.querySelector('#pub-quantity');
+    const min = Number(root.dataset.quantityMin);
+    const max = Number(root.dataset.quantityMax);
+    const quantity = Number(quantityInput?.value);
+    if (!Number.isSafeInteger(quantity) || quantity < min || quantity > max) {
+      window.alert(`A quantidade deve ficar entre ${min} e ${max}.`);
+      quantityInput?.focus();
+      return;
+    }
+    const selected = selectedGroups(root);
+    if (!selected) return;
+    const mode = root.dataset.priceMode;
+    const base = mode === 'fixo' ? Number(root.dataset.basePriceCents) : null;
+    const quoteOnly = mode !== 'fixo' || selected.forceQuote;
+    const extra = selected.choices.reduce((sum, group) => sum +
+      (group.values || []).reduce((part, value) =>
+        part + Number(value.additionalCents || 0), 0), 0);
+    const item = {
+      serviceId: Number(root.dataset.serviceId),
+      name: root.dataset.serviceName || 'Serviço',
+      category: root.dataset.category || '',
+      mode: quoteOnly ? 'orcamento' : 'fixo',
+      baseCents: quoteOnly ? null : base,
+      additionalCents: quoteOnly ? 0 : extra,
+      unit: root.dataset.unit || 'un',
+      quantity,
+      minQuantity: min,
+      maxQuantity: max,
+      choices: selected.choices
+    };
+    if (item.mode === 'fixo' && (!Number.isSafeInteger(item.baseCents) || item.baseCents < 0)) {
+      window.alert('O valor deste serviço não está disponível.');
+      return;
+    }
+    const items = readCart();
+    const key = lineKey(item);
+    const existing = items.find((line) => lineKey(line) === key);
+    if (existing) {
+      existing.quantity = Math.min(max, Number(existing.quantity) + quantity);
+    } else if (items.length < MAX_LINES) {
+      items.push(item);
+    } else {
+      window.alert('O carrinho atingiu o limite de itens.');
+      return;
+    }
+    if (writeCart(items)) {
+      updateCount(items);
+      window.alert('Item adicionado ao carrinho desta aba.');
+    }
+  }
+
+  function renderCart(root) {
+    const items = readCart();
+    root.replaceChildren();
+    if (!items.length) {
+      const empty = node('div', 'pub-cart-empty');
+      empty.append(node('h3', '', 'Seu carrinho está vazio'));
+      empty.append(node('p', '', 'Escolha um serviço para montar sua lista de interesse.'));
+      const link = node('a', 'pub-button', 'Ver serviços');
+      link.href = '/servicos';
+      empty.append(link);
+      root.append(empty);
+      updateCount(items);
+      return;
+    }
+
+    const lines = node('div', 'pub-cart-lines');
+    let knownSubtotal = 0;
+    let hasQuoteOnly = false;
+    items.forEach((item, index) => {
+      const article = node('article', 'pub-cart-line');
+      const details = node('div');
+      details.append(node('h3', '', item.name));
+      if (item.category) details.append(node('p', '', item.category));
+      for (const group of item.choices || []) {
+        const selected = (group.values || []).map((value) =>
+          typeof value === 'string' ? value : value.label).filter(Boolean).join(', ');
+        if (selected) details.append(node('p', '', `${group.group}: ${selected}`));
+      }
+      const quoteOnly = item.mode !== 'fixo';
+      const unitCents = Number(item.baseCents || 0) + Number(item.additionalCents || 0);
+      if (quoteOnly) {
+        hasQuoteOnly = true;
+        details.append(node('p', 'pub-price', 'Sob orçamento'));
+      } else {
+        knownSubtotal += unitCents * Number(item.quantity);
+        details.append(node('p', 'pub-price', `${money(unitCents)} / ${item.unit}`));
+      }
+      const controls = node('div', 'pub-cart-controls');
+      const quantity = document.createElement('input');
+      quantity.type = 'number';
+      quantity.step = '1';
+      quantity.min = String(item.minQuantity);
+      quantity.max = String(item.maxQuantity);
+      quantity.value = String(item.quantity);
+      quantity.setAttribute('aria-label', `Quantidade de ${item.name}`);
+      quantity.addEventListener('change', () => {
+        const next = Number(quantity.value);
+        if (!Number.isSafeInteger(next) || next < Number(item.minQuantity) ||
+            next > Number(item.maxQuantity)) {
+          quantity.value = String(item.quantity);
+          window.alert(`A quantidade deve ficar entre ${item.minQuantity} e ${item.maxQuantity}.`);
+          return;
+        }
+        const latest = readCart();
+        if (latest[index]) {
+          latest[index].quantity = next;
+          if (writeCart(latest)) renderCart(root);
+        }
+      });
+      controls.append(quantity);
+      const remove = node('button', 'pub-remove', 'Remover');
+      remove.type = 'button';
+      remove.addEventListener('click', () => {
+        const latest = readCart();
+        latest.splice(index, 1);
+        if (writeCart(latest)) renderCart(root);
+      });
+      controls.append(remove);
+      article.append(details, controls);
+      lines.append(article);
+    });
+    root.append(lines);
+
+    const summary = node('section', 'pub-cart-summary');
+    summary.append(node('h3', '', hasQuoteOnly ? 'Subtotal conhecido' : 'Subtotal previsto'));
+    summary.append(node('strong', '', money(knownSubtotal)));
+    if (hasQuoteOnly) {
+      summary.append(node('p', '', 'Os itens sob orçamento não estão incluídos neste subtotal. '
+        + 'Não há um total final calculado para esta seleção.'));
+    } else {
+      summary.append(node('p', '', 'Este valor é uma referência dos itens com preço fixo, '
+        + 'não uma cobrança ou confirmação de pedido.'));
+    }
+    root.append(summary);
+    updateCount(items);
+  }
+
+  function init() {
+    const service = document.querySelector('[data-public-service-form]');
+    const addButton = document.querySelector('[data-public-add]');
+    if (service && addButton) {
+      addButton.addEventListener('click', () => addCurrentService(service));
+    }
+    const cartRoot = document.querySelector('[data-public-cart]');
+    if (cartRoot) renderCart(cartRoot);
+    updateCount(readCart());
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+  } else {
+    init();
+  }
+})();

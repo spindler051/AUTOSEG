@@ -10,12 +10,9 @@ from pathlib import Path
 
 from officina.application.object_policy import Principal
 from officina.core import os_effect_outbox as outbox
-from officina.core import atendimento_os as aten
-from officina.core import cadastros_v9 as cad9
 from officina.core import fluxo_os as fluxo
 from officina.core import prestadores_ext as ext
 from officina.core import portal_negocios as neg
-from officina.core.banco import criar_banco
 from flavors.autoseg.modules import gmail_service
 class GmailIntegracao(unittest.TestCase):
     def setUp(self):
@@ -28,11 +25,8 @@ class GmailIntegracao(unittest.TestCase):
         ext.NOTAS = self.dir / 'notas_fiscais'
         for pasta in (ext.RELATORIOS, ext.ANEXOS, ext.RASCUNHOS, ext.NOTAS):
             pasta.mkdir(parents=True, exist_ok=True)
-        criar_banco(self.banco)
-        for modulo in (ext, fluxo, aten, cad9):
-            modulo.instalar(self.banco)
-        from officina.core import produtividade_os as prod
-        prod.instalar(self.banco)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.banco)
         outbox.install(self.banco)
         self.env_anterior = os.environ.get('AUTOSEG_GMAIL_DESATIVADO')
 

@@ -52,10 +52,8 @@ class AdminParityTest(unittest.TestCase):
         os.environ['AUTOSEG_BASE'] = self.tmp.name
         self.db = str(Path(self.tmp.name) / 'parity.db')
         criar_banco(self.db)
-        for module in (ext, fluxo, aten, cad9, estoque, catalogo, empresa):
-            module.instalar(self.db)
-        composicao.instalar()
-        composicao.instalar_banco(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         self.admin = ext.cadastrar(
             self.db, 'Admin Paridade', 'admin.paridade@example.invalid',
             'senha-admin-123')

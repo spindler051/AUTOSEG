@@ -1,0 +1,1112 @@
+"""Read-only public catalogue pages for AUTOSEG.
+
+This module deliberately contains no schema management and no write paths.  It
+uses only SELECT statements against the public catalogue contract supplied by
+its owning migration.
+"""
+from __future__ import annotations
+
+import html
+import re
+from pathlib import Path
+from typing import Any
+
+from officina.core import catalogo_servicos as catalogo
+from officina.core import prestadores_ext as ext
+
+
+PUBLIC_PATHS = frozenset(('/', '/servicos', '/carrinho'))
+_DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
+_ASSET_PATH = '/static/catalogo_publico.js'
+
+# Exact, same-origin image allowlist.  Do not turn this into a generic static
+# file handler: only the original AUTOSEG category photographs are public.
+_PUBLIC_IMAGES = {
+    '/catalogo-publico/portoes-eletronicos.jpg': ('portoes-eletronicos.jpg', 'image/jpeg'),
+    '/catalogo-publico/interfones.png': ('interfones.png', 'image/png'),
+    '/catalogo-publico/cerca-eletrica.png': ('cerca-eletrica.png', 'image/png'),
+    '/catalogo-publico/cftv.jpg': ('cftv.jpg', 'image/jpeg'),
+    '/catalogo-publico/alarmes.jpg': ('alarmes.jpg', 'image/jpeg'),
+    '/catalogo-publico/portas-automaticas.jpg': ('portas-automaticas.jpg', 'image/jpeg'),
+}
+
+
+def is_detail_path(path: str) -> bool:
+    return _DETAIL_PATH.fullmatch(path) is not None
+
+
+def is_public_path(path: str) -> bool:
+    return path in PUBLIC_PATHS or is_detail_path(path) or path in _PUBLIC_IMAGES
+
+
+def switch_enabled(banco: str) -> bool:
+    """The database switch is fail-closed; missing or malformed means OFF."""
+    try:
+        with ext.db(banco) as connection:
+            row = connection.execute(
+                'SELECT enabled FROM public_catalog_settings WHERE id=1'
+            ).fetchone()
+        return bool(row is not None and type(row['enabled']) is int
+                    and row['enabled'] == 1)
+    except Exception:
+        return False
+
+
+def _public_groups(connection, service_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    if not service_ids:
+        return {}
+    markers = ','.join('?' for _ in service_ids)
+    group_rows = connection.execute(
+        f'''SELECT id, service_id, key, label, kind, required,
+                   min_choices, max_choices, max_characters, min_integer,
+                   max_integer, force_quote
+              FROM service_option_groups
+             WHERE active=1 AND service_id IN ({markers})
+             ORDER BY sort_order, id''', service_ids
+    ).fetchall()
+    groups: dict[int, list[dict[str, Any]]] = {ident: [] for ident in service_ids}
+    group_ids = [int(row['id']) for row in group_rows]
+    option_map: dict[int, list[dict[str, Any]]] = {ident: [] for ident in group_ids}
+    if group_ids:
+        group_markers = ','.join('?' for _ in group_ids)
+        option_rows = connection.execute(
+            f'''SELECT id, group_id, key, label, additional_cents,
+                       requires_quote
+                  FROM service_options
+                 WHERE active=1 AND group_id IN ({group_markers})
+                 ORDER BY sort_order, id''', group_ids
+        ).fetchall()
+        for option in option_rows:
+            try:
+                option_map[int(option['group_id'])].append({
+                    'id': int(option['id']),
+                    'key': str(option['key'] or ''),
+                    'label': str(option['label'] or ''),
+                    'additional_cents': int(option['additional_cents'] or 0),
+                    'requires_quote': bool(option['requires_quote']),
+                })
+            except (TypeError, ValueError):
+                continue
+    for row in group_rows:
+        try:
+            group_id = int(row['id'])
+            service_id = int(row['service_id'])
+            kind = str(row['kind'] or '')
+            if kind not in ('unica', 'multipla', 'texto', 'inteiro'):
+                continue
+            groups.setdefault(service_id, []).append({
+                'id': group_id,
+                'key': str(row['key'] or ''),
+                'label': str(row['label'] or ''),
+                'type': kind,
+                'required': bool(row['required']),
+                'min_choices': int(row['min_choices'] or 0),
+                'max_choices': int(row['max_choices'] or 0),
+                'max_characters': int(row['max_characters'] or 0),
+                'min_integer': (int(row['min_integer'])
+                                if row['min_integer'] is not None else None),
+                'max_integer': (int(row['max_integer'])
+                                if row['max_integer'] is not None else None),
+                'force_quote': bool(row['force_quote']),
+                'options': option_map.get(group_id, []),
+            })
+        except (TypeError, ValueError):
+            continue
+    return groups
+
+
+def public_services(banco: str, identifier: int | None = None) -> list[dict[str, Any]]:
+    """Return only active, published rows and their active public options."""
+    try:
+        with ext.db(banco) as connection:
+            if identifier is None:
+                rows = connection.execute(
+                    '''SELECT id, nome, ativo, published, public_category,
+                              public_price_mode, quantity_unit,
+                              min_quantity, max_quantity, public_order
+                         FROM catalogo_servicos
+                        WHERE ativo=1 AND published=1
+                        ORDER BY public_order, nome COLLATE NOCASE, id
+                        LIMIT 250'''
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    '''SELECT id, nome, ativo, published, public_category,
+                              public_price_mode, quantity_unit,
+                              min_quantity, max_quantity, public_order
+                         FROM catalogo_servicos
+                        WHERE ativo=1 AND published=1 AND id=?
+                        LIMIT 1''', (int(identifier),)
+                ).fetchall()
+            ids = [int(row['id']) for row in rows]
+            groups = _public_groups(connection, ids)
+        services = []
+        for row in rows:
+            try:
+                service_id = int(row['id'])
+                mode = str(row['public_price_mode'] or '')
+                minimum = int(row['min_quantity'])
+                maximum = int(row['max_quantity'])
+                if (mode not in ('fixo', 'orcamento') or minimum < 1
+                        or maximum < minimum or maximum > 10000):
+                    continue
+                price_cents = None
+                if mode == 'fixo':
+                    # This is the existing server-side catalogue calculation.
+                    # The browser receives its result, never a submitted price.
+                    quote = catalogo.valores_orcamento(banco, service_id, 1)
+                    price_cents = int(quote['total'])
+                    if price_cents < 0:
+                        continue
+                services.append({
+                    'id': service_id,
+                    'name': str(row['nome'] or ''),
+                    'category': str(row['public_category'] or '').strip(),
+                    'mode': mode,
+                    'unit': str(row['quantity_unit'] or 'un').strip() or 'un',
+                    'min_quantity': minimum,
+                    'max_quantity': maximum,
+                    'price_cents': price_cents,
+                    'groups': groups.get(service_id, []),
+                })
+            except (KeyError, TypeError, ValueError, ArithmeticError):
+                # Malformed catalogue rows are not exposed as public content.
+                continue
+        return services
+    except Exception:
+        # Step 2 owns the schema.  An absent/unreadable contract exposes no data.
+        return []
+
+
+def _e(value: Any) -> str:
+    return html.escape(str(value if value is not None else ''), quote=True)
+
+
+def _money(cents: int | None) -> str:
+    return 'Sob orçamento' if cents is None else catalogo.reais(int(cents))
+
+
+_LOGO_PATH = (Path(__file__).resolve().parent.parent / 'branding'
+              / 'autoseg-logo.svg')
+
+
+def _logo_svg() -> str:
+    """Load the repository-owned wordmark and theme only its white AUTO group."""
+    try:
+        markup = _LOGO_PATH.read_text(encoding='utf-8')
+        start = markup.find('<svg')
+        end = markup.rfind('</svg>')
+        if start < 0 or end < start:
+            raise ValueError('invalid logo SVG')
+        markup = markup[start:end + len('</svg>')]
+        markup = re.sub(r'viewBox="[^"]+"', 'viewBox="16 21 480 102"',
+                        markup, count=1)
+        def theme_auto_group(match: re.Match[str]) -> str:
+            tag = match.group(0)
+            return re.sub(r'\bfill="[^"]+"',
+                          'fill="var(--pub-logo-auto)"', tag, count=1)
+
+        # SVG authoring tools commonly put each attribute on its own line.
+        # Match the complete group start tag, not a single-line attribute order.
+        markup, replacements = re.subn(
+            r'<g\b(?=[^>]*\bid="auto")[^>]*>',
+            theme_auto_group, markup, count=1, flags=re.S)
+        if replacements != 1 or 'var(--pub-logo-auto)' not in markup:
+            raise ValueError('AUTO logo group was not found')
+        return markup
+    except (OSError, ValueError):
+        return '<img src="/logo.png" alt="AUTOSEG — Automação e Segurança">'
+
+
+_STYLE = r'''
+<style>
+body.ui-app main:has(.public-site) { background: #12110f; }
+html[data-tema="claro"] body.ui-app main:has(.public-site) { background: #f5f2ea; }
+body.ui-app .public-site {
+  --pub-bg: #12110f;
+  --pub-surface: #1b1a17;
+  --pub-surface-raised: #23211d;
+  --pub-ink: #f3f0e8;
+  --pub-muted: #bcb5a8;
+  --pub-line: #403d36;
+  --pub-accent: #ffd400;
+  --pub-accent-ink: #17140a;
+  --pub-input: #12110f;
+  --pub-note: #2a2416;
+  --pub-note-ink: #f4e7bc;
+  --pub-danger: #e7a19a;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 4px 0 42px;
+  color: var(--pub-ink);
+  font-family: var(--u-font, "Avenir Next", "Segoe UI", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.55;
+}
+html[data-tema="claro"] body.ui-app .public-site {
+  --pub-bg: #f5f2ea;
+  --pub-surface: #fffefa;
+  --pub-surface-raised: #efebe1;
+  --pub-ink: #201e19;
+  --pub-muted: #625e55;
+  --pub-line: #d9d2c5;
+  --pub-accent: #e3bd00;
+  --pub-accent-ink: #17140a;
+  --pub-input: #fffefa;
+  --pub-note: #fff6d9;
+  --pub-note-ink: #594600;
+  --pub-danger: #9a3f37;
+}
+body.ui-app .public-site,
+body.ui-app .public-site * { box-sizing: border-box; }
+body.ui-app .public-site h1,
+body.ui-app .public-site h2,
+body.ui-app .public-site h3,
+body.ui-app .public-site h4 {
+  color: var(--pub-ink);
+  font-family: var(--u-font, "Avenir Next", "Segoe UI", system-ui, sans-serif);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  text-transform: none;
+}
+body.ui-app .public-site h1 { margin: 0; font-size: clamp(34px, 5.2vw, 58px); line-height: 1.04; }
+body.ui-app .public-site h2 { margin: 0; font-size: clamp(24px, 3vw, 34px); line-height: 1.12; }
+body.ui-app .public-site h3 { margin: 0; font-size: 18px; line-height: 1.3; }
+body.ui-app .public-site p { margin: 0; color: var(--pub-muted); line-height: 1.65; }
+body.ui-app .public-site a { color: inherit; text-decoration: none; }
+body.ui-app .public-site a:hover { color: var(--pub-ink); }
+body.ui-app .public-site :focus-visible {
+  outline: 3px solid var(--pub-accent);
+  outline-offset: 3px;
+}
+
+
+.pub-nav { display: block; min-height: 0; margin: 0 0 28px; padding: 10px 0 14px; border-bottom: 1px solid var(--pub-line); }
+.pub-nav-main { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 18px; }
+.pub-brand { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 0; min-height: 42px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; }
+.pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; }
+.pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+body.ui-app .public-site .pub-nav-actions a,
+body.ui-app .public-site .pub-nav-categories a,
+body.ui-app .public-site .pub-theme-toggle {
+  display: inline-flex; min-height: 39px; align-items: center; justify-content: center;
+  gap: 7px; padding: 8px 12px; border: 1px solid var(--pub-line);
+  border-radius: 9px; background: transparent; color: var(--pub-muted);
+  font: 650 13px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+body.ui-app .public-site .pub-nav-actions a:hover,
+body.ui-app .public-site .pub-nav-actions a.pub-nav-current,
+body.ui-app .public-site .pub-nav-categories a:hover,
+body.ui-app .public-site .pub-theme-toggle:hover {
+  border-color: var(--pub-line); background: var(--pub-surface); color: var(--pub-ink);
+}
+body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 76px; }
+.pub-nav-categories { display: flex; min-height: 42px; align-items: center; justify-content: center; gap: 7px; overflow-x: auto; padding: 7px 2px 0; scrollbar-width: none; }
+.pub-nav-categories::-webkit-scrollbar { display: none; }
+.pub-mobile-tabs { display: none; }
+.pub-cart-count { color: var(--pub-accent); font-variant-numeric: tabular-nums; }
+
+.pub-benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; }
+.pub-benefit { display: flex; min-height: 102px; align-items: center; gap: 15px; padding: 17px; border: 1px solid var(--pub-line); border-radius: 13px; background: var(--pub-surface); box-shadow: 0 5px 15px rgba(25,22,13,.035); }
+.pub-benefit-icon { display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center; border-radius: 13px; background: rgba(255,212,0,.15); color: #9a7900; }
+.pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
+.pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
+.pub-footer { margin: 54px 0 0 !important; border-top: 1px solid var(--pub-line); background: var(--pub-surface); border-radius: 0 0 16px 16px; text-align: left; }
+.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(0, 2.3fr); gap: 28px; padding: 16px 26px 13px; }
+.pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
+.pub-footer-brand p { max-width: 42ch; margin: 8px 0 0; color: var(--pub-muted); font-size: 10.5px; line-height: 1.4; }
+.pub-footer-contact { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 9px 0 0; }
+.pub-footer-contact span, .pub-footer-contact a { display: flex; align-items: center; gap: 7px; color: var(--pub-muted); font-size: 10px; line-height: 1.3; }
+.pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.pub-footer-col h3 { margin: 0 0 7px; color: var(--pub-ink); font: 750 9px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
+.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 6px; color: var(--pub-muted); font-size: 11px; line-height: 1.3; }
+.pub-footer-col a:hover { color: var(--pub-ink); }
+.pub-footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 7px 26px 10px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 9px; }
+body.ui-app .public-site .pub-brand { --pub-logo-auto: #fff; }
+html[data-tema="claro"] body.ui-app .public-site .pub-brand,
+html[data-tema="claro"] body.ui-app .public-site .pub-footer-brand-mark { --pub-logo-auto: #17140a; }
+
+.pub-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 72px;
+  margin: 0 0 28px;
+  padding: 10px 0 16px;
+  border-bottom: 1px solid var(--pub-line);
+}
+.pub-brand {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #34312a;
+  border-radius: 7px;
+  background: #0b0b0a;
+}
+.pub-brand img { display: block; width: 142px; max-width: 100%; height: auto; }
+.pub-nav-links { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+body.ui-app .public-site .pub-nav a:not(.pub-brand) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--pub-muted);
+  font-size: 13px;
+  font-weight: 650;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+body.ui-app .public-site .pub-nav a:not(.pub-brand):hover,
+body.ui-app .public-site .pub-nav a.pub-nav-current {
+  border-color: var(--pub-line);
+  background: var(--pub-surface);
+  color: var(--pub-ink);
+}
+.pub-nav .pub-cart-count { color: var(--pub-accent); font-variant-numeric: tabular-nums; }
+
+.pub-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(260px, .9fr);
+  align-items: center;
+  gap: clamp(26px, 5vw, 70px);
+  min-height: 360px;
+  overflow: hidden;
+  padding: clamp(30px, 5vw, 62px);
+  border: 1px solid #34312a;
+  border-radius: 10px;
+  background: #0c0c0b;
+  color: #f3f0e8;
+}
+.pub-hero::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  background: var(--pub-accent);
+  content: "";
+}
+.pub-hero-copy, .pub-hero-visual { position: relative; min-width: 0; }
+body.ui-app .public-site .pub-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 18px;
+  color: var(--pub-accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.pub-kicker::before { width: 20px; height: 2px; background: currentColor; content: ""; }
+body.ui-app .public-site .pub-hero h1,
+body.ui-app .public-site .pub-hero h2 { max-width: 14ch; margin: 0 0 18px; color: #f5f2ea; font-size: clamp(35px, 5vw, 58px); line-height: 1.02; }
+body.ui-app .public-site .pub-hero p:not(.pub-kicker) { max-width: 54ch; color: #c6c0b4; font-size: 15px; line-height: 1.75; }
+.pub-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 27px; }
+body.ui-app .public-site .pub-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  margin: 0;
+  padding: 11px 17px;
+  border: 1px solid var(--pub-accent);
+  border-radius: 6px;
+  background: var(--pub-accent);
+  color: var(--pub-accent-ink);
+  font: 750 13px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
+  text-decoration: none;
+  white-space: normal;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+body.ui-app .public-site .pub-button:hover { border-color: #ffe45c; background: #ffe45c; color: #17140a; transform: translateY(-1px); }
+body.ui-app .public-site .pub-button.secondary {
+  border-color: #5a554a;
+  background: transparent;
+  color: var(--pub-ink);
+}
+body.ui-app .public-site .pub-hero .pub-button.secondary { color: #f1ede4; }
+body.ui-app .public-site .pub-button.secondary:hover { border-color: var(--pub-accent); background: rgba(255,212,0,.08); color: #fff; }
+.pub-hero-visual {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 245px;
+  padding: 24px;
+  border: 1px solid #36332d;
+  border-radius: 7px;
+  background:
+    linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px),
+    #141310;
+  background-size: 30px 30px;
+}
+.pub-hero-visual img { display: block; width: min(100%, 270px); height: auto; margin: 0 auto 20px; }
+.pub-hero-visual-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid #39352d; color: #c6c0b4; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.pub-hero-visual-caption span:last-child { color: var(--pub-accent); }
+
+.pub-section { margin: clamp(38px, 5vw, 58px) 0 0; }
+.pub-section-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 18px; }
+.pub-section-head-copy { display: grid; gap: 7px; }
+.pub-section-head-copy p { max-width: 60ch; }
+body.ui-app .public-site .pub-section-head > a { color: var(--pub-ink); font-size: 13px; font-weight: 700; text-decoration: underline; text-decoration-color: var(--pub-accent); text-underline-offset: 5px; }
+.pub-section-index { color: var(--pub-muted); font: 500 11px/1.4 var(--u-mono, ui-monospace, monospace); }
+.pub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pub-family, .pub-card, .pub-panel {
+  min-width: 0;
+  border: 1px solid var(--pub-line);
+  border-radius: 7px;
+  background: var(--pub-surface);
+}
+.pub-family { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+.pub-family-image { display: block; width: 100%; aspect-ratio: 1.72 / 1; height: auto; object-fit: cover; background: var(--pub-surface-raised); }
+.pub-family-copy { display: grid; align-content: start; justify-items: center; gap: 7px; min-height: 108px; padding: 16px 17px 18px; text-align: center; }
+.pub-family-top { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.pub-family-marker { width: 18px; height: 2px; flex: 0 0 18px; background: var(--pub-accent); }
+body.ui-app .public-site .pub-family h3 { font-size: 16px; }
+.pub-family p { max-width: 30ch; font-size: 12px; }
+.pub-card { display: flex; flex-direction: column; min-height: 195px; padding: 20px; gap: 14px; }
+.pub-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pub-category { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.pub-card-number { color: var(--pub-muted); font: 500 11px/1 var(--u-mono, ui-monospace, monospace); }
+body.ui-app .public-site .pub-card h3 { max-width: 24ch; font-size: 19px; }
+.pub-card-foot { display: flex; align-items: end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--pub-line); }
+body.ui-app .public-site .pub-price { display: block; color: var(--pub-accent); font-size: 16px; font-weight: 800; line-height: 1.3; font-variant-numeric: tabular-nums; }
+html[data-tema="claro"] body.ui-app .public-site .pub-price { color: #765d00; }
+.pub-price-caption { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; }
+body.ui-app .public-site .pub-card .pub-button { min-height: 39px; padding: 9px 12px; font-size: 12px; }
+body.ui-app .public-site .pub-card .pub-button.secondary { border-color: var(--pub-line); background: transparent; color: var(--pub-ink); }
+body.ui-app .public-site .pub-card .pub-button.secondary:hover { border-color: var(--pub-accent); background: var(--pub-surface-raised); color: var(--pub-ink); }
+body.ui-app .public-site .pub-note { margin: 16px 0; padding: 13px 15px; border-left: 3px solid var(--pub-accent); border-radius: 0 5px 5px 0; background: var(--pub-note); color: var(--pub-note-ink); font-size: 13px; line-height: 1.6; }
+body.ui-app .public-site .pub-help { margin: 22px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.65; }
+.pub-empty-state { display: grid; justify-items: start; gap: 10px; padding: 30px; border: 1px dashed var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
+.pub-empty-state p { max-width: 58ch; }
+
+.pub-page-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 6px 0 24px; }
+.pub-page-heading-copy { display: grid; gap: 8px; }
+.pub-page-heading-copy p { max-width: 62ch; }
+.pub-page-kpi { display: flex; align-items: center; gap: 9px; padding: 8px 11px; border: 1px solid var(--pub-line); border-radius: 5px; color: var(--pub-muted); font-size: 12px; white-space: nowrap; }
+.pub-page-kpi strong { color: var(--pub-ink); font-variant-numeric: tabular-nums; }
+
+.pub-detail { max-width: 900px; margin: 0 auto; }
+body.ui-app .public-site .pub-breadcrumb { margin: 0 0 18px; color: var(--pub-muted); font-size: 12px; }
+body.ui-app .public-site .pub-breadcrumb a { color: var(--pub-ink); text-decoration: underline; text-decoration-color: var(--pub-accent); text-underline-offset: 4px; }
+.pub-detail-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, .62fr); gap: 26px; align-items: start; }
+.pub-detail-copy { min-width: 0; padding: 26px 0; }
+body.ui-app .public-site .pub-detail-copy h1,
+body.ui-app .public-site .pub-detail-copy h2 { max-width: 19ch; margin: 10px 0 15px; font-size: clamp(31px, 4vw, 46px); line-height: 1.05; }
+.pub-detail-meta { display: flex; gap: 8px; flex-wrap: wrap; color: var(--pub-muted); font-size: 12px; }
+.pub-detail-meta span { display: inline-flex; align-items: center; min-height: 27px; padding: 4px 8px; border: 1px solid var(--pub-line); border-radius: 4px; }
+.pub-detail-summary { position: sticky; top: 20px; padding: 21px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
+.pub-detail-summary-label { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+body.ui-app .public-site .pub-price-large { margin: 8px 0 17px; color: var(--pub-accent); font-size: 26px; font-weight: 850; line-height: 1.2; font-variant-numeric: tabular-nums; }
+html[data-tema="claro"] body.ui-app .public-site .pub-price-large { color: #765d00; }
+.pub-summary-divider { height: 1px; margin: 16px 0; background: var(--pub-line); }
+.pub-quantity-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin: 0; }
+.pub-quantity-row label { display: block; margin-bottom: 7px; color: var(--pub-muted); font-size: 12px; font-weight: 700; }
+body.ui-app .public-site .pub-quantity,
+body.ui-app .public-site .pub-group input[type="text"],
+body.ui-app .public-site .pub-group input[type="number"] {
+  width: 100%;
+  min-height: 45px;
+  padding: 10px 12px;
+  border: 1px solid var(--pub-line);
+  border-radius: 5px;
+  background: var(--pub-input);
+  color: var(--pub-ink);
+  font: 500 14px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
+}
+.pub-quantity-row .pub-quantity { max-width: 125px; }
+.pub-detail-actions { display: grid; gap: 9px; margin-top: 16px; }
+body.ui-app .public-site .pub-detail-actions .pub-button { width: 100%; }
+body.ui-app .public-site .pub-detail-actions .pub-button.secondary { border-color: var(--pub-line); color: var(--pub-ink); }
+.pub-options { margin-top: 26px; }
+.pub-options-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+.pub-options-heading p { font-size: 12px; }
+.pub-group { min-width: 0; margin: 0 0 12px; padding: 17px 18px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
+.pub-group legend { padding: 0 7px; color: var(--pub-ink); font: 700 14px/1.35 var(--u-font, "Segoe UI", system-ui, sans-serif); }
+body.ui-app .public-site .pub-group-required { margin: -1px 0 10px; color: var(--pub-muted); font-size: 11px; }
+.pub-option { display: flex; align-items: flex-start; gap: 11px; margin: 10px 0 0; padding: 10px 11px; border: 1px solid var(--pub-line); border-radius: 5px; color: var(--pub-ink); font-size: 13px; line-height: 1.5; cursor: pointer; }
+.pub-option:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-note); }
+.pub-option input { width: 17px; height: 17px; flex: 0 0 17px; margin: 1px 0 0; accent-color: var(--pub-accent); }
+.pub-option span { min-width: 0; color: var(--pub-ink); }
+.pub-option small { color: var(--pub-muted); font-size: 11px; }
+.pub-group input[type="text"], .pub-group input[type="number"] { max-width: 400px; }
+
+.pub-cart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.pub-cart-empty { display: grid; justify-items: center; gap: 10px; padding: 42px 20px; border: 1px dashed var(--pub-line); border-radius: 7px; background: var(--pub-surface); text-align: center; }
+body.ui-app .public-site .pub-cart-empty h3 { font-size: 20px; }
+.pub-cart-empty p { max-width: 55ch; }
+.pub-cart-lines { display: grid; gap: 9px; }
+.pub-cart-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 18px 20px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
+body.ui-app .public-site .pub-cart-line h3 { margin: 0 0 6px; font-size: 17px; }
+body.ui-app .public-site .pub-cart-line p { margin: 3px 0; font-size: 12px; }
+body.ui-app .public-site .pub-cart-line .pub-price { margin-top: 10px; font-size: 14px; }
+.pub-cart-controls { display: flex; align-items: center; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+body.ui-app .public-site .pub-cart-controls input { width: 82px; min-height: 41px; padding: 8px; border: 1px solid var(--pub-line); border-radius: 5px; background: var(--pub-input); color: var(--pub-ink); font: 600 14px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif); }
+body.ui-app .public-site .pub-remove { min-height: 41px; padding: 8px 11px; border: 1px solid var(--pub-line); border-radius: 5px; background: transparent; color: var(--pub-danger); font: 650 12px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif); cursor: pointer; }
+body.ui-app .public-site .pub-remove:hover { border-color: var(--pub-danger); background: rgba(180,70,60,.08); }
+.pub-cart-summary { display: grid; grid-template-columns: 1fr auto; gap: 9px 20px; align-items: center; padding: 20px; border: 1px solid var(--pub-line); border-left: 4px solid var(--pub-accent); border-radius: 7px; background: var(--pub-surface-raised); }
+body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
+.pub-cart-summary strong { color: var(--pub-ink); font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pub-cart-summary p { grid-column: 1 / -1; max-width: 75ch; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .pub-hero { grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr); gap: 25px; }
+  .pub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pub-detail-shell { grid-template-columns: minmax(0, 1fr) minmax(220px, .72fr); gap: 18px; }
+}
+
+@media (max-width: 620px) {
+  body.ui-app .public-site { padding-bottom: 96px; }
+  .pub-nav { margin-bottom: 18px; padding: 7px 0 10px; }
+  .pub-nav-main { justify-content: center; min-height: 0; }
+  .pub-brand { justify-content: center; min-height: 0; padding: 5px 0 0; transform: translateY(5px); }
+  .pub-brand svg { width: min(280px, 92vw); }
+  .pub-nav-actions, .pub-nav-categories { display: none; }
+  .pub-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .pub-benefit { min-height: 86px; gap: 10px; padding: 12px 11px; border-radius: 11px; }
+  .pub-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; }
+  .pub-benefit-icon svg { width: 21px; height: 21px; }
+  .pub-benefit strong { font-size: 11px; }
+  .pub-benefit small { font-size: 9px; }
+  .pub-footer-inner { grid-template-columns: 1fr; gap: 18px; padding: 18px 16px 14px; }
+  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .pub-footer-bottom { padding: 8px 16px 12px; }
+  .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
+  body.ui-app .public-site .pub-mobile-tabs a { display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px; border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none; }
+  .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  html[data-tema="claro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: #765d00; }
+  html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
+}
+
+@media (max-width: 620px) {
+  body.ui-app .public-site { padding: 0 14px 28px; }
+  .pub-nav { min-height: 0; align-items: center; gap: 10px; margin-bottom: 18px; padding: 8px 0 13px; }
+  .pub-brand { min-height: 38px; padding: 6px 9px; }
+  .pub-brand img { width: 112px; }
+  .pub-nav-links { gap: 3px; }
+  body.ui-app .public-site .pub-nav a:not(.pub-brand) { min-height: 38px; padding: 8px 9px; font-size: 12px; }
+  .pub-hero { grid-template-columns: minmax(0, 1fr); gap: 22px; min-height: 0; padding: 27px 21px 21px 25px; border-radius: 7px; }
+  body.ui-app .public-site .pub-hero h1,
+  body.ui-app .public-site .pub-hero h2 { max-width: 13ch; margin-bottom: 14px; font-size: clamp(36px, 10vw, 47px); }
+  body.ui-app .public-site .pub-hero p:not(.pub-kicker) { font-size: 14px; }
+  .pub-actions { gap: 8px; margin-top: 20px; }
+  body.ui-app .public-site .pub-actions .pub-button { flex: 1 1 150px; }
+  .pub-hero-visual { min-height: 150px; padding: 15px; }
+  .pub-hero-visual img { width: min(78%, 220px); margin-bottom: 12px; }
+  .pub-section { margin-top: 34px; }
+  .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .pub-family-image { aspect-ratio: 1.95 / 1; }
+  .pub-family-copy { min-height: 0; padding: 14px 15px 16px; }
+  .pub-card { min-height: 0; padding: 17px; gap: 12px; }
+  .pub-card-foot { align-items: center; }
+  .pub-page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 18px; }
+  .pub-page-kpi { width: 100%; justify-content: space-between; }
+  .pub-detail { max-width: none; }
+  .pub-detail-shell { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pub-detail-copy { padding: 8px 0 0; }
+  body.ui-app .public-site .pub-detail-copy h1,
+  body.ui-app .public-site .pub-detail-copy h2 { font-size: 36px; }
+  .pub-detail-summary { position: static; }
+  .pub-options { margin-top: 24px; }
+  .pub-cart-line { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 16px; }
+  .pub-cart-controls { justify-content: flex-start; }
+  .pub-cart-summary { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pub-cart-summary p { grid-column: auto; }
+  .pub-cart-empty { padding: 34px 17px; }
+}
+@media (max-width: 380px) {
+  .pub-nav { align-items: flex-start; flex-direction: column; }
+  .pub-nav-links { width: 100%; justify-content: space-between; }
+  body.ui-app .public-site .pub-nav a:not(.pub-brand) { flex: 1; }
+  .pub-hero { padding-right: 17px; padding-left: 21px; }
+  body.ui-app .public-site .pub-hero h1,
+  body.ui-app .public-site .pub-hero h2 { font-size: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.ui-app .public-site *, body.ui-app .public-site *::before, body.ui-app .public-site *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+/* V2 overrides: placed last to win over legacy shell/public selectors. */
+body.ui-app .public-site { --pub-logo-auto: #fff; }
+html[data-tema="claro"] body.ui-app .public-site { --pub-logo-auto: #17140a; }
+body.ui-app .public-site .pub-hero-visual { --pub-logo-auto: #fff; }
+body.ui-app .public-site .pub-nav {
+  display: block; min-height: 0; margin: 0 0 28px; padding: 10px 0 14px;
+  border-bottom: 1px solid var(--pub-line);
+}
+body.ui-app .public-site .pub-nav-main {
+  display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 18px;
+}
+body.ui-app .public-site .pub-brand {
+  display: inline-flex; align-items: center; justify-content: flex-start;
+  min-width: 0; min-height: 42px; padding: 4px 8px;
+  border: 0; border-radius: 8px; background: transparent;
+}
+body.ui-app .public-site .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; }
+.pub-nav-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+body.ui-app .public-site .pub-nav .pub-nav-actions a,
+body.ui-app .public-site .pub-nav .pub-nav-categories a,
+body.ui-app .public-site .pub-nav .pub-theme-toggle {
+  display: inline-flex; min-height: 39px; align-items: center; justify-content: center;
+  gap: 7px; padding: 8px 12px; border: 1px solid var(--pub-line);
+  border-radius: 9px; background: transparent; color: var(--pub-muted);
+  font: 650 13px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+body.ui-app .public-site .pub-nav .pub-nav-actions a:hover,
+body.ui-app .public-site .pub-nav .pub-nav-actions a.pub-nav-current,
+body.ui-app .public-site .pub-nav .pub-nav-categories a:hover,
+body.ui-app .public-site .pub-nav .pub-theme-toggle:hover {
+  border-color: var(--pub-line); background: var(--pub-surface); color: var(--pub-ink);
+}
+body.ui-app .public-site .pub-nav .pub-theme-toggle { color: var(--pub-ink); min-width: 76px; }
+.pub-nav-categories {
+  display: flex; min-height: 42px; align-items: center; justify-content: center;
+  gap: 7px; overflow-x: auto; padding: 7px 2px 0; scrollbar-width: none;
+}
+.pub-nav-categories::-webkit-scrollbar { display: none; }
+.pub-mobile-tabs { display: none; }
+.pub-cart-count { color: var(--pub-accent); font-variant-numeric: tabular-nums; }
+.pub-benefits { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 16px 0 0; }
+.pub-benefit {
+  display: flex; min-height: 102px; align-items: center; gap: 15px; padding: 17px;
+  border: 1px solid var(--pub-line); border-radius: 13px; background: var(--pub-surface);
+  box-shadow: 0 5px 15px rgba(25,22,13,.035);
+}
+.pub-benefit-icon {
+  display: grid; width: 48px; height: 48px; flex: 0 0 48px; place-items: center;
+  border-radius: 13px; background: rgba(255,212,0,.15); color: #9a7900;
+}
+.pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
+.pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
+body.ui-app .public-site .pub-footer {
+  margin: 54px 0 0 !important; border-top: 1px solid var(--pub-line);
+  background: var(--pub-surface); border-radius: 0 0 16px 16px; text-align: left;
+}
+.pub-footer-inner {
+  display: grid; grid-template-columns: minmax(230px, 1.1fr) minmax(0, 2.3fr);
+  gap: 28px; padding: 16px 26px 13px;
+}
+.pub-footer-brand-mark svg { display: block; width: 136px; height: auto; }
+.pub-footer-brand p { max-width: 42ch; margin: 8px 0 0; color: var(--pub-muted); font-size: 10.5px; line-height: 1.4; }
+.pub-footer-contact { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 9px 0 0; }
+.pub-footer-contact span, .pub-footer-contact a { display: flex; align-items: center; gap: 7px; color: var(--pub-muted); font-size: 10px; line-height: 1.3; }
+.pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.pub-footer-col h3 { margin: 0 0 7px; color: var(--pub-ink); font: 750 9px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
+.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 6px; color: var(--pub-muted); font-size: 11px; line-height: 1.3; }
+.pub-footer-col a:hover { color: var(--pub-ink); }
+.pub-footer-bottom {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 7px 26px 10px; border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 9px;
+}
+@media (max-width: 620px) {
+  body.ui-app .public-site { padding-bottom: 96px; }
+  body.ui-app .public-site .pub-nav { display: block; margin-bottom: 18px; padding: 7px 0 10px; }
+  body.ui-app .public-site .pub-nav-main { justify-content: center; min-height: 0; }
+  body.ui-app .public-site .pub-brand {
+    justify-content: center; min-height: 0; padding: 5px 0 0; transform: translateY(5px);
+  }
+  body.ui-app .public-site .pub-brand svg { width: min(280px, 92vw); }
+  body.ui-app .public-site .pub-nav-actions,
+  body.ui-app .public-site .pub-nav-categories { display: none; }
+  .pub-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .pub-benefit { min-height: 86px; gap: 10px; padding: 12px 11px; border-radius: 11px; }
+  .pub-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; }
+  .pub-benefit-icon svg { width: 21px; height: 21px; }
+  .pub-benefit strong { font-size: 11px; }
+  .pub-benefit small { font-size: 9px; }
+  .pub-footer-inner { grid-template-columns: 1fr; gap: 18px; padding: 18px 16px 14px; }
+  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .pub-footer-bottom { padding: 8px 16px 12px; }
+  .pub-mobile-tabs {
+    position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--pub-line); background: var(--pub-surface);
+  }
+  body.ui-app .public-site .pub-mobile-tabs a {
+    display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px;
+    border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none;
+  }
+  .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  html[data-tema="claro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: #765d00; }
+  html[data-tema="escuro"] body.ui-app .public-site .pub-mobile-tabs a.pub-tab-current { color: var(--pub-accent); }
+}
+
+</style>'''
+
+
+def _nav(active: str = '') -> str:
+    services_class = 'pub-nav-current' if active == 'services' else ''
+    cart_class = 'pub-nav-current' if active == 'cart' else ''
+    home_class = 'pub-tab-current' if active == 'home' else ''
+    services_tab = 'pub-tab-current' if active == 'services' else ''
+    cart_tab = 'pub-tab-current' if active == 'cart' else ''
+    account_tab = 'pub-tab-current' if active == 'account' else ''
+    return (
+        '<nav class="pub-nav" aria-label="Navegação principal">'
+        '<div class="pub-nav-main">'
+        '<a class="pub-brand" href="/" aria-label="AUTOSEG — página inicial">'
+        + _logo_svg() + '</a>'
+        '<div class="pub-nav-actions">'
+        f'<a class="{services_class}" href="/servicos">Serviços</a>'
+        f'<a class="{cart_class}" href="/carrinho">Carrinho '
+        '<span class="pub-cart-count" aria-live="polite"></span></a>'
+        '<a href="/login">Entrar</a>'
+        '<button class="pub-theme-toggle" type="button" data-public-theme '
+        'aria-label="Tema: Auto. Clique para alternar." title="Alternar tema">'
+        '<span class="pub-theme-toggle-label" data-public-theme-label>Auto</span>'
+        '</button>'
+        '</div></div>'
+        '<div class="pub-nav-categories" aria-label="Especialidades">'
+        '<a href="/servicos">Portões eletrônicos</a>'
+        '<a href="/servicos">CFTV</a>'
+        '<a href="/servicos">Cerca elétrica</a>'
+        '<a href="/servicos">Alarmes</a>'
+        '<a href="/servicos">Portas automáticas</a>'
+        '<a href="/servicos">Interfones</a>'
+        '</div></nav>'
+        '<nav class="pub-mobile-tabs" aria-label="Navegação móvel">'
+        f'<a class="{home_class}" href="/">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>'
+        '<span>Início</span></a>'
+        f'<a class="{services_tab}" href="/servicos">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
+        '<span>Serviços</span></a>'
+        f'<a class="{cart_tab}" href="/carrinho">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>'
+        '<span>Carrinho</span></a>'
+        f'<a class="{account_tab}" href="/login">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
+        '<span>Conta</span></a>'
+        '</nav>'
+    )
+
+
+def _script() -> str:
+    return f'<script src="{_ASSET_PATH}?v=5" defer></script>'
+
+
+def _family_cards(services: list[dict[str, Any]]) -> str:
+    # These are the six service families shown on the original AUTOSEG site.
+    # Keep labels and descriptions factual, and use the local reference photos.
+    families = (
+        ('Portões eletrônicos', 'portoes-eletronicos.jpg', 'Automação e manutenção de portões de acesso.'),
+        ('CFTV', 'cftv.jpg', 'Câmeras e monitoramento de ambientes.'),
+        ('Cerca elétrica', 'cerca-eletrica.png', 'Proteção elétrica de perímetros.'),
+        ('Alarmes', 'alarmes.jpg', 'Sistemas de alarme para ambientes.'),
+        ('Portas automáticas', 'portas-automaticas.jpg', 'Automação de portas e acessos.'),
+        ('Interfones', 'interfones.png', 'Comunicação e controle de entrada.'),
+    )
+    cards = []
+    for category, image, description in families:
+        image_url = '/catalogo-publico/' + image
+        cards.append(
+            '<article class="pub-family">'
+            f'<img class="pub-family-image" src="{image_url}" '
+            f'alt="{_e(category)}" loading="lazy" decoding="async">'
+            '<div class="pub-family-copy"><div class="pub-family-top">'
+            '<span class="pub-family-marker" aria-hidden="true"></span>'
+            f'<h3>{_e(category)}</h3></div>'
+            f'<p>{_e(description)}</p></div></article>'
+        )
+    return ''.join(cards)
+
+
+def _service_card(service: dict[str, Any], index: int = 0) -> str:
+    price_label = _money(service['price_cents'])
+    price_note = ('Valor de referência DEV' if service['price_cents'] is not None
+                  and 'referência dev' in service['name'].casefold() else '')
+    return (
+        '<article class="pub-card">'
+        '<div class="pub-card-top">'
+        f'<span class="pub-category">{_e(service["category"] or "Serviço")}</span>'
+        f'<span class="pub-card-number">{index + 1:02d}</span></div>'
+        f'<h3>{_e(service["name"])}</h3>'
+        '<div class="pub-card-foot"><div>'
+        f'<span class="pub-price">{_e(price_label)}</span>'
+        f'<span class="pub-price-caption">{_e(price_note)}</span>'
+        '</div>'
+        f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
+        'Ver detalhes <span aria-hidden="true">→</span></a></div></article>'
+    )
+
+
+def _home(services: list[dict[str, Any]]) -> str:
+    cards = ''.join(_service_card(item, index)
+                    for index, item in enumerate(services[:6]))
+    if not cards:
+        cards = (
+            '<div class="pub-empty-state"><h3>Catálogo em preparação</h3>'
+            '<p>Não há serviços publicados no momento. Consulte os canais oficiais '
+            'da AUTOSEG para obter informações.</p></div>'
+        )
+    return (
+        _STYLE + '<div class="public-site">' + _nav('home')
+        + '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
+        '<div class="pub-hero-copy">'
+        '<h1 id="pub-home-title">Abra seu chamado.</h1>'
+        '<p>Instalação e manutenção de portões eletrônicos, CFTV, cercas elétricas, '
+        'alarmes, portas automáticas e interfones.</p>'
+        '<div class="pub-actions"><a class="pub-button" href="/servicos">'
+        'Ver serviços <span aria-hidden="true">→</span></a>'
+        '<a class="pub-button secondary" href="/login">Acessar minha conta</a></div></div>'
+        '<div class="pub-hero-visual" aria-label="Identidade AUTOSEG">'
+        + _logo_svg() +
+        '<div class="pub-hero-visual-caption"><span>Instalação · Manutenção</span>'
+        '<span>Catálogo público</span></div></div></section>'
+        '<section class="pub-benefits" aria-label="O que você encontra na AUTOSEG">'
+        '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
+        '<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M8 20v-7h8v7M2 20h20"/></svg>'
+        '</span><span><strong>Instalação</strong><small>Soluções de acesso</small></span></article>'
+        '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
+        '<svg viewBox="0 0 24 24"><path d="M4 13a8 8 0 1 1 16 0M12 5v7l4 2M5 19h14"/></svg>'
+        '</span><span><strong>Manutenção</strong><small>Equipamentos e sistemas</small></span></article>'
+        '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
+        '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>'
+        '</span><span><strong>Catálogo público</strong><small>Serviços e opções</small></span></article>'
+        '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
+        '<svg viewBox="0 0 24 24"><path d="M5 5h14v11H8l-3 3zM9 9h6M9 12h6"/></svg>'
+        '</span><span><strong>Lista de interesse</strong><small>Organize sua seleção</small></span></article>'
+        '</section>'
+        '<section class="pub-section" aria-labelledby="pub-families-title">'
+        '<div class="pub-section-head"><div class="pub-section-head-copy">'
+        '<p class="pub-kicker">Especialidades</p>'
+        '<h2 id="pub-families-title">Áreas de atuação</h2>'
+        '<p>Sistemas de acesso, monitoramento e proteção.</p></div></div>'
+        f'<div class="pub-grid">{_family_cards(services)}</div></section>'
+        '<section class="pub-section" aria-labelledby="pub-featured-title">'
+        '<div class="pub-section-head"><div class="pub-section-head-copy">'
+        '<p class="pub-kicker">Catálogo</p>'
+        '<h2 id="pub-featured-title">Serviços publicados</h2>'
+        '<p>Consulte detalhes, opções e valores disponíveis.</p></div>'
+        '<a href="/servicos">Ver catálogo completo →</a></div>'
+        f'<div class="pub-grid">{cards}</div></section>'
+        '<p class="pub-help">Adicionar itens ao carrinho apenas organiza uma lista local '
+        'de interesse. Nenhuma solicitação é enviada e valores sob orçamento serão '
+        'confirmados posteriormente.</p>'
+        + _footer() + _script() + '</div>'
+    )
+
+
+def _services_page(services: list[dict[str, Any]]) -> str:
+    cards = ''.join(_service_card(item, index)
+                    for index, item in enumerate(services))
+    if not cards:
+        cards = (
+            '<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
+            '<p>O catálogo não possui serviços disponíveis no momento.</p></div>'
+        )
+    count_label = 'serviço publicado' if len(services) == 1 else 'serviços publicados'
+    return (
+        _STYLE + '<div class="public-site">' + _nav('services')
+        + '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Catálogo AUTOSEG</p>'
+        '<h1>Serviços disponíveis</h1>'
+        '<p>Consulte os detalhes, opções e valores informados no catálogo.</p>'
+        '</div>'
+        f'<div class="pub-page-kpi"><strong>{len(services)}</strong> {_e(count_label)}</div>'
+        '</div>'
+        f'<div class="pub-grid">{cards}</div>'
+        '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
+        'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
+        + _footer() + _script() + '</div>'
+    )
+
+def _option_group(group: dict[str, Any]) -> str:
+    group_id = int(group['id'])
+    kind = group['type']
+    required = '1' if group['required'] else '0'
+    force_quote = '1' if group['force_quote'] else '0'
+    attrs = (f'data-public-group="{group_id}" data-group-type="{_e(kind)}" '
+             f'data-required="{required}" data-force-quote="{force_quote}" '
+             f'data-min-choices="{int(group["min_choices"])}" '
+             f'data-max-choices="{int(group["max_choices"])}"')
+    if kind in ('unica', 'multipla'):
+        input_type = 'radio' if kind == 'unica' else 'checkbox'
+        controls = []
+        for option in group['options']:
+            controls.append(
+                '<label class="pub-option">'
+                f'<input type="{input_type}" name="pub-group-{group_id}" '
+                f'data-public-option="{int(option["id"])}" '
+                f'data-additional-cents="{int(option["additional_cents"])}" '
+                f'data-requires-quote="{1 if option["requires_quote"] else 0}">'
+                f'<span>{_e(option["label"])}'
+                + (f' <small>(+{_e(_money(option["additional_cents"]))})</small>'
+                   if option['additional_cents'] else '')
+                + '</span></label>')
+        body = ('<p class="pub-group-required">' + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.') + '</p>' + (''.join(controls) or '<p class="pub-help">Nenhuma opção ativa.</p>'))
+    elif kind == 'texto':
+        maximum = max(1, min(int(group['max_characters'] or 120), 500))
+        body = ('<p class="pub-group-required">' + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.') + '</p>'
+                + f'<input type="text" maxlength="{maximum}" aria-label="{_e(group["label"])}" '
+                'data-public-free-input="text" autocomplete="off">')
+    else:
+        min_value = group['min_integer']
+        max_value = group['max_integer']
+        min_attr = f' min="{int(min_value)}"' if min_value is not None else ''
+        max_attr = f' max="{int(max_value)}"' if max_value is not None else ''
+        body = ('<p class="pub-group-required">' + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.') + '</p>'
+                + f'<input type="number" step="1"{min_attr}{max_attr} aria-label="{_e(group["label"])}" '
+                'data-public-free-input="integer">')
+    return f'<fieldset class="pub-group" {attrs}><legend>{_e(group["label"])}</legend>{body}</fieldset>'
+
+
+def _detail(service: dict[str, Any]) -> str:
+    price_label = _money(service['price_cents'])
+    warning = ''
+    if 'referência dev' in service['name'].casefold():
+        warning = (
+            '<p class="pub-note"><strong>Referência DEV.</strong> Este valor é '
+            'fictício e não é comercial. Não representa uma oferta.</p>'
+        )
+    groups = ''.join(_option_group(group) for group in service['groups'])
+    options = ''
+    if groups:
+        options = (
+            '<section class="pub-options" aria-label="Opções do serviço">'
+            '<div class="pub-options-heading"><h2>Configuração</h2>'
+            '<p>Selecione as opções aplicáveis.</p></div>'
+            + groups + '</section>'
+        )
+    quantity_min = int(service['min_quantity'])
+    quantity_max = int(service['max_quantity'])
+    return (
+        _STYLE + '<div class="public-site">' + _nav('services')
+        + f'<div class="pub-detail" data-public-service-form data-service-id="{service["id"]}" '
+        f'data-service-name="{_e(service["name"])}" data-category="{_e(service["category"])}" '
+        f'data-price-mode="{_e(service["mode"])}" '
+        f'data-base-price-cents="{service["price_cents"] if service["price_cents"] is not None else ""}" '
+        f'data-quantity-min="{quantity_min}" data-quantity-max="{quantity_max}" '
+        f'data-unit="{_e(service["unit"])}"><p class="pub-breadcrumb">'
+        '<a href="/servicos">Serviços</a> / Detalhes</p>'
+        '<div class="pub-detail-shell"><div class="pub-detail-copy">'
+        f'<p class="pub-kicker">{_e(service["category"] or "Serviço")}</p>'
+        f'<h1>{_e(service["name"])}</h1>'
+        f'<div class="pub-detail-meta"><span>Quantidade: {quantity_min}–{quantity_max} '
+        f'{_e(service["unit"])}</span></div>'
+        '<p class="pub-help">Confira as informações e escolha as opções disponíveis '
+        'para montar sua lista de interesse.</p></div>'
+        '<aside class="pub-detail-summary" aria-label="Resumo do serviço">'
+        '<p class="pub-detail-summary-label">Valor informado</p>'
+        f'<p class="pub-price-large">{_e(price_label)}</p>{warning}'
+        '<div class="pub-summary-divider"></div>'
+        f'<div class="pub-quantity-row"><div><label for="pub-quantity">'
+        f'Quantidade ({_e(service["unit"])})</label>'
+        f'<input class="pub-quantity" id="pub-quantity" type="number" step="1" '
+        f'min="{quantity_min}" max="{quantity_max}" value="{quantity_min}" '
+        'inputmode="numeric"></div></div>'
+        '<div class="pub-detail-actions"><button class="pub-button" type="button" '
+        'data-public-add>Adicionar à lista <span aria-hidden="true">→</span></button>'
+        '<a class="pub-button secondary" href="/carrinho">Ver carrinho</a></div>'
+        '</aside></div>'
+        + options
+        + '<p class="pub-help">A lista fica armazenada nesta aba do navegador. '
+        'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
+        + _footer() + _script() + '</div>'
+    )
+
+
+def _cart() -> str:
+    return (
+        _STYLE + '<div class="public-site">' + _nav('cart')
+        + '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
+        '<p>Revise os serviços que você selecionou nesta aba do navegador.</p>'
+        '</div><a class="pub-button secondary" href="/servicos">'
+        'Continuar escolhendo</a></div>'
+        '<div class="pub-cart" data-public-cart aria-live="polite">'
+        '<div class="pub-cart-empty">Carregando lista…</div></div>'
+        '<p class="pub-help">Esta lista é apenas uma referência local. Nenhuma solicitação '
+        'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
+        + _footer() + _script() + '</div>'
+    )
+
+
+def _footer() -> str:
+    """Compact multi-column footer; unknown business contacts stay explicit placeholders."""
+    return (
+        '<footer class="pub-footer" aria-label="Rodapé AUTOSEG">'
+        '<div class="pub-footer-inner">'
+        '<section class="pub-footer-brand"><div class="pub-footer-brand-mark">'
+        + _logo_svg() + '</div>'
+        '<p>Automação e segurança. Consulte o catálogo público e organize os serviços '
+        'de seu interesse.</p>'
+        '<div class="pub-footer-contact">'
+        '<span>E-mail oficial: configurar</span>'
+        '<span>WhatsApp oficial: configurar</span>'
+        '</div></section>'
+        '<div class="pub-footer-cols">'
+        '<section class="pub-footer-col"><h3>Atendimento</h3>'
+        '<a href="/servicos">Serviços</a><a href="/carrinho">Lista de interesse</a>'
+        '<a href="/login">Entrar</a></section>'
+        '<section class="pub-footer-col"><h3>Empresa</h3>'
+        '<span>Informações institucionais pendentes</span>'
+        '<span>Cadastro de conta em planejamento</span></section>'
+        '<section class="pub-footer-col"><h3>Social</h3>'
+        '<a href="https://github.com/spindler051/AUTOSEG" rel="noopener noreferrer">GitHub</a>'
+        '<span>Instagram — link oficial pendente</span>'
+        '<span>LinkedIn — link oficial pendente</span>'
+        '<span>Bluesky — link oficial pendente</span>'
+        '<span>WhatsApp — número oficial pendente</span></section>'
+        '<section class="pub-footer-col"><h3>Legal</h3>'
+        '<span>Política de privacidade pendente</span>'
+        '<span>Termos de uso pendentes</span></section>'
+        '</div></div>'
+        '<div class="pub-footer-bottom"><span>© AUTOSEG</span>'
+        '<span>Informações e canais oficiais serão adicionados após validação.</span></div>'
+        '</footer>'
+    )
+
+def dispatch(handler, banco: str, path: str) -> None:
+    """Render public pages and explicitly allowlisted category images."""
+    image = _PUBLIC_IMAGES.get(path)
+    if image is not None:
+        image_path = (Path(__file__).resolve().parent.parent / 'web'
+                      / 'catalogo_publico' / image[0])
+        try:
+            return handler.send_bytes(image_path.read_bytes(), image[1])
+        except OSError:
+            return handler.erro('Imagem não encontrada.', 404, None)
+    if path == '/carrinho':
+        return handler.pagina('Carrinho', _cart(), None)
+    match = _DETAIL_PATH.fullmatch(path)
+    if match:
+        identifier = int(match.group(1))
+        services = public_services(banco, identifier)
+        service = services[0] if services else None
+        if service is None:
+            return handler.pagina(
+                'Serviço não encontrado',
+                _STYLE + '<div class="public-site"><section class="pub-cart-empty">'
+                '<h2>Serviço não encontrado</h2><p>Este serviço não está disponível no catálogo público.</p>'
+                '<a href="/servicos">Voltar ao catálogo</a></section></div>',
+                None, status=404)
+        return handler.pagina('Detalhes do serviço', _detail(service), None)
+    services = public_services(banco)
+    if path == '/':
+        return handler.pagina('AUTOSEG · Serviços', _home(services), None)
+    if path == '/servicos':
+        return handler.pagina('Catálogo de serviços', _services_page(services), None)
+    return handler.erro('Página não encontrada.', 404, None)

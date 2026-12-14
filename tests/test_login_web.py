@@ -172,8 +172,8 @@ class UnifiedLoginHttpTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = str(Path(self.tmp.name) / 'app.db')
         criar_banco(self.db)
-        ext.instalar(self.db)
-        cad.instalar(self.db)
+        from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+        preparar_esquema_compartilhado(self.db)
         accounts.install(self.db)
         self.provider_password = 'ProviderPassword123'
         self.client_password = 'ClientPassword123'

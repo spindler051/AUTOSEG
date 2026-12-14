@@ -53,7 +53,6 @@ def criar(banco, organizacao_id, nome, telefone, descricao, urgencia='Normal'):
         raise ValueError('Descreva a solicitação com 10 a 2.000 caracteres.')
     if urgencia not in ('Baixa', 'Normal', 'Alta'):
         raise ValueError('Urgência inválida.')
-    instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         org = c.execute('SELECT id,nome,tipo FROM v9_organizacoes WHERE id=? AND mesclado_em IS NULL',
@@ -76,7 +75,6 @@ def link_whatsapp(solicitacao):
 
 
 def obter(banco, solicitacao_id):
-    instalar(banco)
     with ext.db(banco) as c:
         r = c.execute('''SELECT p.*,o.nome organizacao,o.tipo org_tipo
             FROM pj_solicitacoes_publicas p JOIN v9_organizacoes o ON o.id=p.organizacao_id
@@ -85,7 +83,6 @@ def obter(banco, solicitacao_id):
 
 
 def listar(banco, status=None, limite=200):
-    instalar(banco)
     with ext.db(banco) as c:
         sql = '''SELECT p.*,o.nome organizacao,o.tipo org_tipo
                  FROM pj_solicitacoes_publicas p JOIN v9_organizacoes o ON o.id=p.organizacao_id'''
@@ -125,9 +122,7 @@ PJ_ADMIN_MESSAGE = 'Somente administradores podem verificar solicitações PJ.'
 
 
 def aceitar(banco, solicitacao_id, ator='Prestador', *, principal=None):
-    instalar(banco)
     from officina.core import atendimento_os as aten
-    aten.instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         require_admin_locked(c, principal, message=PJ_ADMIN_MESSAGE)
@@ -163,7 +158,6 @@ def recusar(banco, solicitacao_id, motivo, ator='Prestador', *, principal=None):
     motivo = str(motivo or '').strip()
     if len(motivo) < 5:
         raise ValueError('Informe o motivo da recusa (mínimo de 5 caracteres).')
-    instalar(banco)
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         require_admin_locked(c, principal, message=PJ_ADMIN_MESSAGE)
