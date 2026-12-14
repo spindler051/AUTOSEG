@@ -993,7 +993,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=16" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=17" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1584,9 +1584,13 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 .request-selected-card { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); }
 .request-selected-card img { width: 62px; height: 62px; flex: 0 0 62px; object-fit: cover; border-radius: 8px; }
-.request-selected-card div { min-width: 0; display: grid; gap: 2px; }
+.request-selected-card > div { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
 .request-selected-card .pub-price { font-size: 13px; }
+body.ui-app .public-site .request-selected-remove { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 1px solid rgba(163, 60, 53, .35); border-radius: 8px; background: transparent; color: var(--pub-danger); cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+body.ui-app .public-site .request-selected-remove:hover { border-color: var(--pub-danger); background: rgba(163, 60, 53, .1); color: var(--pub-danger); transform: none; }
+body.ui-app .public-site .request-selected-remove:focus-visible { outline: 2px solid var(--pub-danger); outline-offset: 2px; }
+.request-selected-remove svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 body.ui-app .public-site .request-description-head { align-items: center; gap: 10px; }
 body.ui-app .public-site .pub-request-alter-check { display: inline-flex; align-items: center; margin: 0; padding: 0; cursor: pointer; }
 body.ui-app .public-site .pub-request-alter-check input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--pub-accent); cursor: pointer; }
@@ -1692,7 +1696,12 @@ def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
         f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div><span class="pub-category">' + _e(service['category'] or 'Serviço') + '</span>'
         f'<strong>{_e(service["name"])}</strong>'
-        f'<span class="pub-price">{_e(label)}</span></div></article>'
+        f'<span class="pub-price">{_e(label)}</span></div>'
+        f'<button class="request-selected-remove" type="button" '
+        f'data-remove-selected="{int(service["id"])}" '
+        f'aria-label="Remover {_e(service["name"])}" title="Remover">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+        '<path d="M6 6l12 12M18 6 6 18"/></svg></button></article>'
     )
 
 

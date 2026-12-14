@@ -524,6 +524,14 @@
       }
     };
     for (const pick of picks) pick.addEventListener('change', sync);
+    for (const remove of document.querySelectorAll('[data-remove-selected]')) {
+      remove.addEventListener('click', () => {
+        const pick = form.querySelector(`[data-pick-id="${remove.dataset.removeSelected}"]`);
+        if (!pick) return;
+        pick.checked = false;
+        pick.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
     if (alter) alter.addEventListener('change', sync);
     if (textarea) textarea.addEventListener('input', () => {
       if (textarea.value !== lastAuto) lastAuto = '';
