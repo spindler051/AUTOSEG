@@ -385,6 +385,28 @@ mesmas mensagens, sem nova configuração ou tela.
   ver [`planning/VISAO_MULTICLIENTE_LOCAL_FIRST.md`](planning/VISAO_MULTICLIENTE_LOCAL_FIRST.md)
   §6.3.
 
+## Roadmap — notificações e mensagens (não implementado)
+
+**Registrado em 2026-12-14. Planejamento apenas; nenhuma alteração de schema,
+rota ou comportamento autorizada por esta entrada.**
+
+- **Central de notificações no site:** avisos para prestadores e clientes na
+  mesma conta/site (portal do prestador, loja, `Minha conta` e acompanhamento).
+- **Avisos de status da OS para o cliente:** mudanças relevantes como OS
+  cancelada, pendente, em andamento ou concluída; para o prestador, novos
+  chamados, atribuições e pendências.
+- **Mensagens diretas do prestador/admin para o cliente:** texto livre para
+  avisos operacionais, por exemplo telefone inexistente ou errado, endereço
+  incompleto ou necessidade de confirmação antes do atendimento.
+- **Escopo futuro:** caixa de entrada com estado lido/não lido, registro de
+  autoria/data, opção de canais adicionais (site, WhatsApp/e-mail) e regras de
+  retenção/privacidade. Não confundir com o feedback do prestador
+  (`docs/features/FEEDBACK_PORTAL.md`), que é prestador → admin.
+- **Decisões pendentes antes de implementar:** modelo de eventos/outbox,
+  permissões de envio, vínculo com conta semi/full e OS, canais de entrega,
+  custos e revisão LGPD.
+- **Status:** planejado para depois da consolidação atual do site e do P0-AUTH.
+
 ## Fora de escopo por enquanto
 
 - reescrever tudo de uma vez;
