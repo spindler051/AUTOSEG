@@ -314,7 +314,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             page_status, _headers, page = self.request(path)
             self.assertEqual(200, page_status, path)
             self.assertIn('class="pub-footer"', page)
-        for text in ('Privacidade', 'Termos de uso', 'LGPD', '© AUTOSEG'):
+        for text in ('Privacidade', 'Termos de uso', 'LGPD', '© 2026 AUTOSEG'):
             self.assertIn(text, body)
 
     def test_cart_shell_and_same_origin_javascript_security_headers(self):
@@ -334,7 +334,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('href="/sobre"', footer)
         self.assertIn('href="/privacidade"', footer)
         self.assertIn('href="/termos"', footer)
-        self.assertIn('© AUTOSEG', footer)
+        self.assertIn('© 2026 AUTOSEG', footer)
+        self.assertNotIn('Precisa de instalação ou manutenção?', body)
         self.assertNotRegex(body, r'(?:href|src)=\"http://')
 
         status, js_headers, javascript = self.request('/static/catalogo_publico.js')
@@ -590,6 +591,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertNotIn('<h1>Minha conta</h1>', body)
         self.assertIn('<h1>Cliente Semi</h1>', body)
+        self.assertIn('Precisa de instalação ou manutenção?', body)
+        self.assertIn('class="pub-footer-cta"', body)
         self.assertIn('Conta simplificada', body)
         self.assertNotIn('<h2>Endereço</h2>', body)
         account_page = body.split('class="pub-request account-page"', 1)[1]
@@ -608,6 +611,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('href="/conta"', home_nav)
         self.assertNotIn('href="/criar-conta"', home_nav)
         self.assertNotIn('href="/login"', home_nav)
+        self.assertNotIn('Precisa de instalação ou manutenção?', home)
         with sqlite3.connect(self.database) as connection:
             connection.row_factory = sqlite3.Row
             row = connection.execute(

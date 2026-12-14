@@ -288,6 +288,7 @@ body.ui-app .public-site,
 body.ui-app .public-site * { box-sizing: border-box; }
 body.ui-app:has(.public-site) > footer { display: none; }
 body.ui-app:has(.public-site) > header { display: none !important; }
+body.ui-app .public-site:has(+ footer.pub-footer) { padding-bottom: 0; }
 .pub-nav-icon { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
 body.ui-app .public-site .pub-nav-actions a.pub-nav-create:hover { border-color: var(--u-hover); background: var(--u-hover); color: var(--pub-ink); }
@@ -345,33 +346,135 @@ body.ui-app .public-site .pub-theme-toggle { color: var(--pub-ink); min-width: 7
 .pub-benefit-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pub-benefit strong { display: block; color: var(--pub-ink); font-size: 14px; line-height: 1.28; }
 .pub-benefit small { display: block; margin-top: 4px; color: var(--pub-muted); font-size: 12px; line-height: 1.4; }
-.pub-footer {
-  --pub-surface: var(--u-card);
-  --pub-line: var(--u-line-2);
-  --pub-ink: var(--u-text);
-  --pub-muted: var(--u-muted);
-  --pub-accent: var(--u-accent);
-  --pub-accent-ink: var(--u-accent-ink);
-  width: 100%; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--pub-line); border-radius: 0; background: var(--pub-surface); text-align: left;
+/* AUTOSEG public footer
+   Put this AFTER your existing styles (or replace every .pub-footer* rule with it).
+
+   Why it starts with "body.ui-app footer.pub-footer":
+   the old app-shell rules `footer{text-align:center}` and
+   `body.ui-app footer{font:… var(--u-mono); margin-left:264px}` were beating
+   the old .pub-footer rules. That is what made the footer centered + monospace.
+   The logo light/dark switch was also scoped to .public-site, so the footer
+   (which sits outside it) showed both logos. Both are fixed below. */
+
+body.ui-app footer.pub-footer {
+  --f-bg: var(--u-side);
+  --f-ink: var(--u-text);
+  --f-muted: var(--u-text-2);
+  --f-line: var(--u-line-2);
+  --f-accent: var(--u-accent);
+  --f-accent-ink: var(--u-accent-ink);
+
+  width: 100%;
+  max-width: none;
+  margin: 64px 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--f-line);
+  border-radius: 0;
+  background: var(--f-bg);
+  color: var(--f-ink);
+  font: 400 14px/1.5 var(--u-font);
+  text-align: left;
 }
-.pub-footer-inner { display: grid; grid-template-columns: minmax(230px, 1.15fr) minmax(0, 2.85fr); gap: 48px; max-width: 1160px; margin: 0 auto; padding: 48px 0 32px; }
-.pub-footer-brand-mark svg { display: block; width: 150px; height: auto; }
-.pub-footer-brand p { max-width: 36ch; margin: 14px 0 0; color: var(--pub-muted); font-size: 14px; line-height: 1.5; }
-.pub-footer-whatsapp { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; margin: 18px 0 0; padding: 10px 16px; border: 1px solid var(--pub-accent); border-radius: 7px; background: var(--pub-accent); color: var(--pub-accent-ink); font-size: 13px; font-weight: 750; text-decoration: none; }
-.pub-footer-whatsapp:hover { filter: brightness(.94); color: var(--pub-accent-ink); }
-.pub-footer-note { display: block; margin: 10px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.45; }
+
+body.ui-app footer.pub-footer * { box-sizing: border-box; }
+body.ui-app footer.pub-footer a { color: inherit; text-decoration: none; }
+body.ui-app footer.pub-footer :focus-visible { outline: 2px solid var(--f-accent); outline-offset: 3px; border-radius: 4px; }
+
+/* same width and left edge as the page content above it */
+body.ui-app footer.pub-footer .pub-footer-wrap { width: min(1160px, calc(100% - 28px)); max-width: none; margin-inline: auto; padding-inline: 0; }
+
+/* logo: show only the variant for the current theme */
+.pub-footer .pub-logo-light,
+.pub-footer .pub-logo-dark { display: none; }
+html[data-tema="claro"] .pub-footer .pub-logo-light,
+html[data-tema="escuro"] .pub-footer .pub-logo-dark { display: block; }
+/* the light logo file hardcodes the "AUTO" letters as white, invisible on a light background */
+.pub-footer .autoseg-logo-light [fill="#ffffff"] { fill: var(--u-text); }
+
+/* ---------- 1. call to action: the one loud thing ---------- */
+.pub-footer-cta { border-bottom: 1px solid var(--f-line); }
+.pub-footer-cta-inner {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 24px 48px; flex-wrap: wrap; padding-block: 44px;
+}
+body.ui-app .pub-footer-cta h2 {
+  margin: 0; max-width: 18ch; color: var(--f-ink);
+  font: 650 clamp(26px, 3.4vw, 38px)/1.1 var(--u-font); letter-spacing: -0.03em;
+}
+body.ui-app .pub-footer-cta p { margin: 10px 0 0; max-width: 56ch; color: var(--f-muted); font-size: 15px; }
+.pub-footer-cta-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+body.ui-app footer.pub-footer a.pub-footer-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: 12px 22px;
+  border: 1px solid var(--f-line); border-radius: 8px;
+  background: transparent; color: var(--f-ink);
+  font: 650 14px/1 var(--u-font);
+  transition: background .15s ease, border-color .15s ease;
+}
+body.ui-app footer.pub-footer a.pub-footer-btn:hover { border-color: var(--f-ink); }
+body.ui-app footer.pub-footer a.pub-footer-btn.primary {
+  border-color: var(--f-accent); background: var(--f-accent); color: var(--f-accent-ink);
+}
+body.ui-app footer.pub-footer a.pub-footer-btn.primary:hover { filter: brightness(.94); }
+
+/* ---------- 2. brand + link columns ---------- */
+body.ui-app footer.pub-footer .pub-footer-inner {
+  display: grid; grid-template-columns: minmax(240px, 1.1fr) minmax(0, 3fr);
+  gap: 56px; padding-block: 56px 48px;
+}
+.pub-footer-brand-mark svg { display: block; width: 156px; height: auto; }
+body.ui-app .pub-footer-brand p {
+  max-width: 34ch; margin: 18px 0 0; color: var(--f-muted); font-size: 14px; line-height: 1.6;
+}
+
 .pub-footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
-.pub-footer-col h3 { margin: 0 0 14px; color: var(--pub-ink); font: 750 12px/1.2 var(--u-mono, monospace); letter-spacing: .1em; text-transform: uppercase; }
-.pub-footer-col a, .pub-footer-col span { display: block; margin: 0 0 10px; color: var(--pub-muted); font-size: 14px; line-height: 1.35; text-decoration: none; }
-.pub-footer-col a:hover { color: var(--pub-ink); }
-.pub-footer-bottom { border-top: 1px solid var(--pub-line); color: var(--pub-muted); font-size: 12px; }
-.pub-footer-bottom-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1160px; margin: 0 auto; padding: 16px 0; }
-.pub-footer-social { display: flex; align-items: center; gap: 10px; }
-.pub-footer-social a { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--pub-line); border-radius: 8px; color: var(--pub-muted); }
-.pub-footer-social a:hover { color: var(--pub-ink); border-color: var(--pub-accent); }
+body.ui-app .pub-footer-col h3 {
+  margin: 0 0 14px; color: var(--f-ink);
+  font: 650 14px/1.2 var(--u-font); letter-spacing: 0; text-transform: none;
+}
+body.ui-app footer.pub-footer .pub-footer-col a {
+  display: block; width: fit-content; margin: 0; padding: 5px 0;
+  color: var(--f-muted); font-size: 14px; line-height: 1.35;
+  transition: color .15s ease;
+}
+body.ui-app footer.pub-footer .pub-footer-col a:hover { color: var(--f-ink); text-decoration: underline; text-underline-offset: 4px; }
+body.ui-app footer.pub-footer .pub-footer-col a.pub-footer-all { margin-top: 8px; color: var(--f-ink); font-weight: 650; }
+
+/* ---------- 3. bottom bar ---------- */
+.pub-footer-bottom { border-top: 1px solid var(--f-line); }
+.pub-footer-bottom-inner {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; padding-block: 18px; color: var(--f-muted); font-size: 13px;
+}
+.pub-footer-social { display: flex; gap: 8px; }
+body.ui-app footer.pub-footer .pub-footer-social a {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border: 1px solid var(--f-line); border-radius: 8px; color: var(--f-muted);
+  transition: color .15s ease, border-color .15s ease;
+}
+body.ui-app footer.pub-footer .pub-footer-social a:hover { color: var(--f-ink); border-color: var(--f-ink); }
 .pub-footer-social svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-body.ui-app .public-site .pub-brand { --pub-logo-auto: var(--u-text); }
-body.ui-app .pub-footer-brand-mark { --pub-logo-auto: var(--u-text); }
+
+/* ---------- tablet / mobile ---------- */
+@media (max-width: 980px) {
+  body.ui-app footer.pub-footer .pub-footer-inner { grid-template-columns: 1fr; gap: 40px; }
+}
+@media (max-width: 620px) {
+  body.ui-app footer.pub-footer { margin-top: 48px; }
+  .pub-footer-cta-inner { padding-block: 32px; }
+  .pub-footer-cta-actions { width: 100%; }
+  body.ui-app footer.pub-footer a.pub-footer-btn { flex: 1 1 100%; }
+  body.ui-app footer.pub-footer .pub-footer-inner { padding-block: 36px 32px; }
+  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
+  /* leave room for the fixed bottom tab bar on phones */
+  body.ui-app footer.pub-footer { padding-bottom: 72px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.ui-app footer.pub-footer * { transition: none !important; }
+}
+
 
 .pub-nav {
   display: flex;
@@ -626,9 +729,6 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-benefit-icon svg { width: 21px; height: 21px; }
   .pub-benefit strong { font-size: 11px; }
   .pub-benefit small { font-size: 9px; }
-  .pub-footer-inner { grid-template-columns: 1fr; gap: 30px; padding: 36px 14px 26px; }
-  .pub-footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
-  .pub-footer-bottom-inner { padding: 14px; }
   .pub-mobile-tabs { position: fixed; z-index: 1000; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 7px 10px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--pub-line); background: var(--pub-surface); }
   body.ui-app .public-site .pub-mobile-tabs a { display: grid; justify-items: center; gap: 3px; min-height: 48px; padding: 4px 2px; border-radius: 8px; color: var(--pub-muted); font-size: 10px; font-weight: 650; text-decoration: none; }
   .pub-mobile-tabs svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -921,10 +1021,10 @@ def _category_image_url(category: str, name: str = '') -> str:
 
 
 def _frame(content: str, active: str, authenticated: bool,
-           semi: dict | None = None) -> str:
+           semi: dict | None = None, footer_cta: bool = False) -> str:
     """Render storefront content; logged users get the app sidebar, not public nav."""
     nav = '' if authenticated else _nav(active, semi)
-    footer = '' if authenticated else _footer(semi)
+    footer = '' if authenticated else _footer(semi, show_cta=footer_cta)
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
@@ -1226,7 +1326,7 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None) -> s
         '<button class="pub-link-button" type="submit">Sair desta conta</button></form>'
         '</div>'
     )
-    return _frame(content, 'home', False, semi)
+    return _frame(content, 'home', False, semi, footer_cta=True)
 
 
 def _footer_icon(name: str) -> str:
@@ -1237,35 +1337,45 @@ def _footer_icon(name: str) -> str:
     return (f'<svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>')
 
 
-def _footer(semi: dict | None = None) -> str:
-    """Full-width footer with readable columns and only real destinations."""
+def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
+    """Site footer; the request call-to-action appears only on Minha conta."""
     service_links = ''.join(
         f'<a href="/servicos">{name}</a>'
         for name in ('Portões eletrônicos', 'CFTV', 'Cerca elétrica',
                      'Alarmes', 'Portas automáticas', 'Interfones'))
-    account_links = (
-        '<a href="/conta">Minha conta</a>' if semi is not None
-        else '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>'
-    )
+    if semi is not None:
+        account_link = '<a href="/conta">Minha conta</a>'
+    else:
+        account_link = '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>'
+    cta = ''
+    if show_cta:
+        cta = (
+            '<div class="pub-footer-cta"><div class="pub-footer-wrap pub-footer-cta-inner">'
+            '<div class="pub-footer-cta-copy">'
+            '<h2>Precisa de instalação ou manutenção?</h2>'
+            '<p>Abra um chamado ou fale direto com a gente pelo WhatsApp.</p></div>'
+            '<div class="pub-footer-cta-actions">'
+            '<a class="pub-footer-btn primary" href="/pedido/novo">Abrir chamado</a>'
+            f'<a class="pub-footer-btn" href="{_WHATSAPP_URL}" target="_blank" '
+            'rel="noopener noreferrer">WhatsApp</a></div></div></div>'
+        )
     return (
         '<footer class="pub-footer" aria-label="Rodapé AUTOSEG">'
-        '<div class="pub-footer-inner">'
+        + cta +
+        '<div class="pub-footer-wrap pub-footer-inner">'
         '<section class="pub-footer-brand">'
         '<div class="pub-footer-brand-mark">' + _logo_svg() + '</div>'
         '<p>Automação e segurança para portões, CFTV, cercas elétricas, alarmes, '
-        'portas automáticas e interfones.</p>'
-        f'<a class="pub-footer-whatsapp" href="{_WHATSAPP_URL}" target="_blank" '
-        'rel="noopener noreferrer">WhatsApp</a>'
-        '<span class="pub-footer-note">Atendimento e orçamento pelo WhatsApp.</span>'
-        '</section>'
+        'portas automáticas e interfones.</p></section>'
         '<div class="pub-footer-cols">'
         '<section class="pub-footer-col"><h3>Serviços</h3>'
-        + service_links + '<a href="/servicos">Ver catálogo completo</a></section>'
+        + service_links +
+        '<a class="pub-footer-all" href="/servicos">Ver catálogo completo</a></section>'
         '<section class="pub-footer-col"><h3>Atendimento</h3>'
         '<a href="/pedido/novo">Abrir chamado</a>'
         '<a href="/acompanhar">Acompanhar chamado</a>'
-        + account_links
-        + '<a href="/carrinho">Lista de interesse</a></section>'
+        + account_link +
+        '<a href="/carrinho">Lista de interesse</a></section>'
         '<section class="pub-footer-col"><h3>Empresa</h3>'
         '<a href="/sobre">Sobre</a>'
         f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer">Contato</a>'
@@ -1275,15 +1385,14 @@ def _footer(semi: dict | None = None) -> str:
         '<a href="/termos">Termos de uso</a>'
         '<a href="/privacidade#lgpd">LGPD</a></section>'
         '</div></div>'
-        '<div class="pub-footer-bottom"><div class="pub-footer-bottom-inner">'
-        '<span>© AUTOSEG</span>'
+        '<div class="pub-footer-bottom"><div class="pub-footer-wrap pub-footer-bottom-inner">'
+        '<span>© 2026 AUTOSEG</span>'
         '<div class="pub-footer-social">'
         '<a href="https://github.com/spindler051/AUTOSEG" target="_blank" '
         'rel="noopener noreferrer" aria-label="GitHub">' + _footer_icon('github') + '</a>'
         f'<a href="{_WHATSAPP_URL}" target="_blank" rel="noopener noreferrer" '
         'aria-label="WhatsApp">' + _footer_icon('whatsapp') + '</a>'
-        '</div></div></div>'
-        '</footer>'
+        '</div></div></div></footer>'
     )
 
 
