@@ -321,7 +321,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, headers, body = self.request('/carrinho')
         self.assertEqual(200, status)
         self.assertIn('data-public-cart', body)
-        self.assertIn('/static/catalogo_publico.js?v=9', body)
+        self.assertIn('/static/catalogo_publico.js?v=10', body)
         self.assertEqual(CSP, headers['Content-Security-Policy'])
         self.assertEqual('no-store, max-age=0', headers['Cache-Control'])
         self.assertNotRegex(body, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -452,6 +452,10 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Olhe, o que você precisa?', body)
         self.assertIn('name="payment_method"', body)
         self.assertIn('Proprietário ou imobiliária', body)
+        self.assertIn('Você não precisa pagar agora', body)
+        self.assertNotIn('Pagar agora', body)
+        self.assertNotIn('Pagar depois', body)
+        self.assertIn('initPaymentHint', self.request('/static/catalogo_publico.js')[2])
         self.assertIn('pub-service-pick', body)
         form = body.split('data-public-request-form', 1)[1].split('</form>', 1)[0]
         self.assertIn('data-use-location', form)
@@ -580,12 +584,15 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 'SELECT timing, method FROM public_service_request_payments').fetchone()
             self.assertEqual(payment, ('depois', 'Proprietário ou imobiliária'))
 
-        unimplemented = dict(data)
-        unimplemented['request_key'] = 'G' * 43
-        unimplemented['payment_method'] = 'PIX'
-        status, _headers, body = self.request('/pedido/novo', method='POST', data=unimplemented)
-        self.assertEqual(400, status)
-        self.assertIn('ainda não implementado', body)
+        pix_data = dict(data)
+        pix_data['request_key'] = 'G' * 43
+        pix_data['payment_method'] = 'PIX'
+        status, _headers, body = self.request('/pedido/novo', method='POST', data=pix_data)
+        self.assertEqual(200, status)
+        with sqlite3.connect(self.database) as connection:
+            methods = [row[0] for row in connection.execute(
+                'SELECT method FROM public_service_request_payments ORDER BY request_id')]
+            self.assertIn('PIX', methods)
 
     def _opener(self):
         cookies = http.cookiejar.CookieJar()

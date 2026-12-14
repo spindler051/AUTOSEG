@@ -451,10 +451,29 @@
     }
   }
 
+
+  function initPaymentHint() {
+    const select = document.querySelector('[data-payment-method]');
+    const hint = document.querySelector('[data-payment-hint]');
+    if (!select || !hint) return;
+    const messages = {
+      'PIX': 'Você não precisa pagar agora. Pode pagar no final do serviço. O QR code será gerado para você pagar quando quiser.',
+      'Boleto': 'Você não precisa pagar agora. Pode pagar no final do serviço. O boleto será gerado para você pagar quando quiser.',
+      'Cartão de crédito': 'Você não precisa pagar agora. Pode pagar no final do serviço. O pagamento no cartão será combinado com a AUTOSEG.',
+      'Transferência': 'Você não precisa pagar agora. Pode pagar no final do serviço. Os dados para transferência serão combinados com a AUTOSEG.',
+      'Proprietário ou imobiliária': 'Você não precisa pagar agora. O pagamento ficará com o proprietário ou a imobiliária.'
+    };
+    const fallback = 'Você não precisa pagar agora. Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.';
+    const update = () => { hint.textContent = messages[select.value] || fallback; };
+    select.addEventListener('change', update);
+    update();
+  }
+
   function init() {
     initRequestFlow();
     initCepLookup();
     initGeolocationAssist();
+    initPaymentHint();
     initPublicProtocolMemory();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');

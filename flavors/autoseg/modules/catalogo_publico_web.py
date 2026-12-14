@@ -945,7 +945,7 @@ def _nav(active: str = '', semi: dict | None = None) -> str:
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=9" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=10" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1434,6 +1434,7 @@ body.ui-app .public-site .pub-link-button { min-height: 0; padding: 0; border: 0
 body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); background: transparent; transform: none; }
 
 .pub-request-consent-text { margin: 16px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
+.payment-hint { margin: 10px 0 0; color: var(--pub-muted); font-size: 12px; line-height: 1.5; }
 .pub-request-error { border-left: 4px solid var(--pub-danger); background: rgba(163,60,53,.08); color: var(--pub-danger); padding: 12px 14px; border-radius: 8px; margin: 0 0 16px; font-size: 13px; }
 .pub-request .pub-actions { margin-top: 18px; }
 .pub-request .pub-button { border: 1px solid var(--pub-accent); cursor: pointer; }
@@ -1586,15 +1587,12 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '<p class="pub-request-help">Opcional. Escolha um ou mais serviços para incluir no chamado.</p>'
         f'<div class="pub-grid pub-service-picks">{cards}</div></section>'
         '<section><h2><span>3</span> Pagamento</h2>'
-        '<div class="payment-options">'
-        '<label class="payment-option is-disabled"><input type="radio" name="payment_timing" value="agora" disabled>'
-        '<span><strong>Pagar agora</strong><small>PIX online — em breve</small></span></label>'
-        '<label class="payment-option"><input type="radio" name="payment_timing" value="depois" checked>'
-        '<span><strong>Pagar depois</strong><small>Combine a forma de pagamento com a AUTOSEG</small></span></label>'
-        '</div>'
-        '<div class="pub-request-fields" style="margin-top:14px"><label>Forma de pagamento'
-        '<select name="payment_method" required><option value="">Selecione</option>'
-        + payment_options + '</select></label></div></section>'
+        '<div class="pub-request-fields"><label>Forma de pagamento'
+        '<select name="payment_method" data-payment-method required><option value="">Selecione</option>'
+        + payment_options + '</select></label></div>'
+        '<p class="payment-hint" data-payment-hint>Você não precisa pagar agora. '
+        'Pode pagar no final do serviço. O QR code ou boleto será gerado conforme a forma escolhida.</p>'
+        '</section>'
         '<section><h2><span>4</span> Seus dados</h2>'
         '<p class="pub-request-help">Nome, telefone e endereço do atendimento.</p>'
         + identity
@@ -1690,17 +1688,13 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
     urgencia = str(data.get('urgencia') or 'Normal')
     if urgencia not in ('Baixa', 'Normal', 'Alta'):
         raise ValueError('Urgência inválida.')
-    payment_timing = str(data.get('payment_timing') or 'depois')
-    if payment_timing == 'agora':
-        raise ValueError('Pagamento agora ainda não implementado nesta versão de desenvolvimento.')
-    if payment_timing != 'depois':
-        raise ValueError('Escolha a forma de pagamento.')
+    payment_timing = 'depois'
     payment_method = str(data.get('payment_method') or '').strip()
     if not payment_method:
         raise ValueError('Selecione a forma de pagamento.')
-    if payment_method not in ('Proprietário ou imobiliária',):
-        raise ValueError(
-            f'Pagamento via {payment_method} ainda não implementado nesta versão de desenvolvimento.')
+    if payment_method not in ('Proprietário ou imobiliária', 'PIX', 'Cartão de crédito',
+                              'Transferência', 'Boleto'):
+        raise ValueError('Forma de pagamento inválida.')
     request_key = str(data.get('request_key') or '')
     if not re.fullmatch(r'[A-Za-z0-9_-]{32,64}', request_key):
         raise ValueError('A sessão do pedido expirou. Atualize a página e tente novamente.')
