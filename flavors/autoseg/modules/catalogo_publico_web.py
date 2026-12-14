@@ -1409,6 +1409,7 @@ _REQUEST_CSS = """
 .pub-request .pub-request-lede { max-width: 62ch; color: var(--pub-muted); margin: 0 0 26px; }
 .pub-request section { border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); padding: 22px; margin: 0 0 14px; }
 body.ui-app .public-site .pub-request h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--pub-ink); font: 650 20px/1.25 var(--u-font, "Avenir Next", "Segoe UI", system-ui, sans-serif); letter-spacing: -0.015em; }
+body.ui-app .public-site .pub-request h2 [data-description-title] { color: inherit; font: inherit; letter-spacing: inherit; }
 .pub-request .pub-request-help { color: var(--pub-muted); font-size: 13px; line-height: 1.55; margin: 0 0 16px; }
 body.ui-app .public-site .pub-request textarea { width: 100%; min-height: 116px; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-input); color: var(--pub-ink); font: inherit; resize: vertical; }
 body.ui-app .public-site .pub-request textarea:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
