@@ -1135,6 +1135,25 @@
   }
 
 
+  function initThemeColor() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const sync = () => {
+      const background = window.getComputedStyle(document.body).backgroundColor;
+      if (background && background !== 'rgba(0, 0, 0, 0)' && background !== 'transparent') {
+        meta.setAttribute('content', background);
+      }
+    };
+    sync();
+    if (window.MutationObserver) {
+      const observer = new MutationObserver(sync);
+      observer.observe(document.documentElement, {
+        attributes: true, attributeFilter: ['data-tema']
+      });
+    }
+  }
+
+
   function initFamilyCarousel() {
     const root = document.querySelector('[data-family-carousel]');
     if (!root) return;
@@ -1358,6 +1377,7 @@
     initHeroOsStatus();
     initPublicOsMemory();
     initFamilyCarousel();
+    initThemeColor();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
     if (service && addButton) {

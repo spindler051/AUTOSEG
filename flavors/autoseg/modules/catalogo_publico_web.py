@@ -687,7 +687,8 @@ body.ui-app .public-site .pub-section-head > a { color: var(--pub-ink); font-siz
   background: var(--pub-surface);
 }
 .pub-family { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
-.pub-family-image { display: block; width: 100%; aspect-ratio: 1.72 / 1; height: auto; object-fit: cover; background: var(--pub-surface-raised); }
+.pub-family-media { position: relative; overflow: hidden; aspect-ratio: 1.72 / 1; background: var(--pub-surface-raised); }
+.pub-family-image { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--pub-surface-raised); }
 .pub-family-copy { display: grid; align-content: start; justify-items: center; gap: 7px; min-height: 108px; padding: 16px 17px 18px; text-align: center; }
 .pub-family-top { display: flex; align-items: center; justify-content: center; gap: 9px; }
 .pub-family-marker { width: 18px; height: 2px; flex: 0 0 18px; background: var(--pub-accent); }
@@ -696,12 +697,37 @@ body.ui-app .public-site .pub-family h3 { font-size: 16px; }
 body.ui-app .public-site .pub-family-link { cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
 body.ui-app .public-site .pub-family-link:hover { border-color: var(--pub-accent); box-shadow: 0 8px 22px rgba(25,22,13,.10); transform: translateY(-2px); color: var(--pub-ink); }
 .pub-family-carousel { display: none; }
+.pub-family-viewport { overflow: hidden; }
 .pub-family-track { display: flex; will-change: transform; transition: transform .36s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .pub-family-track > .pub-family { flex: 0 0 100%; width: 100%; min-width: 100%; }
 .pub-family-track .pub-family-image { pointer-events: none; -webkit-user-drag: none; }
-.pub-family-dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
-.pub-family-dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--pub-line); cursor: pointer; appearance: none; -webkit-appearance: none; }
-.pub-family-dot.pub-family-dot-active { width: 22px; background: var(--pub-accent); }
+body.ui-app .public-site .pub-family-dots { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 12px; margin-top: 14px; }
+body.ui-app .public-site .pub-family-dots button.pub-family-dot {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pub-line);
+  opacity: .7;
+  cursor: pointer;
+  transition: width .22s ease, height .22s ease, background .22s ease, opacity .22s ease, box-shadow .22s ease;
+}
+body.ui-app .public-site .pub-family-dots button.pub-family-dot.pub-family-dot-active {
+  width: 8px;
+  height: 8px;
+  background: var(--pub-accent);
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--u-accent-soft);
+}
+body.ui-app .public-site .pub-family-dots button.pub-family-dot:hover { background: var(--pub-accent); opacity: 1; }
+body.ui-app .public-site .pub-family-dots button.pub-family-dot:focus-visible { outline: 2px solid var(--pub-accent); outline-offset: 4px; }
 .pub-category-hero { display: block; width: 100%; height: clamp(120px, 24vw, 180px); object-fit: cover; border: 1px solid var(--pub-line); border-radius: 10px; margin: 0 0 20px; background: var(--pub-surface-raised); }
 .pub-category-links { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 20px; }
 body.ui-app .public-site .pub-category-links a { display: inline-flex; min-height: 36px; align-items: center; padding: 7px 11px; border: 1px solid var(--pub-line); border-radius: 999px; background: transparent; color: var(--pub-muted); font-size: 12px; font-weight: 650; text-decoration: none; }
@@ -839,8 +865,24 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-section { margin-top: 34px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .pub-family-grid { display: none; }
-  .pub-family-carousel { display: block; overflow: hidden; }
-  .pub-family-image { aspect-ratio: 1.95 / 1; }
+  .pub-family-carousel { display: block; }
+  .pub-family-carousel .pub-family-media { aspect-ratio: 16 / 10; background: var(--pub-surface-raised); }
+  .pub-family-carousel .pub-family-media::before {
+    position: absolute; inset: -22px; z-index: 0; content: "";
+    background: var(--family-media) center / cover no-repeat;
+    filter: blur(20px) saturate(1.18);
+    opacity: .78;
+    transform: scale(1.14);
+  }
+  .pub-family-carousel .pub-family-media::after {
+    position: absolute; inset: 0; z-index: 1; content: ""; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0,0,0,.20) 0%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 72%, var(--pub-surface) 100%);
+  }
+  .pub-family-carousel .pub-family-image {
+    position: relative; z-index: 2; width: 100%; height: 100%;
+    aspect-ratio: auto; object-fit: contain; background: transparent;
+    filter: drop-shadow(0 8px 18px rgba(0,0,0,.22));
+  }
   .pub-family-copy { min-height: 0; padding: 14px 15px 16px; }
   .pub-card { min-height: 0; }
   .pub-card-body { padding: 17px; gap: 12px; }
@@ -1145,7 +1187,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=34" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=35" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -1157,8 +1199,10 @@ def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
         cards.append(
             f'<a class="pub-family pub-family-link" href="/categorias/{_e(category["slug"])}" '
             f'aria-label="Ver serviços de {_e(category["name"])}">'
+            f'<div class="pub-family-media" style="--family-media:url(\'{image_url}\')">'
             f'<img class="pub-family-image" src="{image_url}" '
             f'alt="{_e(category["name"])}" loading="lazy" decoding="async" draggable="false">'
+            '</div>'
             '<div class="pub-family-copy"><div class="pub-family-top">'
             '<span class="pub-family-marker" aria-hidden="true"></span>'
             f'<h3>{_e(category["name"])}</h3></div>'
@@ -1174,7 +1218,7 @@ def _family_section(services: list[dict[str, Any]] | None = None) -> str:
         f'<div class="pub-grid pub-family-grid">{cards}</div>'
         '<div class="pub-family-carousel" data-family-carousel '
         'role="region" aria-roledescription="carrossel" aria-label="Áreas de atuação">'
-        f'<div class="pub-family-track" data-family-track>{cards}</div>'
+        f'<div class="pub-family-viewport"><div class="pub-family-track" data-family-track>{cards}</div></div>'
         '<div class="pub-family-dots" data-family-dots '
         'aria-label="Escolher área de atuação"></div></div>'
     )
