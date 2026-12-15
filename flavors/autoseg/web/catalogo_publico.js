@@ -711,8 +711,11 @@
 
   function initAccountDraft() {
     const form = document.querySelector('form[action="/conta"][data-account-draft]');
-    if (!form) return;
     const STORAGE_KEY = 'autoseg.public.account.draft.v1';
+    if (!form) {
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch (_error) {}
+      return;
+    }
     const fields = () => Array.from(form.querySelectorAll('input[name]'));
     const save = () => {
       try {
@@ -736,10 +739,6 @@
     } catch (_error) {}
     form.addEventListener('input', save);
     form.addEventListener('change', save);
-    form.addEventListener('submit', (event) => {
-      if (event.defaultPrevented) return;
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch (_error) {}
-    });
   }
 
 
