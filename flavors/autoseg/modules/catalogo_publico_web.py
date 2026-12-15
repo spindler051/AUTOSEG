@@ -960,11 +960,24 @@ body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:hover { color: v
 body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
 .pub-confirm-dialog .pub-confirm-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-/* Logged-in storefront: center content in the space beside the sidebar, not in a capped 1600px main. */
+/* Logged-in storefront: keep content centered in the viewport instead of shifting right by the sidebar. */
 body.ui-app:not(.ui-login):has(.public-site) main { max-width: none; }
-body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer { margin-left: 264px; width: calc(100% - 264px); }
+body.ui-app:not(.ui-login):has(.public-site) .public-site {
+  margin-left: max(0px, calc(50vw - 884px));
+  margin-right: 0;
+}
+body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer {
+  margin-left: 0;
+  width: 100%;
+}
+body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer .pub-footer-wrap {
+  width: min(1160px, 100%);
+  margin-left: max(0px, calc(50vw - 884px));
+  margin-right: 0;
+}
 @media (max-width: 980px) {
-  body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer { margin-left: 0; width: 100%; }
+  body.ui-app:not(.ui-login):has(.public-site) .public-site { margin-left: 0; margin-right: auto; }
+  body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer .pub-footer-wrap { margin-inline: auto; }
 }
 
 </style>'''
