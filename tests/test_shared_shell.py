@@ -66,7 +66,7 @@ class SharedShellContractTest(unittest.TestCase):
         self.assertEqual(active_for('/documentos', navigation_for(ctx)), 'client-documents')
 
     def test_aliases_cover_nested_work_and_call_documents(self):
-        for old, new in [('/cliente', '/'), ('/cliente/painel', '/'),
+        for old, new in [('/cliente', '/'), ('/cliente/painel', '/painel'),
                          ('/cliente/os', '/os'), ('/cliente/os/10', '/os/10'),
                          ('/cliente/chamado/4', '/chamado/4'),
                          ('/cliente/solicitar', '/solicitar')]:
@@ -212,7 +212,7 @@ class FlavorBoundaryTest(unittest.TestCase):
                                       request_form=client_web.request_form,
                                       en_route=client_web.en_route)
         self.assertEqual({route.path for route in routes},
-                         {'/', '/os', '/documentos', '/solicitar', '/em-rota'})
+                         {'/', '/painel', '/os', '/documentos', '/solicitar', '/em-rota'})
         for route in routes:
             with self.subTest(route=route.path):
                 self.assertTrue(callable(route.handler))

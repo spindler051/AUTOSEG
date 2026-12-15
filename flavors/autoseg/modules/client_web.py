@@ -20,16 +20,64 @@ def _call_link(call) -> str:
 
 
 def home(handler, banco, session) -> None:
+    import time
+    from flavors.autoseg.modules import home_overview, portal_prestador as pp
+    from flavors.autoseg.modules import client_extended_web
+
     items = client_service.list_work_items(banco, session)
     calls = client_service.list_calls(banco, session)
-    body = ('<section class="card"><h2>Minhas ordens de serviço</h2><ul>'
-            + ''.join(_item_link(item) for item in items)
-            + '</ul><a href="/solicitar">Solicitar serviço</a></section>'
-            '<section class="card"><h2>Meus chamados</h2><ul>'
-            + ''.join(_call_link(call) for call in calls) + '</ul></section>')
-    from flavors.autoseg.modules import client_extended_web
+    context = officina_web.context_for(session)
+    can_request = any(item.href == '/solicitar' for item in context.navigation)
+
+    counts = {'Aberta': 0, 'Iniciada': 0, 'Pendente': 0, 'Concluída': 0}
+    for item in items:
+        if item.status in counts:
+            counts[item.status] += 1
+    stats = (
+        home_overview.OverviewStat('OS abertas', counts['Aberta'], '/os'),
+        home_overview.OverviewStat('OS iniciadas', counts['Iniciada'], '/os'),
+        home_overview.OverviewStat('OS pendentes', counts['Pendente'], '/os'),
+        home_overview.OverviewStat('OS concluídas', counts['Concluída'], '/os'),
+    )
+    recent_rows = [
+        (f'<a href="/os/{int(item.id)}">{pp.esc(item.number)}</a>',
+         pp.chip_status(item.status),
+         f'<span class="mono">{pp.esc(pp.data_curta(item.updated_at))}</span>',
+         pp.esc(item.description))
+        for item in items[:6]
+    ]
+    recent_body = pp.tabela(['OS', 'Status', 'Abertura', 'Descrição'], recent_rows)
+
+    shortcuts = []
+    for nav_item in context.navigation:
+        if nav_item.id in ('client-home', 'client-store'):
+            continue
+        label = ('Minhas ordens de serviço' if nav_item.href == '/os'
+                 else nav_item.label)
+        shortcuts.append(home_overview.OverviewShortcut(
+            label, nav_item.href, nav_item.icon))
+
+    call_rows = ''.join(
+        f'<p><a href="/chamado/{int(call.id)}">Chamado #{int(call.id)}</a>'
+        f' — {pp.esc(call.status)}</p>'
+        for call in calls[:5])
+    if not call_rows:
+        call_rows = '<p class="muted">Nenhum chamado.</p>'
+
+    name = getattr(getattr(session, 'identity', None), 'display_name', '') or ''
+    body = home_overview.render_overview(
+        meta=f'{name} · {time.strftime("%d/%m/%Y")}',
+        stats=stats,
+        recent_title='Ordens recentes',
+        recent_body=recent_body,
+        recent_href='/os',
+        actions_html=(pp.botao('+ Solicitar serviço', '/solicitar')
+                      if can_request else ''),
+        rail_panels=(home_overview.OverviewPanel('Meus chamados', call_rows),),
+        shortcuts=shortcuts,
+    )
     body += client_extended_web.extra_home(banco, session)
-    officina_web.page(handler, "Painel do cliente", body, session)
+    officina_web.page(handler, "Painel", body, session)
 
 
 def list_items(handler, banco, session) -> None:

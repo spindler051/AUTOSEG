@@ -34,15 +34,6 @@ def cookie(h,tok,delete=False):
     secure=('Secure; ' if (h.headers.get('CF-Ray') or h.headers.get('X-Forwarded-Proto','').lower()=='https') else '')
     return f'autosseg_pj={tok}; Path=/; HttpOnly; SameSite=Strict; {secure}Max-Age={0 if delete else 28800}'
 
-def barra_links(pagina='cliente'):
-    card,layout,campos,textarea,select,esc,botao,tabela=ui()
-    d=links.estado_com_manuais()
-    porta = links.PORTA_SITE
-    url=d.get(porta,{}).get('url','')
-    return '<details class="card" style="margin-top:30px"><summary style="cursor:pointer;color:#bbb">Link público deste portal</summary>'+(
-        '<p><a rel="noopener noreferrer" href="'+esc(url)+'">'+esc(url)+'</a></p><small>Link registrado pelo gerenciador de túneis, ativo enquanto o túnel funcionar.</small>'
-        if url else '<p class="muted">Sem link público gerenciado ativo. Acesso local: http://127.0.0.1:'+porta+'/</p>')+'</details>'
-
 def pagina(h,titulo,conteudo,usuario=None,status=200):
     card,layout,*_=ui()
     h.responder(layout(titulo,conteudo,usuario),status)
@@ -58,7 +49,7 @@ def publico(banco):
 
 def login(h,banco,aviso=''):
     card,layout,campos,textarea,select,esc,botao,tabela=ui()
-    corpo=barra_links('cliente')
+    corpo=''
     corpo+=card('Conta pessoal — pessoa física ou condomínio',
         '<p class="muted">Entre com CPF e senha para abrir um chamado particular ou para qualquer condomínio/empresa cadastrada. Não é necessário ser síndico nem possuir vínculo aprovado para solicitar.</p>'+
         ('<p class="notice">'+esc(aviso)+'</p>' if aviso else '')+
@@ -70,7 +61,7 @@ def login(h,banco,aviso=''):
 def cadastro(h,banco):
     card,layout,campos,textarea,select,esc,botao,tabela=ui()
     formulario='<form method="post" action="/pj/cadastrar">'+campos('Nome completo','nome',required=True)+campos('CPF','cpf',required=True)+campos('Telefone com DDD','telefone',required=True)+campos('E-mail (opcional)','email',kind='email')+campos('Escolha sua senha (mínimo de 10 caracteres)','senha',kind='password',required=True)+campos('Repita sua senha','confirmar_senha',kind='password',required=True)+'<button>Criar minha conta pessoal</button></form>'
-    return pagina(h,'Cadastro de usuário',barra_links('cliente')+card('Conta individual',formulario)+'<p>'+botao('Voltar ao login','/pj','secondary')+'</p>')
+    return pagina(h,'Cadastro de usuário',card('Conta individual',formulario)+'<p>'+botao('Voltar ao login','/pj','secondary')+'</p>')
 
 def painel(h,banco,s):
     card,layout,campos,textarea,select,esc,botao,tabela=ui()
@@ -118,7 +109,7 @@ def painel(h,banco,s):
     chamados=[(f'#{x["id"]}',esc(x['organizacao']),esc(_estado_chamado(x)),esc(x['descricao'][:100]),esc(x['criado_em']),
                botao('Ver relatório PDF',f'/pj/chamado/{x["id"]}/pdf') if x['os_id'] and x['organizacao_id'] in responsavel_ids else 'Acompanhar status') for x in minhas]
     aviso_html=''.join('<p><small>'+esc(n['criado_em'])+'</small> · '+esc(n['texto'])+'</p>' for n in avisos) or '<p class="muted">Sem novas atualizações.</p>'
-    return pagina(h,'Minha conta · PF / PJ',barra_links('cliente')+card('Minha conta pessoal',dados)+card('Notificações e atualizações',aviso_html)+card('Organizações vinculadas',tabela(['Organização','Meu papel','Vínculo','Ação'],orgs))+card('Meus chamados',tabela(['Nº','Condomínio / Empresa','Status','Descrição','Data','OS'],chamados)))
+    return pagina(h,'Minha conta · PF / PJ',card('Minha conta pessoal',dados)+card('Notificações e atualizações',aviso_html)+card('Organizações vinculadas',tabela(['Organização','Meu papel','Vínculo','Ação'],orgs))+card('Meus chamados',tabela(['Nº','Condomínio / Empresa','Status','Descrição','Data','OS'],chamados)))
 
 def organizacoes(h,banco,s):
     card,layout,campos,textarea,select,esc,botao,tabela=ui()
@@ -140,7 +131,7 @@ def organizacoes(h,banco,s):
             f'<form method="post" action="/pj/vincular">{formulario_csrf(s)}<input type="hidden" name="org_id" value="{o["id"]}">'+
             select('Vincular meu perfil (opcional)','papel',[(x,x) for x in cad.PAPEIS])+'<button class="secondary">Solicitar vínculo</button></form>'))
     form='<form method="get" action="/pj/organizacoes">'+campos('Nome do condomínio, empresa ou CNPJ','q',busca,required=False)+'<button type="submit">Pesquisar</button></form>'
-    return pagina(h,'Pesquisar organizações',barra_links('cliente')+card('Pesquisar condomínios e empresas',form+
+    return pagina(h,'Pesquisar organizações',card('Pesquisar condomínios e empresas',form+
         '<p class="muted">O CNPJ pode ser usado na pesquisa exata, mas nunca é exibido nos resultados.</p>')+
         card('Resultados — sem documentos pessoais ou CNPJ',tabela(['Nome','Tipo','Localidade','Ações'],dados))+
         botao('Não encontrou? Criar pré-cadastro','/pj/nova-organizacao')+botao('Voltar','/pj/painel','secondary'))

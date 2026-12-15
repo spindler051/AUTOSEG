@@ -418,7 +418,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             if token == self.provider_token:
                 self.assertLess(nav.index('href="/loja"'), nav.index('href="/"'))
             else:
-                self.assertNotIn('<span>Painel</span>', nav)
+                self.assertIn('href="/painel"', nav)
+                self.assertIn('<span>Painel</span>', nav)
+                self.assertLess(nav.index('href="/loja"'), nav.index('href="/painel"'))
 
         status, _headers, body = self.request('/loja', token=self.provider_token)
         self.assertEqual(200, status)
@@ -437,11 +439,37 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('href="/os"', body)
         side = body.split('<nav class="side-nav"', 1)[1].split('</nav>', 1)[0]
-        self.assertNotIn('>Painel<', side)
+        self.assertIn('href="/painel"', side)
+        self.assertIn('>Painel<', side)
 
         status, _headers, body = self.request('/loja')
         self.assertEqual(200, status)
         self.assertIn('<nav class="pub-nav"', body)
+
+    def test_client_dashboard_matches_provider_home_without_finance_or_public_link(self):
+        status, _headers, body = self.request('/painel', token=self.client_token)
+        self.assertEqual(200, status)
+        for text in ('OS abertas', 'OS iniciadas', 'OS pendentes', 'OS concluídas',
+                     'Ordens recentes', 'Atalhos', 'Minhas ordens de serviço',
+                     '+ Solicitar serviço', 'Meus chamados'):
+            self.assertIn(text, body)
+        self.assertNotIn('Financeiro', body)
+        self.assertNotIn('href="/financeiro"', body)
+        self.assertNotIn('Link público', body)
+        self.assertIn('class="stat-grid"', body)
+        self.assertIn('class="home-grid"', body)
+
+        status, _headers, provider_body = self.request('/', token=self.provider_token)
+        self.assertEqual(200, status)
+        for text in ('OS abertas', 'Ordens recentes', 'Atalhos', 'Financeiro',
+                     '+ Nova OS'):
+            self.assertIn(text, provider_body)
+        self.assertNotIn('Link público', provider_body)
+        self.assertNotIn('barra_links', provider_body)
+
+        status, headers, _body = self.request('/cliente/painel', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertIn('class="stat-grid"', _body)
 
     def test_provider_catalogue_management_precedence_and_cart_denial(self):
         status, _headers, body = self.request('/servicos', token=self.provider_token)

@@ -38,7 +38,7 @@ from officina.core import composicao
 from officina.core import empresa_financeiro as empresa
 from officina.core import estoque_materiais as estoque
 from flavors.autoseg.modules import portal_v9 as v9
-from flavors.autoseg.modules import links_publicos as links9
+from flavors.autoseg.modules import home_overview
 from flavors.autoseg.modules import policy_shadow
 from flavors.autoseg.modules import auth, login_flags, login_web
 from flavors.autoseg.modules import web_cookie, web_session
@@ -388,11 +388,6 @@ body.ui-app .shortcut:last-child{border-bottom:0;padding-bottom:0}
 body.ui-app .shortcut:hover{color:var(--u-text)}
 body.ui-app .shortcut svg{flex:0 0 18px;width:18px;height:18px;color:var(--u-muted);fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 body.ui-app .home-note{margin:16px 0 0;color:var(--u-muted);font:400 12px/1.5 var(--u-mono)}
-body.ui-app .home-links{margin-top:20px}
-body.ui-app .home-links details.card{margin:0;padding:14px 18px;border-radius:12px;background:var(--u-card)}
-body.ui-app .home-links summary{color:var(--u-text-2);font:400 12px/1.5 var(--u-mono);cursor:pointer}
-body.ui-app .home-links details.card p{margin:12px 0 4px;font-size:12px;overflow-wrap:anywhere}
-body.ui-app .home-links details.card small{font-size:12px}
 
 /* OS detail */
 body.ui-app .os-ticket{display:grid;grid-template-columns:200px minmax(0,1fr) auto;margin:0 0 20px;border:1px solid var(--u-line);border-radius:16px;background:var(--u-card);overflow:hidden}
@@ -1282,7 +1277,6 @@ class PortalPrestador:
                         form_html=form_html,
                         lede='Use seu e-mail e senha de prestador.',
                         note='O cadastro de prestadores é realizado somente pelo aplicativo desktop.',
-                        links=v9.barra_links('prestador'),
                         kicker='AUTOSEG',
                         description='Acompanhe as ordens atribuídas, registre o serviço e '
                                     'consulte o que já foi recebido.')
@@ -1293,7 +1287,7 @@ class PortalPrestador:
                     +campos_escuros('E-mail','email',email_login,kind='email',required=True)
                     +campos_escuros('Senha','senha',kind='password',required=True)
                     +'<button type="submit">Entrar</button></form>'
-                    '<p class="muted">O cadastro de prestadores é realizado somente pelo aplicativo desktop.</p>')+v9.barra_links('prestador'))
+                    '<p class="muted">O cadastro de prestadores é realizado somente pelo aplicativo desktop.</p>'))
 
             def pj_publicas(self, s):
                 if not s.get('admin'):
@@ -1406,13 +1400,10 @@ class PortalPrestador:
                     f=ordens_repo.financeiro_resumo_scoped(banco,principal.provider_id)
                     recentes=ordens_repo.recentes_scoped(banco,principal.provider_id)
                 if self.ui_app():
-                    def stat(rotulo,valor,href):
-                        return (f'<a class="stat" href="{href}"><span>{esc(rotulo)}</span>'
-                                f'<strong>{esc(valor)}</strong></a>')
-                    stats=(stat('OS abertas',o['abertas'] or 0,'/os')
-                           +stat('OS iniciadas',o['iniciadas'] or 0,'/os')
-                           +stat('OS pendentes',o['pendentes'] or 0,'/os')
-                           +stat('OS concluídas',o['concluidas'] or 0,'/historico'))
+                    stats=(home_overview.OverviewStat('OS abertas',o['abertas'] or 0,'/os'),
+                           home_overview.OverviewStat('OS iniciadas',o['iniciadas'] or 0,'/os'),
+                           home_overview.OverviewStat('OS pendentes',o['pendentes'] or 0,'/os'),
+                           home_overview.OverviewStat('OS concluídas',o['concluidas'] or 0,'/historico'))
                     linhas=[]
                     for x in recentes:
                         linhas.append((f'<a href="{url_os(banco, x["id"])}">{esc(x["numero_os"])}</a>',
@@ -1421,35 +1412,29 @@ class PortalPrestador:
                                        f'<span class="mono">{dinheiro(x["valor_total"])}</span>',
                                        f'<span class="mono">{esc(data_curta(x["data_abertura"]))}</span>'))
                     recentes_html=tabela(['OS','Cliente','Status','Valor','Abertura'],linhas)
-                    atalhos=[('Clientes','/clientes','users'),
-                             ('Serviços e valores','/servicos','wrench'),
-                             ('Notas fiscais','/notas','receipt'),
-                             ('Histórico e relatórios','/historico','history')]
-                    atalhos_html=''.join(
-                        f'<a class="shortcut" href="{url}">'
-                        f'<span>{icone(nome)} {esc(texto)}</span>{icone("arrow-right")}</a>'
-                        for texto,url,nome in atalhos)
-                    corpo=(f'<div class="home-toolbar"><p class="page-meta">'
-                           f'{esc(s["nome"])} · {time.strftime("%d/%m/%Y")}</p>'
-                           f'<div class="page-actions">{botao("+ Nova OS","/os/rapida")}</div></div>'
-                           f'<div class="stat-grid">{stats}</div>'
-                           f'<div class="home-grid">'
-                           f'<section class="panel"><div class="panel-head"><h2>Ordens recentes</h2>'
-                           f'<a href="/os">Ver todas</a></div>{recentes_html}</section>'
-                           f'<aside class="home-rail">'
-                           f'<section class="panel"><div class="panel-head"><h2>Financeiro</h2>'
-                           f'<a href="/financeiro">Abrir</a></div>'
-                           f'<a class="finance-figures" href="/financeiro">'
-                           f'<div><span>A receber</span><strong class="accent">{dinheiro(f["pendente"] or 0)}</strong></div>'
-                           f'<div><span>Recebido</span><strong>{dinheiro(f["recebido"] or 0)}</strong></div>'
-                           f'</a></section>'
-                           f'<section class="panel"><div class="panel-head"><h2>Atalhos</h2></div>'
-                           f'{atalhos_html}</section>'
-                           f'<a class="home-note" href="/clientes">Clientes ativos: {int(clientes_ativos or 0)}</a>'
-                           f'</aside></div>'
-                           f'<div class="home-links">{v9.barra_links("prestador")}</div>'
-                           f'<p class="home-note">As alterações são registradas com o prestador autenticado. '
-                           f'E-mails e notas fiscais dependem das APIs externas.</p>')
+                    atalhos=(home_overview.OverviewShortcut('Clientes','/clientes','users'),
+                             home_overview.OverviewShortcut('Serviços e valores','/servicos','wrench'),
+                             home_overview.OverviewShortcut('Notas fiscais','/notas','receipt'),
+                             home_overview.OverviewShortcut('Histórico e relatórios','/historico','history'))
+                    financeiro_panel=home_overview.OverviewPanel(
+                        'Financeiro',
+                        f'<a class="finance-figures" href="/financeiro">'
+                        f'<div><span>A receber</span><strong class="accent">{dinheiro(f["pendente"] or 0)}</strong></div>'
+                        f'<div><span>Recebido</span><strong>{dinheiro(f["recebido"] or 0)}</strong></div>'
+                        f'</a>', 'Abrir', '/financeiro')
+                    corpo=home_overview.render_overview(
+                        meta=f'{s["nome"]} · {time.strftime("%d/%m/%Y")}',
+                        stats=stats,
+                        recent_title='Ordens recentes',
+                        recent_body=recentes_html,
+                        recent_href='/os',
+                        actions_html=botao('+ Nova OS','/os/rapida'),
+                        rail_panels=(financeiro_panel,),
+                        shortcuts=atalhos,
+                        rail_note_html=(f'<a class="home-note" href="/clientes">'
+                                        f'Clientes ativos: {int(clientes_ativos or 0)}</a>'),
+                        note_html=('<p class="home-note">As alterações são registradas com o prestador autenticado. '
+                                   'E-mails e notas fiscais dependem das APIs externas.</p>'))
                     return self.pagina('Visão geral',corpo,s)
                 indic=[('OS abertas',o['abertas'] or 0),('OS iniciadas',o['iniciadas'] or 0),
                        ('OS pendentes',o['pendentes'] or 0),('OS concluídas',o['concluidas'] or 0),
@@ -1458,7 +1443,6 @@ class PortalPrestador:
                 corpo=f'<p>Olá, <b>{esc(s["nome"])}</b>. Acesso completo às funcionalidades operacionais, com auditoria.</p>{k}'
                 atalhos=[('Clientes','/clientes'),('Ordens de serviço','/os'),('Serviços e valores','/servicos'),('Financeiro','/financeiro'),('Notas fiscais','/notas'),('E-mails','/emails'),('Histórico e relatórios','/historico')]
                 corpo+=card('Acesso rápido',''.join(botao(t,url) for t,url in atalhos))
-                corpo+=v9.barra_links('prestador')
                 corpo+='<div class="notice">As alterações são registradas com o prestador autenticado. E-mails e notas fiscais ainda dependem das APIs externas.</div>'
                 return self.pagina('Painel principal',corpo,s)
 

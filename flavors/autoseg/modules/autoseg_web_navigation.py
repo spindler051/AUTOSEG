@@ -22,6 +22,7 @@ ITEMS = (
     NavItem("settings", "Configurações", "/configuracoes", contexts=("provider",), group="Registros", icon="settings", surfaces=("web",), surface_reason="Browser theme and accent preferences; GTK follows native Adwaita appearance"),
     NavItem("feedback", "Feedbacks", "/feedback/recebidos", permission="*", contexts=("provider",), group="Registros", icon="message", top=True, top_order=12, surfaces=("web",), surface_reason="Feedback inbox and moderation currently have a web-only administration flow"),
     NavItem("client-store", "Loja", "/loja", contexts=("client",), group="Minha conta", icon="store", top=True, top_order=-1, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web storefront section"),
+    NavItem("client-home", "Painel", "/painel", contexts=("client",), group="Minha conta", icon="home", top=True, top_order=0, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-work", "Minhas OS", "/os", permission="work_item.view", contexts=("client",), group="Minha conta", icon="clipboard", top=True, top_order=1, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-documents", "Documentos", "/documentos", permission="document.view", contexts=("client",), group="Minha conta", icon="file", top=True, top_order=2, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-request", "Solicitar serviço", "/solicitar", permission="work_item.create.request", contexts=("client",), group="Minha conta", icon="plus", top=True, top_order=3, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
@@ -75,6 +76,7 @@ def top_navigation_for(context, navigation=None):
 def client_routes(*, home, list_items, documents, request_form, en_route):
     return (
         WebRoute('/', None, ('client',), home),
+        WebRoute('/painel', None, ('client',), home),
         WebRoute('/os', 'work_item.view', ('client',), list_items),
         WebRoute('/documentos', 'document.view', ('client',), documents),
         WebRoute('/solicitar', 'work_item.create.request', ('client',), request_form),
@@ -84,7 +86,7 @@ def client_routes(*, home, list_items, documents, request_form, en_route):
 
 # Public contractual redirects only. Never infer aliases by prefix.
 ALIASES = {
-    '/cliente': '/', '/cliente/painel': '/', '/cliente/os': '/os',
+    '/cliente': '/', '/cliente/painel': '/painel', '/cliente/os': '/os',
     '/cliente/documentos': '/documentos',
     '/cliente/solicitar': '/solicitar', '/cliente/nova': '/solicitar',
     '/cliente/em-rota': '/em-rota',
@@ -128,7 +130,7 @@ def retired_client_path(path: str) -> bool:
             or path.startswith('/cliente/cadastro/'))
 
 
-CLIENT_PATHS = frozenset(('/', '/os', '/documentos', '/solicitar', '/em-rota'))
+CLIENT_PATHS = frozenset(('/', '/painel', '/os', '/documentos', '/solicitar', '/em-rota'))
 
 
 def client_path_allowed(path: str) -> bool:
