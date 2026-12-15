@@ -1563,8 +1563,8 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
             '<p class="pub-request-help">Adicione CPF, e-mail e uma senha para liberar '
             'histórico, documentos e o painel completo.</p>'
             '<p class="account-warning">Enquanto a conta estiver simplificada, qualquer pessoa '
-            'que informar seu telefone pode entrar e ver as OS abertas nesse número. '
-            'Complete a conta para bloquear esse acesso.</p>'
+            'que informar seu telefone pode entrar e ver os chamados, endereços, fotos e '
+            'documentos vinculados a esse número. Complete a conta para bloquear esse acesso.</p>'
             '<form method="post" action="/conta" class="account-form" data-public-account-form>'
             '<div class="pub-request-fields">'
             f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="{_e(values.get("cpf", ""))}" required></label>'
@@ -2501,7 +2501,8 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
             client_row = None
             for candidate in connection.execute(
                     'SELECT id,nome,telefone,dados_incompletos FROM clientes ORDER BY id'):
-                if _digitos(candidate['telefone']) == telefone:
+                if (_digitos(candidate['telefone']) == telefone
+                        and candidate['dados_incompletos']):
                     client_row = candidate
                     break
             if client_row is None:

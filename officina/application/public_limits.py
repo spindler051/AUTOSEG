@@ -2,12 +2,14 @@
 
 Budgets use a monotonic clock to avoid bypass when wall-clock time changes.
 These defenses supplement (not replace) the authentication-specific limiter.
-Only the peer socket address is used; untrusted forwarding headers cannot
-manufacture independent IP budgets.
+For direct connections only the peer socket address is used. When the peer is
+loopback (Cloudflare Tunnel / local proxy), the validated client IP header is
+used so one visitor cannot exhaust the whole installation budget.
 """
 from __future__ import annotations
 
 from collections import deque
+import ipaddress
 from math import ceil
 from threading import BoundedSemaphore, Lock
 import time
@@ -62,6 +64,22 @@ def category(method: str, path: str) -> str | None:
     return None
 
 
+def client_ip(peer: str, headers) -> str:
+    """Resolve the client IP, trusting proxy headers only from loopback peers."""
+    socket_ip = str(peer or '').strip()
+    if socket_ip in ('127.0.0.1', '::1'):
+        candidate = str(headers.get('CF-Connecting-IP', '') or '').strip()
+        if not candidate:
+            forwarded = str(headers.get('X-Forwarded-For', '') or '').strip()
+            candidate = forwarded.split(',')[0].strip() if forwarded else ''
+        if candidate:
+            try:
+                return str(ipaddress.ip_address(candidate))
+            except ValueError:
+                pass
+    return socket_ip
+
+
 def reject_overload(handler, retry: int) -> None:
     """Return a complete 429 with retry advice without reading the request."""
     import json
@@ -89,7 +107,7 @@ def guarded(method, budget: PublicBudget):
             return reject_overload(handler, 2)
         try:
             peer = handler.client_address[0] if handler.client_address else ''
-            retry = budget.reserve(peer, kind)
+            retry = budget.reserve(client_ip(peer, handler.headers), kind)
             if retry:
                 return reject_overload(handler, retry)
             return method(handler, *args, **kwargs)

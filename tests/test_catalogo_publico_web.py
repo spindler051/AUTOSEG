@@ -17,7 +17,7 @@ from unittest.mock import patch
 from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
 from officina.core import cadastros_v9 as cad
 from officina.core import prestadores_ext as ext
-from flavors.autoseg.modules import accounts, auth, web_session
+from flavors.autoseg.modules import accounts, auth, web_session, public_accounts
 from flavors.autoseg.modules.portal_prestador import PortalPrestador
 
 
@@ -772,7 +772,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('class="pub-footer-cta"', body)
         self.assertIn('Conta simplificada', body)
         self.assertIn('qualquer pessoa', body)
-        self.assertIn('que informar seu telefone pode entrar e ver as OS abertas nesse número', body)
+        self.assertIn('que informar seu telefone pode entrar e ver os chamados, endereços, fotos e documentos vinculados a esse número', body)
         self.assertNotIn('<h2>Endereço</h2>', body)
         account_page = body.split('class="pub-request account-page"', 1)[1]
         self.assertIn('class="account-bottom-actions"', account_page)
@@ -965,12 +965,47 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         for number in numbers:
             self.assertIn(f'/acompanhar?os={number}', tracking_page)
 
+    def test_anonymous_request_does_not_attach_to_existing_complete_customer(self):
+        with ext.db(self.database) as connection:
+            existing_id = connection.execute(
+                """INSERT INTO clientes
+                   (tipo_pessoa,documento,nome,telefone,endereco,numero,complemento,
+                    bairro,cep,cidade,uf,email,status,criado_em,dados_incompletos,
+                    versao,atualizado_em)
+                   VALUES('Física','52998224725','Cliente Completo','51911112222',
+                          'Rua Existente','10','','Centro','90000000','Porto Alegre','RS',
+                          'completo@example.test','Ativo','2026-12-14',0,1,'2026-12-14')""").lastrowid
+        status, _headers, _body = self.request('/pedido/novo', method='POST', data={
+            'request_key': 'I' * 43,
+            'descricao': 'Chamado anônimo com telefone de cliente completo.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Outro Nome',
+            'telefone': '51911112222',
+            **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            link = connection.execute(
+                'SELECT client_id FROM public_service_request_links').fetchone()
+            self.assertNotEqual(link['client_id'], existing_id)
+            existing = connection.execute(
+                'SELECT nome, telefone FROM clientes WHERE id=?', (existing_id,)).fetchone()
+            self.assertEqual(existing['nome'], 'Cliente Completo')
+            provisional = connection.execute(
+                'SELECT dados_incompletos FROM clientes WHERE id=?',
+                (link['client_id'],)).fetchone()
+            self.assertEqual(provisional['dados_incompletos'], 1)
+
     def test_semi_account_upgrade_unlocks_full_client_sidebar(self):
-        opener, _cookies = self._opener()
+        opener, cookies = self._opener()
         status, _url, _body = self._post(opener, '/criar-conta', {
             'nome': 'Cliente Upgrade', 'telefone': '51977776666', **ADDRESS,
         })
         self.assertEqual(200, status)
+        old_token = next(c.value for c in cookies if c.name == 'autoseg_public_account')
         status, _url, body = self._post(opener, '/conta', {
             'cpf': '111.444.777-35', 'email': 'upgrade@example.test',
             'senha': 'SenhaMuitoSegura123', 'confirmar_senha': 'SenhaMuitoSegura123',
@@ -985,6 +1020,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 ('51977776666',)).fetchone()
             self.assertEqual(row['status'], 'full')
             self.assertTrue(row['v9_usuario_id'])
+            self.assertIsNone(row['cookie_token_hash'])
+            self.assertIsNone(public_accounts.by_cookie_token(self.database, old_token))
             client = connection.execute('SELECT * FROM clientes WHERE id=?',
                                         (row['client_id'],)).fetchone()
             self.assertEqual(client['dados_incompletos'], 0)

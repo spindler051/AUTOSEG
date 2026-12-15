@@ -156,7 +156,7 @@ def by_cookie_token(banco, token: str | None) -> dict | None:
         return None
     with ext.db(banco) as c:
         return _row(c.execute(
-            "SELECT * FROM public_accounts WHERE cookie_token_hash=?",
+            "SELECT * FROM public_accounts WHERE cookie_token_hash=? AND status='semi'",
             (_token_hash(token),)).fetchone())
 
 
@@ -369,7 +369,7 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
         c.execute(
             """UPDATE public_accounts SET email=?,street=?,number=?,complement=?,
                neighborhood=?,city=?,state=?,postal_code=?,status='full',
-               v9_usuario_id=?,upgraded_at=?,updated_at=? WHERE id=?""",
+               cookie_token_hash=NULL, v9_usuario_id=?,upgraded_at=?,updated_at=? WHERE id=?""",
             (email, address["street"], address["number"], address["complement"],
              address["neighborhood"], address["city"], address["state"],
              address["postal_code"], uid, now, now, int(current["id"])),

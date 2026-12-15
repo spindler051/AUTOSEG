@@ -16,6 +16,7 @@ _TEST_DATA = tempfile.TemporaryDirectory(prefix="autoseg_p0_test_")
 _TEST_ROOT = Path(_TEST_DATA.name)
 # Earlier test-module imports may already have populated GESTAO_BANCO.
 # Set every server path explicitly before importing servidor_backend.
+os.environ["AUTOSEG_DEV"] = "1"
 os.environ["AUTOSEG_SERVER_DATA"] = str(_TEST_ROOT)
 os.environ["AUTOSEG_BASE"] = str(_TEST_ROOT)
 os.environ["GESTAO_BANCO"] = str(_TEST_ROOT / "dados_teste" / "autoseg_teste.db")

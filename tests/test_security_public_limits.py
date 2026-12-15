@@ -58,6 +58,15 @@ class PublicRequestBudgetTest(unittest.TestCase):
         self.assertEqual(category('GET', '/acompanhar/foto/7?os=OS-0001&thumb=1'), 'read')
         self.assertEqual(category('GET', '/acompanhar?os=OS-0001'), 'read')
 
+    def test_client_ip_uses_forwarded_headers_only_from_loopback(self):
+        from officina.application.public_limits import client_ip
+        headers = {'CF-Connecting-IP': '198.51.100.7', 'X-Forwarded-For': '203.0.113.9'}
+        self.assertEqual(client_ip('127.0.0.1', headers), '198.51.100.7')
+        self.assertEqual(client_ip('::1', {'X-Forwarded-For': '203.0.113.9, 10.0.0.1'}),
+                         '203.0.113.9')
+        self.assertEqual(client_ip('198.51.100.44', headers), '198.51.100.44')
+        self.assertEqual(client_ip('127.0.0.1', {'CF-Connecting-IP': 'not-an-ip'}), '127.0.0.1')
+
     def test_invalid_ip_cannot_bypass_default_budget(self):
         now=[0.]
         budget=PublicBudget(clock=lambda: now[0], limits={'public': 1})
