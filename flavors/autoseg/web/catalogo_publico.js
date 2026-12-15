@@ -869,6 +869,8 @@
       if (alter) alter.dispatchEvent(new Event('change', { bubbles: true }));
       const payment = form.querySelector('[data-payment-method]');
       if (payment) payment.dispatchEvent(new Event('change', { bubbles: true }));
+      const condo = form.querySelector('[data-condo-toggle]');
+      if (condo) condo.dispatchEvent(new Event('change', { bubbles: true }));
       const cep = form.querySelector('[data-cep-input]');
       const addressBox = form.querySelector('[data-address-fields]');
       if (addressBox && ((cep && cep.value.replace(/\D/g, '').length === 8) ||
@@ -974,6 +976,25 @@
   }
 
 
+  function initCondoFields() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const toggle = form.querySelector('[data-condo-toggle]');
+    const box = form.querySelector('[data-condo-fields]');
+    const payment = form.querySelector('[data-payment-method]');
+    const hint = form.querySelector('[data-condo-payment-hint]');
+    const sync = () => {
+      if (box && toggle) box.hidden = !toggle.checked;
+      if (hint) {
+        hint.hidden = !(payment && payment.value === 'Proprietário ou imobiliária'
+          && toggle && !toggle.checked);
+      }
+    };
+    if (toggle) toggle.addEventListener('change', sync);
+    if (payment) payment.addEventListener('change', sync);
+    sync();
+  }
+
   function initSavedAddresses() {
     const form = document.getElementById('request-form');
     if (!form) return;
@@ -984,6 +1005,7 @@
       complemento: '[name="complemento"]', bairro: '[name="bairro"]', cidade: '[name="cidade"]'
     };
     const field = (name) => form.querySelector(fieldNames[name]);
+    const anyField = (name) => form.querySelector(`[name="${name}"]`);
     const unlock = () => {
       const box = form.querySelector('[data-address-fields]');
       if (!box) return;
@@ -1001,11 +1023,38 @@
         const input = field(name);
         if (input) input.value = value;
       }
+      const toggle = form.querySelector('[data-condo-toggle]');
+      const condoValues = {
+        condo_type: option.dataset.savedCondoType || 'Condomínio',
+        condo_name: option.dataset.savedCondoName || '',
+        condo_cnpj: option.dataset.savedCondoCnpj || '',
+        condo_email: option.dataset.savedCondoEmail || '',
+        condo_contact_name: option.dataset.savedCondoContactName || '',
+        condo_contact_phone: option.dataset.savedCondoContactPhone || ''
+      };
+      for (const [name, value] of Object.entries(condoValues)) {
+        const input = anyField(name);
+        if (input) input.value = value;
+      }
+      if (toggle) {
+        toggle.checked = option.dataset.savedIsCondominium === '1';
+        toggle.dispatchEvent(new Event('change', { bubbles: true }));
+      }
       unlock();
     };
     const clear = () => {
       for (const input of Object.values(fieldNames).map(field)) {
         if (input) input.value = '';
+      }
+      for (const name of ['condo_name', 'condo_cnpj', 'condo_email',
+        'condo_contact_name', 'condo_contact_phone']) {
+        const input = anyField(name);
+        if (input) input.value = '';
+      }
+      const toggle = form.querySelector('[data-condo-toggle]');
+      if (toggle) {
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event('change', { bubbles: true }));
       }
       const cep = field('cep');
       if (cep) cep.focus();
@@ -1093,6 +1142,7 @@
     initPaymentHint();
     initRequestSelection();
     initRequestSteps();
+    initCondoFields();
     initRequestDraft();
     initServiceSuggestionFilter();
     initCatalogSearch();

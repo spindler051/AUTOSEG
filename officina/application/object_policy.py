@@ -102,6 +102,9 @@ class ObjectPolicy:
         if (principal.provider_id is None and resource.attributes.get("requester_user_id")
                 == principal.account_id):
             return "own"
+        if (principal.provider_id is None and principal.client_id is not None
+                and principal.client_id in resource.attributes.get("requester_client_ids", ())):
+            return "own"
         if (principal.provider_id is None and principal.role in ("zelador", "sindico")
                 and resource.client_org_id is not None
                 and resource.client_org_id in principal.client_org_ids):

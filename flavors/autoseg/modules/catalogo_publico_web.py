@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import prestadores_ext as ext
-from flavors.autoseg.modules import public_accounts, web_cookie
+from flavors.autoseg.modules import public_accounts, service_locations, web_cookie
 
 
 PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
@@ -1844,6 +1844,10 @@ body.ui-app .public-site .pub-request-fields select:focus { border-color: var(--
 .pub-address-grid > label { align-self: end; }
 .pub-address-grid .pub-address-details > label { min-width: 0; }
 .pub-field-optional { color: var(--pub-muted); font-weight: 400; font-size: 11px; }
+.pub-request-condo-check { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); color: var(--pub-ink); font-size: 13px; font-weight: 650; cursor: pointer; }
+body.ui-app .public-site .pub-request-condo-check input { width: 18px; height: 18px; min-height: 0; flex: 0 0 18px; margin: 1px 0 0; padding: 0; accent-color: var(--pub-accent); }
+.pub-condo-fields { margin-top: 12px; padding: 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); }
+.pub-condo-fields[hidden], [data-condo-payment-hint][hidden] { display: none; }
 .pub-location-action { margin-top: 16px; }
 .pub-auth { display: flex; justify-content: center; margin: clamp(18px, 5vw, 48px) 0 8px; }
 .pub-auth-card { width: 100%; max-width: 460px; padding: clamp(22px, 4vw, 34px); border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); box-shadow: 0 12px 32px rgba(25,22,13,.05); }
@@ -1973,8 +1977,15 @@ def _checked_items(data: dict) -> set[int]:
 def _request_address_fields(values: dict, *, unlocked: bool) -> str:
     def val(key):
         return _e(values.get(key, ''))
+    def checked(key):
+        return ' checked' if str(values.get(key) or '').lower() in ('1', 'on', 'true', 'sim') else ''
     disabled = '' if unlocked else ' disabled'
     hidden = '' if unlocked else ' hidden'
+    condo_type = str(values.get('condo_type') or values.get('location_type') or 'Condomínio')
+    type_options = ''.join(
+        f'<option value="{_e(option)}"{" selected" if option == condo_type else ""}>{_e(option)}</option>'
+        for option in ('Condomínio', 'Empresa'))
+    condo_hidden = '' if checked('is_condominium') else ' hidden'
     return (
         '<div class="pub-request-fields pub-address-grid">'
         f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
@@ -1984,6 +1995,21 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
         f'<label>Complemento <span class="pub-field-optional">(opcional)</span><input name="complemento" maxlength="100"{disabled} value="{val("complemento")}"></label>'
         f'<label>Bairro<input name="bairro" maxlength="100" data-cep-neighborhood required{disabled} value="{val("bairro")}"></label>'
         f'<label>Cidade<input name="cidade" maxlength="100" autocomplete="address-level2" data-cep-city required{disabled} value="{val("cidade")}"></label>'
+        '</div></div>'
+        '<label class="pub-request-condo-check">'
+        f'<input type="checkbox" name="is_condominium" value="1" data-condo-toggle{checked("is_condominium")}>'
+        '<span>Este endereço é um condomínio ou empresa</span></label>'
+        '<p class="pub-request-help" data-condo-payment-hint hidden>O serviço é para um condomínio? '
+        'Marque o endereço como condomínio para agilizar o cadastro.</p>'
+        f'<div class="pub-condo-fields" data-condo-fields{condo_hidden}>'
+        '<p class="pub-request-help">Opcional. Você pode deixar em branco — a AUTOSEG completa depois se precisar.</p>'
+        '<div class="pub-request-fields">'
+        f'<label>Tipo<select name="condo_type">{type_options}</select></label>'
+        f'<label>Nome do condomínio ou empresa<input name="condo_name" maxlength="160" value="{val("condo_name")}"></label>'
+        f'<label>CNPJ (opcional)<input name="condo_cnpj" maxlength="18" inputmode="numeric" value="{val("condo_cnpj")}"></label>'
+        f'<label>E-mail da administradora/imobiliária (opcional)<input name="condo_email" type="email" maxlength="180" value="{val("condo_email")}"></label>'
+        f'<label>Contato do síndico/zelador (opcional)<input name="condo_contact_name" maxlength="120" value="{val("condo_contact_name")}"></label>'
+        f'<label>Telefone do contato (opcional)<input name="condo_contact_phone" maxlength="20" inputmode="tel" value="{val("condo_contact_phone")}"></label>'
         '</div></div>'
     )
 
@@ -2030,30 +2056,47 @@ def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
     )
 
 
-def _saved_addresses(banco: str, client_id: int) -> list[dict[str, str]]:
-    try:
-        with ext.db(banco) as connection:
-            rows = connection.execute(
-                """SELECT r.street, r.number, r.complement, r.neighborhood,
-                          r.city, r.state, r.postal_code, MAX(r.id) AS last_id
-                     FROM public_service_request_links l
-                     JOIN public_service_requests r ON r.id=l.request_id
-                    WHERE l.client_id=? AND TRIM(COALESCE(r.street,''))<>''
-                    GROUP BY r.street, r.number, r.complement, r.neighborhood,
-                             r.city, r.state, r.postal_code
-                    ORDER BY last_id DESC LIMIT 20""",
-                (int(client_id),)).fetchall()
-    except Exception:
-        return []
-    return [{
-        'street': str(row['street'] or ''),
-        'number': str(row['number'] or ''),
-        'complement': str(row['complement'] or ''),
-        'neighborhood': str(row['neighborhood'] or ''),
-        'city': str(row['city'] or ''),
-        'state': str(row['state'] or ''),
-        'postal_code': str(row['postal_code'] or ''),
-    } for row in rows]
+def _saved_addresses(banco: str, client_id: int) -> list[dict[str, Any]]:
+    return service_locations.list_for_client(banco, client_id)
+
+
+def _request_actor(banco: str, session, semi: dict | None) -> dict | None:
+    """Resolve the requesting customer for both semi cookies and full sessions."""
+    if session is not None and not _is_provider_session(session):
+        client_id = _session_client_id(banco, session)
+        if not client_id:
+            return None
+        identity = getattr(session, 'identity', None)
+        display_name = str(getattr(identity, 'display_name', '') or '')
+        phone = ''
+        user_id = getattr(identity, 'id', None)
+        try:
+            with ext.db(banco) as connection:
+                row = None
+                if user_id is not None:
+                    row = connection.execute(
+                        'SELECT nome,telefone FROM v9_usuarios WHERE id=?', (int(user_id),)).fetchone()
+                if row is None:
+                    row = connection.execute(
+                        'SELECT nome,telefone FROM clientes WHERE id=?', (int(client_id),)).fetchone()
+                if row is not None:
+                    display_name = display_name or str(row['nome'] or '')
+                    phone = re.sub(r'\D', '', str(row['telefone'] or ''))
+        except Exception:
+            phone = ''
+        return {
+            'source': 'client', 'client_id': int(client_id),
+            'display_name': display_name, 'phone_normalized': phone or '',
+            'user_id': int(user_id) if user_id is not None else None,
+        }
+    if semi is not None:
+        return {
+            'source': 'semi', 'client_id': int(semi['client_id']),
+            'display_name': str(semi.get('display_name') or ''),
+            'phone_normalized': str(semi.get('phone_normalized') or ''),
+            'user_id': None, 'public_account_id': int(semi['id']),
+        }
+    return None
 
 
 def _saved_address_html(address: dict[str, str]) -> tuple[str, str]:
@@ -2077,12 +2120,12 @@ def _saved_address_html(address: dict[str, str]) -> tuple[str, str]:
 
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
-                  semi: dict | None = None,
-                  saved_addresses: list[dict[str, str]] | None = None,
+                  semi: dict | None = None, actor: dict | None = None,
+                  saved_addresses: list[dict[str, Any]] | None = None,
                   provider_session: bool = False) -> str:
     data = data or {}
     saved_addresses = saved_addresses or []
-    defaults = _address_defaults(semi)
+    defaults = _address_defaults(actor or semi)
     for key in defaults:
         if data.get(key) not in (None, ''):
             defaults[key] = data.get(key)
@@ -2111,6 +2154,15 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         for key, value in address_values.items():
             if data.get(key) not in (None, ''):
                 defaults[key] = data.get(key)
+        if not error:
+            for key, column in (('is_condominium', 'is_condominium'),
+                                ('condo_type', 'location_type'),
+                                ('condo_name', 'condominium_name'), ('condo_cnpj', 'cnpj'),
+                                ('condo_email', 'billing_email'),
+                                ('condo_contact_name', 'contact_name'),
+                                ('condo_contact_phone', 'contact_phone')):
+                if data.get(key) in (None, '') and chosen.get(column) not in (None, ''):
+                    defaults[key] = chosen.get(column)
     checked = _checked_items(data)
     selected_services = [s for s in services if int(s['id']) in checked]
     alter_checked = str(data.get('alterar_texto') or '').lower() in ('1', 'on', 'true')
@@ -2165,13 +2217,23 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
             selected_attr = ' selected' if index == selected_address else ''
             address_options.append(
                 f'<option value="{index}"{selected_attr} data-saved-address'
+                f' data-saved-id="{int(address.get("id") or address.get("location_id") or 0)}"'
+                f' data-saved-label="{_e(address.get("label") or "")}"'
                 f' data-saved-cep="{_e(address["postal_code"])}"'
                 f' data-saved-street="{_e(address["street"])}"'
                 f' data-saved-number="{_e(address["number"])}"'
                 f' data-saved-complement="{_e(address["complement"])}"'
                 f' data-saved-neighborhood="{_e(address["neighborhood"])}"'
                 f' data-saved-city="{_e(address["city"])}"'
-                f' data-saved-state="{_e(address["state"])}">{_e(label)}</option>')
+                f' data-saved-state="{_e(address["state"])}"'
+                f' data-saved-is-condominium="{"1" if address.get("is_condominium") else "0"}"'
+                f' data-saved-condo-type="{_e(address.get("location_type") or "Condomínio")}"'
+                f' data-saved-condo-name="{_e(address.get("condominium_name") or "")}"'
+                f' data-saved-condo-cnpj="{_e(address.get("cnpj") or "")}"'
+                f' data-saved-condo-email="{_e(address.get("billing_email") or "")}"'
+                f' data-saved-condo-contact-name="{_e(address.get("contact_name") or "")}"'
+                f' data-saved-condo-contact-phone="{_e(address.get("contact_phone") or "")}">'
+                f'{_e(label)}</option>')
         saved_address_section = (
             '<section class="request-addresses"><h2>Endereço</h2>'
             '<div class="pub-request-fields"><label>Selecione o endereço'
@@ -2187,10 +2249,12 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
     lede = ('Confira o serviço selecionado e complete os dados do chamado.'
             if selected_services else
             'Descreva o serviço, informe a urgência e escolha os serviços sugeridos abaixo.')
-    if semi is not None:
+    if actor is not None:
         identity = (
             '<p class="pub-request-account-line">Chamado para <strong>'
-            + _e(semi['display_name']) + '</strong> · ' + _e(_format_phone(semi['phone_normalized']))
+            + _e(actor.get('display_name') or '') + '</strong>'
+            + (' · ' + _e(_format_phone(actor.get('phone_normalized') or ''))
+               if actor.get('phone_normalized') else '')
             + '</p>'
         )
         account_note = ''
@@ -2489,7 +2553,8 @@ def _status_page(*, numero_os: str = '', status: str = '',
 
 def _receipt_page(numero_os: str, status: str = '',
                   authenticated: bool = False, semi: dict | None = None,
-                  provider_session: bool = False) -> str:
+                  provider_session: bool = False,
+                  address_reused: bool = False) -> str:
     content = (
         _REQUEST_CSS + '<div class="pub-request" data-public-receipt>'
         '<section class="pub-request-success">'
@@ -2497,6 +2562,8 @@ def _receipt_page(numero_os: str, status: str = '',
         '<h1>Recebemos seu chamado.</h1>'
         f'<p class="pub-request-os">{_e(numero_os)}</p>'
         + (f'<p class="pub-request-help">Situação: <strong>{_e(status)}</strong></p>' if status else '')
+        + ('<p class="pub-request-help">O endereço informado já estava cadastrado; '
+           'o chamado foi vinculado ao cadastro existente.</p>' if address_reused else '')
         + '<p class="pub-request-help">A AUTOSEG fará a análise. A abertura não confirma '
         'preço, prazo ou disponibilidade.</p>'
         '<a class="pub-button" href="/acompanhar">Acompanhar chamado</a> '
@@ -2515,12 +2582,12 @@ def _digitos(value: Any) -> str:
     return re.sub(r'\D', '', str(value or ''))
 
 
-def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
+def _create_request(banco: str, data: dict, customer: dict | None = None) -> dict:
     """Create one public request, provisional client and open OS atomically."""
     descricao = _normalizar_texto(data.get('descricao'), 2000)
-    if semi is not None:
-        nome = _normalizar_texto(semi['display_name'], 120)
-        telefone = str(semi['phone_normalized'])
+    if customer is not None:
+        nome = _normalizar_texto(customer.get('display_name'), 120)
+        telefone = _digitos(customer.get('phone_normalized'))
     else:
         nome = _normalizar_texto(data.get('nome'), 120)
         telefone = _digitos(data.get('telefone'))
@@ -2602,42 +2669,11 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
         ).fetchone()
         if existing:
             return {'numero_os': str(existing['numero_os'] or ''),
-                    'status': existing['status'], 'duplicate': True}
+                    'status': existing['status'], 'duplicate': True,
+                    'address_reused': False}
         from officina.core.banco import proximo_numero_os
-        numero_os = proximo_numero_os(connection.cursor())
-        cursor = connection.execute(
-            """INSERT INTO public_service_requests
-               (idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
-                street,number,complement,neighborhood,city,state,postal_code,notes,
-                known_subtotal_cents,has_quote_item,consented_at,privacy_notice_version,
-                pii_deletion_due_at,created_at,updated_at)
-               VALUES(?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (key_hash, payload_hash, nome, telefone,
-             address['street'], address['number'], address['complement'],
-             address['neighborhood'], address['city'], address['state'],
-             address['postal_code'], descricao, subtotal,
-             1 if has_quote else 0, now, '2026-12-11', due, now, now),
-        )
-        request_id = int(cursor.lastrowid)
-        connection.execute(
-            '''INSERT INTO public_service_request_payments
-               (request_id,timing,method,created_at) VALUES(?,?,?,?)''',
-            (request_id, payment_timing, payment_method, now),
-        )
-        if semi is not None:
-            client_id = int(semi['client_id'])
-            connection.execute(
-                """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
-                   bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
-                   versao=COALESCE(versao,1)+1 WHERE id=?""",
-                (nome, address['street'], address['number'], address['complement'],
-                 address['neighborhood'], address['postal_code'], address['city'],
-                 address['state'], now, client_id),
-            )
-            connection.execute(
-                """UPDATE public_accounts SET updated_at=? WHERE id=?""",
-                (now, int(semi['id'])),
-            )
+        if customer is not None:
+            requester_id = int(customer['client_id'])
         else:
             client_row = None
             for candidate in connection.execute(
@@ -2652,38 +2688,103 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                        (tipo_pessoa,documento,nome,telefone,endereco,numero,complemento,
                         bairro,cep,cidade,uf,status,criado_em,dados_incompletos,
                         versao,atualizado_em)
-                       VALUES('Física',NULL,?,?,?,?,?,?,?,?,?,'Ativo',?,1,1,?)""",
-                    (nome, telefone, address['street'], address['number'],
-                     address['complement'], address['neighborhood'],
-                     address['postal_code'], address['city'], address['state'],
-                     now, now),
+                       VALUES('Física',NULL,?,?,'','','','','','','','Ativo',?,1,1,?)""",
+                    (nome, telefone, now, now),
                 )
-                client_id = int(client_cursor.lastrowid)
+                requester_id = int(client_cursor.lastrowid)
             else:
-                client_id = int(client_row['id'])
-                if candidate['dados_incompletos']:
-                    connection.execute(
-                        """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
-                           bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
-                           versao=COALESCE(versao,1)+1 WHERE id=?""",
-                        (nome, address['street'], address['number'], address['complement'],
-                         address['neighborhood'], address['postal_code'], address['city'],
-                         address['state'], now, client_id),
-                    )
+                requester_id = int(client_row['id'])
+        saved_locations = service_locations.list_for_client(
+            banco, requester_id, connection=connection)
+        selected_location = None
+        try:
+            selected_index = int(data.get('saved_address', -1))
+        except (TypeError, ValueError):
+            selected_index = -1
+        if 0 <= selected_index < len(saved_locations):
+            candidate = saved_locations[selected_index]
+            candidate_address = {
+                'street': candidate['street'], 'number': candidate['number'],
+                'complement': candidate['complement'],
+                'neighborhood': candidate['neighborhood'], 'city': candidate['city'],
+                'state': candidate['state'], 'postal_code': candidate['postal_code'],
+            }
+            if candidate_address == address:
+                selected_location = candidate
+        if selected_location is not None:
+            location = dict(selected_location)
+            address_reused = False
+        else:
+            location = service_locations.resolve_or_create(
+                connection=connection, client_id=requester_id, data=data,
+                user_id=(customer or {}).get('user_id'))
+            address_reused = bool(location.get('matched'))
+        location_address = {
+            'street': location['street'], 'number': location['number'],
+            'complement': location['complement'],
+            'neighborhood': location['neighborhood'], 'city': location['city'],
+            'state': location['state'], 'postal_code': location['postal_code'],
+        }
+        service_customer_id = int(location['customer_id'])
+        if service_customer_id == requester_id:
+            connection.execute(
+                """UPDATE clientes SET nome=?,endereco=?,numero=?,complemento=?,
+                   bairro=?,cep=?,cidade=?,uf=?,atualizado_em=?,
+                   versao=COALESCE(versao,1)+1 WHERE id=?""",
+                (nome, location_address['street'], location_address['number'],
+                 location_address['complement'], location_address['neighborhood'],
+                 location_address['postal_code'], location_address['city'],
+                 location_address['state'], now, requester_id),
+            )
+        if customer is not None and customer.get('public_account_id'):
+            connection.execute(
+                """UPDATE public_accounts SET street=?,number=?,complement=?,neighborhood=?,
+                   city=?,state=?,postal_code=?,updated_at=? WHERE id=?""",
+                (location_address['street'], location_address['number'],
+                 location_address['complement'], location_address['neighborhood'],
+                 location_address['city'], location_address['state'],
+                 location_address['postal_code'], now, int(customer['public_account_id'])),
+            )
+        numero_os = proximo_numero_os(connection.cursor())
+        cursor = connection.execute(
+            """INSERT INTO public_service_requests
+               (idempotency_sha256,payload_sha256,status,contact_name,contact_phone,
+                street,number,complement,neighborhood,city,state,postal_code,notes,
+                known_subtotal_cents,has_quote_item,consented_at,privacy_notice_version,
+                pii_deletion_due_at,created_at,updated_at)
+               VALUES(?,?,'Pendente',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (key_hash, payload_hash, nome, telefone,
+             location_address['street'], location_address['number'],
+             location_address['complement'], location_address['neighborhood'],
+             location_address['city'], location_address['state'],
+             location_address['postal_code'], descricao, subtotal,
+             1 if has_quote else 0, now, '2026-12-11', due, now, now),
+        )
+        request_id = int(cursor.lastrowid)
+        connection.execute(
+            """INSERT INTO public_service_request_payments
+               (request_id,timing,method,created_at) VALUES(?,?,?,?)""",
+            (request_id, payment_timing, payment_method, now),
+        )
         os_cursor = connection.execute(
             """INSERT INTO ordens_servico
                (numero_os,cliente_id,data_abertura,tecnico,descricao,
                 valor_mao_obra,valor_materiais,custo_materiais,valor_total,
                 forma_pagamento,status,observacoes,urgencia,origem,criado_em,atualizado_em)
                VALUES(?,?,?,?,?,0,0,0,0,'Outro','Aberta',?,?,'Site',?,?)""",
-            (numero_os, client_id, now, '', descricao,
+            (numero_os, service_customer_id, now, '', descricao,
              'Solicitação pública ' + numero_os, urgencia, now, now),
         )
         os_id = int(os_cursor.lastrowid)
         connection.execute(
             """INSERT INTO public_service_request_links
                (request_id,client_id,os_id,created_at) VALUES(?,?,?,?)""",
-            (request_id, client_id, os_id, now),
+            (request_id, requester_id, os_id, now),
+        )
+        connection.execute(
+            """INSERT INTO service_location_requests(request_id,location_id,created_at)
+               VALUES(?,?,?)""",
+            (request_id, int(location['id']), now),
         )
         for item in items:
             connection.execute(
@@ -2701,7 +2802,8 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
                VALUES(?,'public',NULL,'created',NULL,'Pendente','',?)""",
             (request_id, now),
         )
-    return {'numero_os': numero_os, 'status': 'Pendente', 'duplicate': False}
+    return {'numero_os': numero_os, 'status': 'Pendente', 'duplicate': False,
+            'address_reused': bool(address_reused)}
 
 
 def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> None:
@@ -2763,20 +2865,21 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
         return handler.erro('Página não encontrada.', 404, session)
     if provider_session and str(data.get('provider_confirmed') or '') != '1':
         return handler.redir('/pedido/novo')
+    actor = _request_actor(banco, session, semi)
     try:
-        result = _create_request(banco, data, semi=semi)
+        result = _create_request(banco, data, customer=actor)
     except ValueError as error:
-        saved_addresses = _saved_addresses(banco, semi['client_id']) if semi is not None else []
+        saved_addresses = _saved_addresses(banco, actor['client_id']) if actor is not None else []
         return handler.pagina(
             'Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          error=str(error), data=data, semi=semi,
+                          error=str(error), data=data, semi=semi, actor=actor,
                           saved_addresses=saved_addresses,
                           provider_session=provider_session),
             session, status=400)
     request_cookie = (f'autoseg_public_os={result["numero_os"]}; Path=/; HttpOnly; '
                       f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
-    if semi is None:
+    if actor is None:
         try:
             _account, account_token = public_accounts.create_or_resume_semi(banco, {
                 'nome': data.get('nome'), 'telefone': data.get('telefone')})
@@ -2788,7 +2891,10 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             cookies = request_cookie
     else:
         cookies = request_cookie
-    return handler.redir('/pedido/recebido?os=' + result['numero_os'], cookies)
+    target = '/pedido/recebido?os=' + quote(result['numero_os'])
+    if result.get('address_reused'):
+        target += '&endereco=existente'
+    return handler.redir(target, cookies)
 
 
 def _info_page(title: str, kicker: str, body: str, *,
@@ -2913,16 +3019,21 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         if provider_session and str(query.get('provider_confirmed', [''])[0]) == '1':
             preselect = dict(preselect or {})
             preselect['provider_confirmed'] = '1'
-        saved_addresses = _saved_addresses(banco, semi['client_id']) if semi is not None else []
+        actor = _request_actor(banco, session, semi)
+        saved_addresses = _saved_addresses(banco, actor['client_id']) if actor is not None else []
         return handler.pagina('Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          semi=semi, data=preselect, saved_addresses=saved_addresses,
+                          semi=semi, actor=actor, data=preselect,
+                          saved_addresses=saved_addresses,
                           provider_session=provider_session),
             session)
     if path == '/pedido/recebido':
         receipt_query = parse_qs(urlsplit(handler.path).query)
-        if set(receipt_query) - {'os'}:
+        if (set(receipt_query) - {'os', 'endereco'}
+                or ('endereco' in receipt_query
+                    and receipt_query.get('endereco') != ['existente'])):
             return handler.erro('Solicitação não encontrada.', 404, session)
+        used_existing_address = receipt_query.get('endereco') == ['existente']
         numero_os = receipt_query.get('os', [''])[0][:40]
         with ext.db(banco) as connection:
             row = connection.execute(
@@ -2934,7 +3045,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.erro('Solicitação não encontrada.', 404, session)
         return handler.pagina('Solicitação recebida', _receipt_page(
             str(row['numero_os']), str(row['status']), authenticated, semi,
-            provider_session=provider_session), session)
+            provider_session=provider_session,
+            address_reused=used_existing_address), session)
     if path == '/acompanhar':
         track_query = parse_qs(urlsplit(handler.path).query)
         if 'protocol' in track_query or set(track_query) - {'os'}:

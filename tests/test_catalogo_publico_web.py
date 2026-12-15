@@ -562,6 +562,228 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Acompanhar chamado', home)
         self.assertIn('<span>Prestador</span>', home)
 
+    def test_condominium_address_checkbox_dedup_and_provider_category(self):
+        condo_address = {**ADDRESS, 'numero': '250', 'complemento': ''}
+        opener, _cookies = self._opener()
+        payload = {
+            'request_key': 'J' * 43,
+            'descricao': 'Portão do condomínio com defeito.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'Proprietário ou imobiliária',
+            'nome': 'Morador Um',
+            'telefone': '51911110000',
+            'is_condominium': '1',
+            'condo_type': 'Condomínio',
+            'condo_name': 'Condomínio Bosque Teste',
+            'condo_cnpj': '11222333000181',
+            'condo_email': 'administradora@example.test',
+            'condo_contact_name': 'Síndico Teste',
+            'condo_contact_phone': '51988887777',
+            **condo_address,
+        }
+        status, _url, body = self._post(opener, '/pedido/novo', payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            location = connection.execute('SELECT * FROM service_locations').fetchone()
+            location_id = int(location['id'])
+            self.assertEqual(location['is_condominium'], 1)
+            self.assertEqual(location['condominium_name'], 'Condomínio Bosque Teste')
+            self.assertEqual(location['cnpj'], '11222333000181')
+            self.assertEqual(location['billing_email'], 'administradora@example.test')
+            condo_id = int(location['customer_id'])
+            condo = connection.execute('SELECT * FROM clientes WHERE id=?', (condo_id,)).fetchone()
+            self.assertEqual(condo['tipo_pessoa'], 'Jurídica')
+            self.assertEqual(condo['nome'], 'Condomínio Bosque Teste')
+            self.assertEqual(condo['documento'], '11222333000181')
+            self.assertEqual(condo['administradora_email'], 'administradora@example.test')
+            self.assertEqual(condo['sindico_nome'], 'Síndico Teste')
+            org = connection.execute('SELECT * FROM v9_organizacoes WHERE id=?',
+                                     (location['organization_id'],)).fetchone()
+            self.assertEqual(int(org['cliente_id']), condo_id)
+            self.assertEqual(org['tipo'], 'Condomínio')
+            link_row = connection.execute(
+                'SELECT l.client_id AS requester_id, l.os_id, os.cliente_id AS customer_id '
+                'FROM public_service_request_links l '
+                'JOIN ordens_servico os ON os.id=l.os_id').fetchone()
+            first_requester = int(link_row['requester_id'])
+            self.assertNotEqual(first_requester, condo_id)
+            self.assertEqual(int(link_row['customer_id']), condo_id)
+            request_loc = connection.execute(
+                'SELECT location_id FROM service_location_requests').fetchone()
+            self.assertEqual(int(request_loc['location_id']), int(location['id']))
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM service_location_links').fetchone()[0], 1)
+
+        # A second resident typing the same address automatically reuses the condo.
+        second, _cookies2 = self._opener()
+        second_payload = dict(payload, request_key='K' * 43,
+                              nome='Moradora Dois', telefone='51911112222')
+        for key in ('condo_cnpj', 'condo_name', 'condo_email',
+                    'condo_contact_name', 'condo_contact_phone'):
+            second_payload.pop(key)
+        status, _url, body = self._post(second, '/pedido/novo', second_payload)
+        self.assertEqual(200, status)
+        self.assertIn('já estava cadastrado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM service_locations').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM clientes WHERE tipo_pessoa='Jurídica'").fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM v9_organizacoes').fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM service_location_links').fetchone()[0], 2)
+            rows = connection.execute(
+                'SELECT l.client_id AS requester_id, os.cliente_id AS customer_id '
+                'FROM public_service_request_links l '
+                'JOIN ordens_servico os ON os.id=l.os_id ORDER BY l.request_id').fetchall()
+            self.assertNotEqual(int(rows[0]['requester_id']), int(rows[1]['requester_id']))
+            self.assertEqual(len({int(row['requester_id']) for row in rows}), 2)
+            self.assertEqual({int(row['customer_id']) for row in rows}, {condo_id})
+
+        # Provider /clientes remains one page with category filtering/badges.
+        status, _headers, body = self.request('/clientes?tipo=condominio',
+                                              token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Condomínio Bosque Teste', body)
+        self.assertIn('Condomínios', body)
+        self.assertNotIn('Morador Um', body)
+        status, _headers, body = self.request('/clientes?tipo=pessoa',
+                                              token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Morador Um', body)
+        self.assertNotIn('Condomínio Bosque Teste', body)
+        status, _headers, body = self.request(f'/clientes/{condo_id}',
+                                              token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Endereços e condomínios', body)
+        self.assertIn('Condomínio Bosque Teste', body)
+        csrf_provider = re.search(r'name="csrf" value="([^"]+)"', body).group(1)
+        status, _headers, body = self.request(
+            f'/clientes/{condo_id}/enderecos/{location_id}',
+            token=self.provider_token, method='POST', data={
+                'csrf': csrf_provider,
+                'cep': '90010-000', 'endereco': 'Rua Teste', 'numero': '250',
+                'complemento': '', 'bairro': 'Centro',
+                'cidade': 'Porto Alegre', 'uf': 'RS',
+                'is_condominium': '1', 'condo_type': 'Condomínio',
+                'condo_name': 'Condomínio Bosque Editado',
+                'condo_cnpj': '11222333000181',
+                'condo_email': 'novo@example.test',
+                'condo_contact_name': 'Novo Síndico',
+                'condo_contact_phone': '51977776666',
+            })
+        self.assertEqual(200, status)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            updated = connection.execute(
+                'SELECT * FROM service_locations WHERE id=?', (location_id,)).fetchone()
+            self.assertEqual(updated['condominium_name'], 'Condomínio Bosque Editado')
+            self.assertEqual(updated['billing_email'], 'novo@example.test')
+            self.assertEqual(updated['contact_name'], 'Novo Síndico')
+            condo = connection.execute('SELECT * FROM clientes WHERE id=?',
+                                       (condo_id,)).fetchone()
+            self.assertEqual(condo['nome'], 'Condomínio Bosque Editado')
+            self.assertEqual(condo['sindico_nome'], 'Novo Síndico')
+
+    def test_full_client_address_book_lives_on_minhas_os_and_tracks_condo_request(self):
+        opener, _cookies = self._opener()
+        status, _url, _body = self._post(opener, '/criar-conta', {
+            'nome': 'Cliente Condomínio', 'telefone': '51977770000', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        status, _url, body = self._post(opener, '/conta', {
+            'cpf': '111.444.777-35', 'email': 'sindico@example.test',
+            'senha': 'abcd', 'confirmar_senha': 'abcd', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('class="app-side"', body)
+        with opener.open(self.base + '/os', timeout=20) as response:
+            page = response.read().decode('utf-8', 'replace')
+        self.assertEqual(200, response.status)
+        self.assertIn('Meus endereços', page)
+        self.assertIn('action="/os/enderecos"', page)
+        self.assertIn('Este endereço é um condomínio ou empresa', page)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        condo_address = {**ADDRESS, 'numero': '350', 'complemento': ''}
+        status, _url, body = self._post(opener, '/os/enderecos', {
+            'csrf': csrf, 'label': 'Condomínio da Minha Rua',
+            'is_condominium': '1', 'condo_type': 'Condomínio',
+            'condo_name': 'Condomínio da Minha Rua',
+            'condo_email': 'sindico@example.test', **condo_address,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('Condomínio da Minha Rua', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            account = connection.execute(
+                'SELECT * FROM public_accounts WHERE phone_normalized=?',
+                ('51977770000',)).fetchone()
+            self.assertEqual(account['status'], 'full')
+            pf_id = int(account['client_id'])
+            location = connection.execute(
+                'SELECT * FROM service_locations WHERE condominium_name=?',
+                ('Condomínio da Minha Rua',)).fetchone()
+            self.assertIsNotNone(location)
+            condo_id = int(location['customer_id'])
+            self.assertNotEqual(condo_id, pf_id)
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM service_location_links WHERE location_id=? AND client_id=?',
+                (location['id'], pf_id)).fetchone()[0], 1)
+        with opener.open(self.base + '/pedido/novo', timeout=20) as response:
+            request_page = response.read().decode('utf-8', 'replace')
+        self.assertIn('Chamado para <strong>Cliente Condomínio</strong>', request_page)
+        self.assertIn('data-saved-address-select', request_page)
+        self.assertIn('Condomínio da Minha Rua', request_page)
+        self.assertIn('data-saved-condo-name="Condomínio da Minha Rua"', request_page)
+        status, _url, body = self._post(opener, '/pedido/novo', {
+            'request_key': 'L' * 43,
+            'descricao': 'Troca do interfone do condomínio.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'saved_address': '0',
+            **condo_address,
+        })
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        number = re.search(r'OS-[0-9A-Za-z-]+', body).group(0)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            link_row = connection.execute(
+                'SELECT l.client_id AS requester_id, l.os_id, os.cliente_id AS customer_id, '
+                'os.numero_os FROM public_service_request_links l '
+                'JOIN ordens_servico os ON os.id=l.os_id ORDER BY os.id DESC LIMIT 1').fetchone()
+            self.assertEqual(int(link_row['requester_id']), pf_id)
+            self.assertEqual(int(link_row['customer_id']), condo_id)
+            self.assertEqual(link_row['numero_os'], number)
+        with opener.open(self.base + '/os', timeout=20) as response:
+            my_os = response.read().decode('utf-8', 'replace')
+        self.assertIn(number, my_os)
+        # A different regular client cannot see the condominium request.
+        from flavors.autoseg.scripts.CRIAR_CADASTROS_FICTICIOS_DEV import cpf_ficticio
+        other, _other_cookies = self._opener()
+        status, _url, _body = self._post(other, '/criar-conta', {
+            'nome': 'Outro Cliente', 'telefone': '51977771111', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        status, _url, _body = self._post(other, '/conta', {
+            'cpf': cpf_ficticio('987654399'), 'email': 'outro@example.test',
+            'senha': 'abcd', 'confirmar_senha': 'abcd', **ADDRESS,
+        })
+        self.assertEqual(200, status)
+        with other.open(self.base + '/os', timeout=20) as response:
+            other_os = response.read().decode('utf-8', 'replace')
+        self.assertNotIn(number, other_os)
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            other.open(self.base + '/acompanhar?os=' + urllib.parse.quote(number),
+                       timeout=20)
+        self.assertEqual(404, denied.exception.code)
+
     def test_provider_catalogue_management_precedence_and_cart_denial(self):
         status, _headers, body = self.request('/servicos', token=self.provider_token)
         self.assertEqual(200, status)

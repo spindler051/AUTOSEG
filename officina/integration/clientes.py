@@ -183,7 +183,7 @@ def contar_ativos(banco=None):
 
 
 def listar_paginado(termo="", limite=40, offset=0, banco=None, provider_id=None,
-                   allowed_fields=None):
+                   allowed_fields=None, kind=None):
     """Read the scoped customer projection with SQL-side search and pagination."""
     busca = str(termo or "").strip()[:110]
     campos = frozenset(allowed_fields) if allowed_fields is not None else frozenset(
@@ -219,6 +219,42 @@ def listar_paginado(termo="", limite=40, offset=0, banco=None, provider_id=None,
         filtro += ' AND (' + ' OR '.join(field+" LIKE ? ESCAPE '!'" for field,_ in predicates) + ')'
         params.extend(value for _,value in predicates)
     with ext.db(banco or BANCO) as conexao:
+        kind_filter = None
+        if kind in ('pessoa', 'condominio', 'empresa'):
+            has_org = conexao.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='v9_organizacoes'"
+            ).fetchone() is not None
+            has_loc = conexao.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='service_locations'"
+            ).fetchone() is not None
+            cond_parts = []
+            empresa_parts = []
+            if has_org:
+                cond_parts.append("""EXISTS (SELECT 1 FROM v9_organizacoes vo
+                    WHERE vo.cliente_id=clientes.id AND vo.mesclado_em IS NULL
+                      AND vo.tipo='Condomínio')""")
+                empresa_parts.append("""EXISTS (SELECT 1 FROM v9_organizacoes ve
+                    WHERE ve.cliente_id=clientes.id AND ve.mesclado_em IS NULL
+                      AND ve.tipo='Empresa')""")
+            if has_loc:
+                cond_parts.append("""EXISTS (SELECT 1 FROM service_locations sl
+                    WHERE sl.customer_id=clientes.id AND sl.is_condominium=1
+                      AND sl.location_type='Condomínio')""")
+                empresa_parts.append("""EXISTS (SELECT 1 FROM service_locations se
+                    WHERE se.customer_id=clientes.id AND se.is_condominium=1
+                      AND se.location_type='Empresa')""")
+            empresa_sql = ' OR '.join(empresa_parts) if empresa_parts else '1=0'
+            cond_parts.append("""(lower(COALESCE(clientes.nome,'')) LIKE '%condom%'
+                AND NOT (""" + empresa_sql + """))""")
+            cond_sql = '(' + ' OR '.join(cond_parts) + ')'
+            if kind == 'pessoa':
+                kind_filter = " AND clientes.tipo_pessoa='Física'"
+            elif kind == 'condominio':
+                kind_filter = " AND clientes.tipo_pessoa='Jurídica' AND " + cond_sql
+            else:
+                kind_filter = (" AND clientes.tipo_pessoa='Jurídica' AND NOT " + cond_sql)
+        if kind_filter:
+            filtro = filtro + kind_filter
         total = int(conexao.execute('SELECT COUNT(*) FROM clientes' + filtro, params).fetchone()[0])
         linhas = conexao.execute(
             'SELECT id,nome,' + columns + ',status,dados_incompletos FROM clientes' + filtro +

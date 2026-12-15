@@ -34,13 +34,24 @@ def _resource(c, work_id: int) -> Resource:
     requester = c.execute("""SELECT usuario_id FROM v9_chamados
         WHERE os_id=? LIMIT 2""", (work_id,)).fetchall()
     requester_id = int(requester[0][0]) if len(requester) == 1 else None
+    requester_client_ids = frozenset()
+    try:
+        if c.execute("""SELECT 1 FROM sqlite_master WHERE type='table'
+                        AND name='public_service_request_links'""").fetchone():
+            rows = c.execute("""SELECT client_id FROM public_service_request_links
+                                  WHERE os_id=?""", (work_id,)).fetchall()
+            requester_client_ids = frozenset(
+                int(row[0]) for row in rows if row[0] is not None)
+    except (sqlite3.Error, TypeError, ValueError):
+        requester_client_ids = frozenset()
     return Resource(
         kind="work_item", id=work_id, organization_id="autoseg",
         owner_id=int(responsible) if responsible is not None else None,
         participant_ids=frozenset(int(row[0]) for row in participants),
         client_id=int(record["cliente_id"]) if record["cliente_id"] is not None else None,
         client_org_id=org_id,
-        attributes={"requester_user_id":requester_id},
+        attributes={"requester_user_id":requester_id,
+                    "requester_client_ids":requester_client_ids},
     )
 
 

@@ -48,6 +48,7 @@ from officina.core import produtividade_os as prod
 from flavors.autoseg.modules import solicitacoes_pj as pj_publico
 from flavors.autoseg.modules import catalogo_publico_web
 from flavors.autoseg.modules import public_accounts
+from flavors.autoseg.modules import service_locations
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -1667,9 +1668,12 @@ class PortalPrestador:
                     botao('← Catálogo','/servicos','secondary')+aviso+card('Importação rápida',importar)+card('Valores e relatório padrão',form),s,400 if erro else 200)
 
             def clientes_lista(self,s):
-                """Busca e paginação: evita lista imensa após a importação Asaas."""
+                """Busca, categoria e paginação: uma página para pessoas e condomínios."""
                 qs=parse_qs(urlparse(self.path).query)
                 busca=str(qs.get('q',[''])[0]).strip()[:110]
+                categoria=str(qs.get('tipo',[''])[0]).strip()
+                if categoria not in ('pessoa','condominio','empresa'):
+                    categoria=''
                 try:pagina=max(1,min(10000,int(qs.get('pagina',['1'])[0])))
                 except (ValueError,TypeError):pagina=1
                 limite=40;offset=(pagina-1)*limite
@@ -1681,23 +1685,35 @@ class PortalPrestador:
                                  else principal.provider_id)
                 total, rows = clientes_core.listar_paginado(
                     busca, limite, offset, banco=banco, provider_id=provider_filter,
-                    allowed_fields=allowed_fields)
+                    allowed_fields=allowed_fields, kind=categoria or None)
+                kinds=service_locations.customer_kind(banco,[r['id'] for r in rows])
                 linhas=[]
                 for r in rows:
-                    linhas.append((f'<a href="/clientes/{r["id"]}">{esc(r["nome"])}</a>',esc(cad9.formatar_documento(r['documento'])),esc(r['cidade']),
+                    kind=kinds.get(int(r['id']),'Pessoa')
+                    badge=f'<span class="tag">{esc(kind)}</span>'
+                    linhas.append((f'<a href="/clientes/{r["id"]}">{esc(r["nome"])}</a>',
+                        badge,
+                        esc(cad9.formatar_documento(r['documento'])),esc(r['cidade']),
                         esc(r['telefone']),esc(r['email']),
                         esc('Dados incompletos' if r.get('dados_incompletos') else r['status'])))
+                filtros=[('','Todos'),('pessoa','Pessoas'),('condominio','Condomínios'),('empresa','Empresas')]
+                chips=''.join(
+                    f'<a class="btn {"" if categoria==value else "secondary"}" '
+                    f'href="/clientes?{esc(urllib_parse_urlencode({"q":busca,"tipo":value}))}">{label}</a>'
+                    for value,label in filtros)
                 pesquisa=('<form method="get" action="/clientes" data-auto-submit="1">'
+                          + (f'<input type="hidden" name="tipo" value="{esc(categoria)}">' if categoria else '')
                           +campos_escuros('Buscar por nome, CPF/CNPJ, cidade ou e-mail','q',busca,kind='search')
                           +'</form>')
                 navegacao=f'<p class="muted">{total} cliente(s) encontrado(s). Página {pagina}.</p>'
-                if pagina>1:navegacao+=botao('Anterior','/clientes?'+urllib_parse_urlencode({'q':busca,'pagina':pagina-1}),'secondary')
-                if offset+len(rows)<total:navegacao+=botao('Próximos clientes','/clientes?'+urllib_parse_urlencode({'q':busca,'pagina':pagina+1}),'secondary')
+                if pagina>1:navegacao+=botao('Anterior','/clientes?'+urllib_parse_urlencode({'q':busca,'tipo':categoria,'pagina':pagina-1}),'secondary')
+                if offset+len(rows)<total:navegacao+=botao('Próximos clientes','/clientes?'+urllib_parse_urlencode({'q':busca,'tipo':categoria,'pagina':pagina+1}),'secondary')
                 return self.pagina('Clientes','<div class="page-actions">'
                     +botao('+ Novo cliente','/clientes/novo')
                     +botao('Novo orçamento','/orcamento','secondary')
                     +botao('Nomear síndico / gestor','/clientes/responsaveis','secondary')+'</div>'
-                    +card('Clientes cadastrados',pesquisa+navegacao+tabela(['Nome','Documento','Cidade','Telefone','E-mail','Status'],linhas)),s)
+                    +card('Clientes cadastrados','<div class="page-actions">'+chips+'</div>'+pesquisa+navegacao
+                          +tabela(['Nome','Categoria','Documento','Cidade','Telefone','E-mail','Status'],linhas)),s)
 
             def orcamento_form(self, s, erro='', cliente_id=None,
                                servicos=None, materiais=None, aviso='',
@@ -1961,8 +1977,71 @@ class PortalPrestador:
                         + '</div>'
                         + '<p class="muted">O cliente poderá redefinir esta senha com a AUTOSEG pelo WhatsApp.</p>'
                         + '<button type="submit">Completar conta do cliente</button></form>')
+                addresses_card = ''
+                if cid:
+                    locations = service_locations.list_for_customer(banco, cid)
+                    if locations:
+                        blocks = []
+                        for loc in locations:
+                            kind = loc.get('location_type') if loc.get('is_condominium') else 'Endereço pessoal'
+                            line = ', '.join(x for x in (loc.get('street'), loc.get('number')) if x)
+                            detail = ' · '.join(x for x in (
+                                loc.get('complement'), loc.get('neighborhood'),
+                                loc.get('city'), loc.get('state'),
+                                ('CEP ' + loc['postal_code']) if loc.get('postal_code') else '') if x)
+                            extra = []
+                            if loc.get('is_condominium'):
+                                if loc.get('condominium_name'):
+                                    extra.append('<p><strong>'+esc(loc['condominium_name'])+'</strong></p>')
+                                if loc.get('cnpj'):
+                                    extra.append('<p class="muted">CNPJ: '+esc(loc['cnpj'])+'</p>')
+                                if loc.get('billing_email'):
+                                    extra.append('<p class="muted">Administradora/imobiliária: '+esc(loc['billing_email'])+'</p>')
+                                if loc.get('contact_name') or loc.get('contact_phone'):
+                                    extra.append('<p class="muted">Contato: '+esc(loc.get('contact_name') or '')
+                                                 +(' · ' if loc.get('contact_name') and loc.get('contact_phone') else '')
+                                                 +esc(loc.get('contact_phone') or '')+'</p>')
+                            checked = ' checked' if loc.get('is_condominium') else ''
+                            selected_type = str(loc.get('location_type') or 'Condomínio')
+                            options = ''.join(
+                                f'<option value="{esc(opt)}"{" selected" if opt == selected_type else ""}>{esc(opt)}</option>'
+                                for opt in ('Condomínio','Empresa'))
+                            edit_form = (
+                                f'<details style="margin-top:10px"><summary>Editar endereço / condomínio</summary>'
+                                f'<form method="post" action="/clientes/{cid}/enderecos/{int(loc["id"])}" style="margin-top:12px">'
+                                + self.hidden(s)
+                                + '<div class="col2">'
+                                + campos_escuros('CEP','cep',loc.get('postal_code') or '',required=True)
+                                + campos_escuros('Endereço','endereco',loc.get('street') or '',required=True)
+                                + campos_escuros('Número','numero',loc.get('number') or '',required=True)
+                                + campos_escuros('Complemento','complemento',loc.get('complement') or '')
+                                + campos_escuros('Bairro','bairro',loc.get('neighborhood') or '',required=True)
+                                + campos_escuros('Cidade','cidade',loc.get('city') or '',required=True)
+                                + campos_escuros('UF','uf',loc.get('state') or '',required=True)
+                                + '</div>'
+                                + f'<label style="display:flex;align-items:center;gap:8px;margin-top:10px">'
+                                + f'<input type="checkbox" name="is_condominium" value="1"{checked} style="width:18px;height:18px;min-height:0;margin:0"> '
+                                + 'Este endereço é um condomínio ou empresa</label>'
+                                + '<div class="col2" style="margin-top:10px">'
+                                + select('Tipo','condo_type',[(x,x) for x in ('Condomínio','Empresa')],selected_type)
+                                + campos_escuros('Nome do condomínio ou empresa','condo_name',loc.get('condominium_name') or '')
+                                + campos_escuros('CNPJ (opcional)','condo_cnpj',loc.get('cnpj') or '')
+                                + campos_escuros('E-mail da administradora/imobiliária (opcional)','condo_email',loc.get('billing_email') or '',kind='email')
+                                + campos_escuros('Contato do síndico/zelador (opcional)','condo_contact_name',loc.get('contact_name') or '')
+                                + campos_escuros('Telefone do contato (opcional)','condo_contact_phone',loc.get('contact_phone') or '')
+                                + '</div>'
+                                + '<button type="submit">Salvar endereço</button></form></details>')
+                            blocks.append(
+                                f'<div class="card" style="margin:0 0 12px">'
+                                f'<p style="margin:0 0 4px"><strong>{esc(kind)}</strong>'
+                                + (f' <span class="tag">{esc(loc["condominium_name"])}</span>' if loc.get('condominium_name') else '')
+                                + '</p>'
+                                f'<p>{esc(line)}</p>'
+                                + (f'<p class="muted">{esc(detail)}</p>' if detail else '')
+                                + ''.join(extra) + edit_form + '</div>')
+                        addresses_card = card('Endereços e condomínios', ''.join(blocks))
                 return self.pagina('Novo cliente' if cid is None else 'Editar cliente',
-                    card('Dados cadastrais',corpo)+upgrade_card,s)
+                    card('Dados cadastrais',corpo)+upgrade_card+addresses_card,s)
 
 
 
@@ -4376,7 +4455,9 @@ class PortalPrestador:
                                 web_cookie.clear_cookie(secure=web_cookie.secure_request(self.headers)),
                                 self.cookie('', True),
                             ))
-                        if path == '/solicitar' or path in MIGRATED_POST:
+                        if (path == '/solicitar' or path in MIGRATED_POST
+                                or path == '/os/enderecos'
+                                or path.startswith('/os/enderecos/')):
                             return client_web.dispatch_post(self, banco, customer, path,
                                                             self.form(PREAUTH_MAX))
                         return self.erro('Acesso não autorizado.', 403)
@@ -4926,6 +5007,19 @@ class PortalPrestador:
                                 servicos=itens['servicos'],materiais=itens['materiais'],
                                 validade=str(validade),condicoes=condicoes)
                         return self.send_bytes(pdf,'application/pdf',filename=nome_pdf)
+                    if (len(partes)==4 and partes[0]=='clientes' and partes[1].isdigit()
+                            and partes[2]=='enderecos' and partes[3].isdigit()):
+                        actor = os_commands._provider_context(banco, s)
+                        read_access.require_customer_write(banco, actor, int(partes[1]))
+                        location_id = int(partes[3])
+                        if not any(int(loc['id']) == location_id for loc in
+                                   service_locations.list_for_customer(banco, int(partes[1]))):
+                            raise PermissionError('Endereço indisponível.')
+                        try:
+                            service_locations.save_provider_location(banco, location_id, d)
+                        except ValueError as error:
+                            raise ValueError(str(error)) from None
+                        return self.redir(f'/clientes/{partes[1]}')
                     if (len(partes)==3 and partes[0]=='clientes' and partes[1].isdigit()
                             and partes[2]=='upgrade-public-account'):
                         actor = os_commands._provider_context(banco, s)

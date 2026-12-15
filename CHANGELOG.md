@@ -1,3 +1,18 @@
+## Service locations and condominium deduplication — DEV, 2026-12-14
+
+- Added schema v6 with a customer service-location book and lightweight
+  condominium/company deduplication. A regular client keeps one account and can
+  mark an address as a condominium or company with optional contact details.
+- Storefront requests and full-client requests now use the same saved-address
+  book, reuse an existing location/condominium automatically, and route the OS
+  to the condominium PJ customer when applicable while the requester keeps
+  regular client tracking access.
+- Client address management lives inside the existing Minhas OS page; provider
+  /clientes stays one page with Pessoa/Condomínio/Empresa filters and badges,
+  and the customer page can enrich address/condominium details.
+- Organization-wide visibility remains an explicit appointment; a declared
+  address link never grants it. Full suite: 1084 tests OK (skipped=3).
+
 ## PC-A2 — public service catalog schema v2 (DEV)
 
 - Added the additive public-catalog migration to the canonical AUTOSEG

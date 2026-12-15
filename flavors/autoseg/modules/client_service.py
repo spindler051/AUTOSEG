@@ -88,13 +88,25 @@ def _work_rows(banco, session):
     clause = f' OR o.id IN ({markers})' if organizations else ''
     def query():
         with ext.db(banco) as c:
+            has_request_links = c.execute(
+                """SELECT 1 FROM sqlite_master WHERE type='table'
+                    AND name='public_service_request_links'""").fetchone() is not None
+            request_clause = ''
+            if has_request_links:
+                request_clause = """ OR EXISTS (
+                    SELECT 1 FROM public_service_request_links pl
+                    JOIN v9_usuarios u2 ON u2.cliente_pf_id=pl.client_id
+                    WHERE pl.os_id=os.id AND u2.id=?) """
+            params = (uid, uid, *organizations)
+            if has_request_links:
+                params += (uid,)
             rows = c.execute(f"""SELECT DISTINCT os.id,os.numero_os,os.status,
                 os.descricao,os.data_abertura FROM ordens_servico os
                 LEFT JOIN v9_usuarios u ON u.cliente_pf_id=os.cliente_id AND u.id=?
                 LEFT JOIN v9_organizacoes o ON o.cliente_id=os.cliente_id AND o.mesclado_em IS NULL
                 LEFT JOIN v9_chamados h ON h.os_id=os.id
-                WHERE u.id IS NOT NULL OR h.usuario_id=? {clause}
-                ORDER BY os.id DESC LIMIT 300""",(uid,uid,*organizations)).fetchall()
+                WHERE u.id IS NOT NULL OR h.usuario_id=? {clause}{request_clause}
+                ORDER BY os.id DESC LIMIT 300""", params).fetchall()
         return rows
     return _safe(query)
 

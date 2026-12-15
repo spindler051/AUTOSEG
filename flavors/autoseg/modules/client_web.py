@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from html import escape
 
-from flavors.autoseg.modules import client_service, officina_web, web_cookie
+from flavors.autoseg.modules import client_service, officina_web, service_locations, web_cookie
 
 
 def _e(value) -> str:
@@ -80,14 +80,144 @@ def home(handler, banco, session) -> None:
     officina_web.page(handler, "Painel", body, session)
 
 
-def list_items(handler, banco, session) -> None:
+def _client_customer_id(session) -> int:
+    client_service._client_id(session)
+    client_id = (getattr(getattr(session, "identity", None), "client_id", None)
+                 or getattr(getattr(session, "membership", None), "client_id", None))
+    if not client_id:
+        raise PermissionError("Client access denied.")
+    return int(client_id)
+
+
+def _address_fields_html(location: dict | None = None) -> str:
+    loc = location or {}
+
+    def val(key, default=""):
+        return _e(loc.get(key, default))
+
+    def checked(key):
+        return " checked" if loc.get(key) else ""
+
+    condo_type = str(loc.get("location_type") or "Condomínio")
+    type_options = "".join(
+        f'<option value="{_e(option)}"{" selected" if option == condo_type else ""}>{_e(option)}</option>'
+        for option in ("Condomínio", "Empresa"))
+    return (
+        '<div class="col2">'
+        '<div><label for="end_label">Nome do endereço (opcional)</label>'
+        f'<input id="end_label" name="label" maxlength="60" value="{val("label")}" placeholder="Casa, Apto, Condomínio..."></div>'
+        '<div><label for="end_cep">CEP</label>'
+        f'<input id="end_cep" name="cep" inputmode="numeric" maxlength="9" required value="{val("postal_code")}"></div>'
+        '<div><label for="end_endereco">Endereço</label>'
+        f'<input id="end_endereco" name="endereco" maxlength="220" required value="{val("street")}"></div>'
+        '<div><label for="end_numero">Número</label>'
+        f'<input id="end_numero" name="numero" maxlength="30" required value="{val("number")}"></div>'
+        '<div><label for="end_complemento">Complemento (opcional)</label>'
+        f'<input id="end_complemento" name="complemento" maxlength="100" value="{val("complement")}"></div>'
+        '<div><label for="end_bairro">Bairro</label>'
+        f'<input id="end_bairro" name="bairro" maxlength="100" required value="{val("neighborhood")}"></div>'
+        '<div><label for="end_cidade">Cidade</label>'
+        f'<input id="end_cidade" name="cidade" maxlength="100" required value="{val("city")}"></div>'
+        '<div><label for="end_uf">UF</label>'
+        f'<input id="end_uf" name="uf" maxlength="2" required value="{val("state")}"></div>'
+        '</div>'
+        '<label style="display:flex;align-items:center;gap:9px;margin-top:14px;font-weight:650">'
+        f'<input type="checkbox" name="is_condominium" value="1"{checked("is_condominium")} '
+        'style="width:18px;height:18px;min-height:0;margin:0">'
+        'Este endereço é um condomínio ou empresa</label>'
+        '<p class="muted" style="margin:4px 0 0">Marque somente se o atendimento é para um condomínio ou empresa. '
+        'Os dados abaixo são opcionais e a AUTOSEG pode completar depois.</p>'
+        '<details style="margin-top:12px"><summary>Dados do condomínio ou empresa (opcional)</summary>'
+        '<div class="col2" style="margin-top:12px">'
+        '<div><label for="end_condo_type">Tipo</label>'
+        f'<select id="end_condo_type" name="condo_type">{type_options}</select></div>'
+        '<div><label for="end_condo_name">Nome do condomínio ou empresa</label>'
+        f'<input id="end_condo_name" name="condo_name" maxlength="160" value="{val("condominium_name")}"></div>'
+        '<div><label for="end_condo_cnpj">CNPJ (opcional)</label>'
+        f'<input id="end_condo_cnpj" name="condo_cnpj" maxlength="18" value="{_e(service_locations.cad.digitos(loc.get("cnpj")))}"></div>'
+        '<div><label for="end_condo_email">E-mail da administradora/imobiliária (opcional)</label>'
+        f'<input id="end_condo_email" name="condo_email" type="email" maxlength="180" value="{val("billing_email")}"></div>'
+        '<div><label for="end_condo_contact_name">Contato do síndico/zelador (opcional)</label>'
+        f'<input id="end_condo_contact_name" name="condo_contact_name" maxlength="120" value="{val("contact_name")}"></div>'
+        '<div><label for="end_condo_contact_phone">Telefone do contato (opcional)</label>'
+        f'<input id="end_condo_contact_phone" name="condo_contact_phone" maxlength="20" value="{val("contact_phone")}"></div>'
+        '</div></details>'
+    )
+
+
+def _address_book_card(banco: str, session, error: str = "") -> str:
+    client_id = _client_customer_id(session)
+    locations = service_locations.list_for_client(banco, client_id)
+    csrf = web_cookie.csrf_input(session)
+    error_html = f'<p role="alert" class="bad">{_e(error)}</p>' if error else ''
+    cards = []
+    for loc in locations:
+        label = loc.get("label") or (
+            loc.get("condominium_name") if loc.get("is_condominium") else "") or "Casa"
+        line1 = ", ".join(x for x in (loc.get("street"), loc.get("number")) if x)
+        details = " · ".join(x for x in (
+            loc.get("complement"), loc.get("neighborhood"),
+            loc.get("city") + (("/" + loc["state"]) if loc.get("state") else ""),
+            ("CEP " + loc["postal_code"]) if loc.get("postal_code") else "") if x)
+        badge = ""
+        if loc.get("is_condominium"):
+            badge = (f' <span class="tag">{_e(loc.get("location_type") or "Condomínio")}</span>')
+        extra = []
+        if loc.get("is_condominium"):
+            if loc.get("condominium_name"):
+                extra.append(f'<p><strong>{_e(loc["condominium_name"])}</strong></p>')
+            if loc.get("cnpj"):
+                extra.append(f'<p class="muted">CNPJ: {_e(loc["cnpj"])}</p>')
+            if loc.get("billing_email"):
+                extra.append(f'<p class="muted">Administradora/imobiliária: {_e(loc["billing_email"])}</p>')
+            if loc.get("contact_name") or loc.get("contact_phone"):
+                extra.append(f'<p class="muted">Contato: {_e(loc.get("contact_name") or "")}'
+                             f'{" · " if loc.get("contact_name") and loc.get("contact_phone") else ""}'
+                             f'{_e(loc.get("contact_phone") or "")}</p>')
+        can_edit = (int(loc["customer_id"]) == int(client_id)
+                    or loc.get("created_by_client_id") == int(client_id))
+        actions = ""
+        if can_edit:
+            actions = (
+                f'<details><summary>Editar endereço</summary>'
+                f'<form method="post" action="/os/enderecos/{int(loc["id"])}" style="margin-top:12px">'
+                f'{csrf}{_address_fields_html(loc)}'
+                '<button type="submit">Salvar endereço</button></form></details>')
+        else:
+            actions = '<p class="muted">Endereço compartilhado. Você pode solicitar serviços por ele; os dados cadastrais são mantidos pela AUTOSEG.</p>'
+        remove = (
+            f'<form method="post" action="/os/enderecos/{int(loc["id"])}/remover" style="margin-top:12px">'
+            f'{csrf}<button type="submit" class="secondary">Remover dos meus endereços</button></form>')
+        cards.append(
+            f'<article class="card" style="margin:0 0 12px">'
+            f'<p style="margin:0 0 4px"><strong>{_e(label)}</strong>{badge}</p>'
+            f'<p style="margin:0 0 4px">{_e(line1)}</p>'
+            + (f'<p class="muted" style="margin:0 0 6px">{_e(details)}</p>' if details else "")
+            + "".join(extra) + actions + remove + '</article>')
+    if not cards:
+        cards.append('<p class="muted">Você ainda não tem endereços salvos. '
+                     'Cadastre sua casa ou um condomínio para agilizar os próximos chamados.</p>')
+    add_form = (
+        f'<details style="margin-top:14px"{" open" if error else ""}><summary>Adicionar endereço</summary>'
+        f'<form method="post" action="/os/enderecos" style="margin-top:14px">'
+        f'{csrf}{_address_fields_html()}'
+        '<button type="submit">Salvar endereço</button></form></details>')
+    return (
+        '<section class="card" id="enderecos"><h2>Meus endereços</h2>'
+        '<p class="muted">Use um endereço para sua casa ou cadastre um condomínio/empresa pelo qual você é responsável. '
+        'Você continua com a mesma conta.</p>'
+        + error_html + "".join(cards) + add_form + '</section>')
+
+
+def list_items(handler, banco, session, error: str = "", status: int = 200) -> None:
     items = client_service.list_work_items(banco, session)
     calls = client_service.list_calls(banco, session)
     body = ('<section class="card"><h2>Ordens particulares</h2><ul>'
             + ''.join(_item_link(item) for item in items) + '</ul></section>'
             '<section class="card"><h2>Chamados próprios</h2><ul>'
             + ''.join(_call_link(call) for call in calls) + '</ul></section>')
-    officina_web.page(handler, "Minhas OS", body, session)
+    body += _address_book_card(banco, session, error=error)
+    officina_web.page(handler, "Minhas OS", body, session, status=status)
 
 
 def item_detail(handler, banco, session, work_id: int) -> None:
@@ -294,4 +424,30 @@ def dispatch_post(handler, banco, session, path: str, data: dict) -> None:
         return client_extended_web.dispatch_post(handler,banco,session,path,data)
     if path in ('/solicitar', '/cliente/solicitar'):
         return request_submit(handler, banco, session, data)
+    if path == '/os/enderecos' or path.startswith('/os/enderecos/'):
+        if not web_cookie.csrf_valid(session, str(data.get('csrf', ''))):
+            return handler.erro("Formulário expirado ou sessão inválida.", 403)
+        try:
+            client_id = _client_customer_id(session)
+            user_id = int(session.identity.id)
+            if path == '/os/enderecos':
+                from officina.core import prestadores_ext as ext
+                with ext.db(banco) as connection:
+                    connection.execute('BEGIN IMMEDIATE')
+                    service_locations.resolve_or_create(
+                        connection=connection, client_id=client_id, data=data,
+                        user_id=user_id)
+                return handler.redir('/os')
+            parts = path.strip('/').split('/')
+            if len(parts) == 3 and parts[2].isdigit():
+                service_locations.update_for_client(banco, client_id, int(parts[2]), data)
+                return handler.redir('/os')
+            if (len(parts) == 4 and parts[2].isdigit() and parts[3] == 'remover'):
+                service_locations.remove_for_client(banco, client_id, int(parts[2]))
+                return handler.redir('/os')
+            return handler.erro('Página indisponível.', 404)
+        except PermissionError:
+            return handler.erro('Endereço indisponível.', 403)
+        except ValueError as error:
+            return list_items(handler, banco, session, error=str(error), status=400)
     return handler.erro('Página indisponível.', 404)
