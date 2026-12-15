@@ -129,9 +129,10 @@ def _validate_cpf(value) -> str:
 
 
 def _validate_password(password: str, policy=None) -> str:
-    ok, message = auth.validate_password_strength(password, policy)
-    if not ok:
-        raise ValueError(message or "Senha inválida.")
+    if not isinstance(password, str) or not password:
+        raise ValueError("Informe uma senha.")
+    if len(password) > 200:
+        raise ValueError("Senha muito longa.")
     return password
 
 
