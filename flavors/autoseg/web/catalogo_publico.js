@@ -941,6 +941,38 @@
     });
   }
 
+  function initProviderRequestWarning() {
+    const scope = document.querySelector('.public-site[data-provider-session="1"]');
+    const dialog = document.querySelector('[data-provider-request-dialog]');
+    if (!scope || !dialog) return;
+    const continueLink = dialog.querySelector('[data-provider-request-continue]');
+    scope.addEventListener('click', (event) => {
+      const link = event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link) return;
+      let url;
+      try {
+        url = new URL(link.getAttribute('href'), location.href);
+      } catch (_error) {
+        return;
+      }
+      if (url.origin !== location.origin || url.pathname !== '/pedido/novo') return;
+      if (url.searchParams.get('provider_confirmed') === '1') return;
+      event.preventDefault();
+      url.searchParams.set('provider_confirmed', '1');
+      if (continueLink) continueLink.href = url.pathname + url.search;
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        window.location.href = continueLink ? continueLink.href : url.href;
+      }
+    });
+    const close = dialog.querySelector('[data-close-provider-request]');
+    if (close) close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
+
 
   function initSavedAddresses() {
     const form = document.getElementById('request-form');
@@ -1066,6 +1098,7 @@
     initCatalogSearch();
     initAccountDraft();
     initHomeRequestDialog();
+    initProviderRequestWarning();
     initSavedAddresses();
     initHeroOsStatus();
     initPublicOsMemory();

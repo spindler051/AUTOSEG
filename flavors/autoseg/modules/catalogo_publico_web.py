@@ -16,7 +16,7 @@ import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import prestadores_ext as ext
@@ -1002,6 +1002,65 @@ def _nav_icon(name: str) -> str:
             f'{paths[name]}</svg>')
 
 
+def _is_provider_session(session) -> bool:
+    """Provider portal sessions are dicts; client sessions are SessionData."""
+    return isinstance(session, dict) and 'pid' in session
+
+
+def _provider_continue_url(handler_path: str) -> str:
+    parts = urlsplit(handler_path)
+    params = [(key, value) for key, value in
+              parse_qsl(parts.query, keep_blank_values=True)
+              if key != 'provider_confirmed']
+    params.append(('provider_confirmed', '1'))
+    return parts.path + '?' + urlencode(params)
+
+
+def _provider_request_dialog() -> str:
+    return (
+        '<dialog class="feedback-dialog cancel-dialog pub-confirm-dialog" '
+        'data-provider-request-dialog aria-labelledby="pub-provider-request-title">'
+        '<div class="cancel-step">'
+        '<button class="pub-confirm-close" type="button" data-close-provider-request '
+        'aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M6 6l12 12M18 6 6 18"/></svg></button>'
+        '<h2 id="pub-provider-request-title">Você está conectado como prestador de serviço</h2>'
+        '<p class="muted">Abrir um chamado pela loja registra uma solicitação como cliente '
+        'da AUTOSEG. Se você quer abrir uma OS para um cliente, use o painel do prestador '
+        'em <strong>Ordens de serviço → Nova OS</strong>.</p>'
+        '<p class="muted">Se você quer contratar a AUTOSEG para você mesmo, pode continuar '
+        'normalmente.</p>'
+        '<div class="feedback-actions">'
+        '<a class="pub-button" href="/pedido/novo?provider_confirmed=1" '
+        'data-provider-request-continue>Sim, abrir chamado como cliente</a>'
+        '<a class="pub-button secondary" href="/os/rapida">Abrir OS para um cliente</a>'
+        '</div></div></dialog>'
+    )
+
+
+def _provider_request_warning(*, continue_href: str, authenticated: bool = False,
+                              semi: dict | None = None,
+                              storefront_chrome: bool = False) -> str:
+    content = (
+        _REQUEST_CSS + '<div class="pub-request provider-request-warning">'
+        '<section><p class="pub-kicker">Atenção</p>'
+        '<h1>Você está conectado como prestador de serviço</h1>'
+        '<p class="pub-request-help">Abrir um chamado pela loja registra uma solicitação '
+        'como cliente da AUTOSEG. Se você quer abrir uma OS para um cliente, use o painel '
+        'do prestador em <strong>Ordens de serviço → Nova OS</strong>.</p>'
+        '<p class="pub-request-help">Se você quer contratar a AUTOSEG para você mesmo, '
+        'pode continuar normalmente — o chamado será registrado como cliente.</p>'
+        '<div class="pub-actions">'
+        f'<a class="pub-button" href="{_e(continue_href)}">Sim, abrir chamado como cliente</a>'
+        '<a class="pub-button secondary" href="/os/rapida">Abrir OS para um cliente</a>'
+        '<a class="pub-button secondary" href="/">Voltar ao painel</a>'
+        '</div></section></div>'
+    )
+    return _frame(content, 'home', authenticated, semi,
+                  storefront_chrome=storefront_chrome,
+                  provider_session=True, provider_dialog=False)
+
+
 def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
          authenticated: bool = False) -> str:
     account_href = '/conta'
@@ -1062,7 +1121,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=32" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=33" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1147,13 +1206,18 @@ def _category_image_url(category: str, name: str = '') -> str:
 
 def _frame(content: str, active: str, authenticated: bool,
            semi: dict | None = None, footer_cta: bool = False,
-           search_query: str = '', storefront_chrome: bool = False) -> str:
+           search_query: str = '', storefront_chrome: bool = False,
+           provider_session: bool = False, provider_dialog: bool = True) -> str:
     """Render storefront content; logged users keep sidebar and can retain storefront chrome."""
     show_chrome = (not authenticated) or storefront_chrome
     nav = _nav(active, semi, search_query, authenticated=authenticated) if show_chrome else ''
     footer = (_footer(semi, show_cta=footer_cta, authenticated=authenticated)
               if show_chrome else '')
-    return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
+    session_attr = ' data-provider-session="1"' if provider_session else ''
+    dialog = (_provider_request_dialog()
+              if provider_session and provider_dialog else '')
+    return (_STYLE + f'<div class="public-site"{session_attr}>' + nav + content
+            + dialog + '</div>' + footer + _script())
 
 
 def _session_client_id(banco: str, session) -> int | None:
@@ -1199,7 +1263,8 @@ def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dic
 def _home(services: list[dict[str, Any]], authenticated: bool = False,
           semi: dict | None = None, has_request: bool = False,
           request_statuses: list[dict[str, str]] | None = None,
-          storefront_chrome: bool = False) -> str:
+          storefront_chrome: bool = False,
+          provider_session: bool = False) -> str:
     cards = ''.join(_service_card(item, index, action='request')
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -1239,8 +1304,12 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
             '<span aria-hidden="true">→</span></a>'
             '<a class="pub-button secondary" href="/pedido/novo" data-confirm-new-request>'
             'Abrir chamado</a>') if has_request and not authenticated else
-           ('<a class="pub-button" href="/pedido/novo">Abrir chamado '
-            '<span aria-hidden="true">→</span></a>'))
+           (('<a class="pub-button" href="/acompanhar">Acompanhar chamado '
+             '<span aria-hidden="true">→</span></a>'
+             '<a class="pub-button secondary" href="/pedido/novo">Abrir chamado</a>')
+            if has_request and provider_session else
+            ('<a class="pub-button" href="/pedido/novo">Abrir chamado '
+             '<span aria-hidden="true">→</span></a>')))
         + f'<a class="pub-button secondary pub-whatsapp-home" href="{hero_whatsapp}" target="_blank" '
         'rel="noopener noreferrer">' + _whatsapp_icon() + 'WhatsApp</a></div></div>'
         '</section>'
@@ -1289,12 +1358,14 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         'confirmados posteriormente.</p>'
     )
     return _frame(content, 'home', authenticated, semi,
-                  storefront_chrome=storefront_chrome)
+                  storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
 
 
 def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
                    semi: dict | None = None, search_query: str = '',
-                   storefront_chrome: bool = False) -> str:
+                   storefront_chrome: bool = False,
+                   provider_session: bool = False) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services))
     if not cards:
@@ -1321,7 +1392,8 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
     )
     return _frame(content, 'services', authenticated, semi, search_query=search_query,
-                  storefront_chrome=storefront_chrome)
+                  storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
 
 def _option_group(group: dict[str, Any]) -> str:
     group_id = int(group['id'])
@@ -1364,7 +1436,8 @@ def _option_group(group: dict[str, Any]) -> str:
 
 
 def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | None = None,
-            storefront_chrome: bool = False) -> str:
+            storefront_chrome: bool = False,
+            provider_session: bool = False) -> str:
     price_label = _money(service['price_cents'])
     warning = ''
     if 'referência dev' in service['name'].casefold():
@@ -1417,11 +1490,13 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
     )
     return _frame(content, 'services', authenticated, semi,
-                  storefront_chrome=storefront_chrome)
+                  storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
 
 
 def _cart(authenticated: bool = False, semi: dict | None = None,
-          storefront_chrome: bool = False) -> str:
+          storefront_chrome: bool = False,
+          provider_session: bool = False) -> str:
     content = (
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
@@ -1434,7 +1509,8 @@ def _cart(authenticated: bool = False, semi: dict | None = None,
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
     )
     return _frame(content, 'cart', authenticated, semi,
-                  storefront_chrome=storefront_chrome)
+                  storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
 
 
 def _address_defaults(source: dict | None) -> dict:
@@ -1585,7 +1661,8 @@ def _account_tracking(banco: str, semi: dict) -> list[dict[str, Any]]:
 
 
 def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
-                  tracking: list[dict[str, Any]] | None = None) -> str:
+                  tracking: list[dict[str, Any]] | None = None,
+                  provider_session: bool = False) -> str:
     values = data or {}
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     full = semi.get("status") == "full"
@@ -1658,7 +1735,8 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
         + '</div>' + tracker + '</div>'
         '</div>'
     )
-    return _frame(content, 'home', False, semi, footer_cta=True)
+    return _frame(content, 'home', False, semi, footer_cta=True,
+                  provider_session=provider_session)
 
 
 def _footer_icon(name: str) -> str:
@@ -1738,6 +1816,7 @@ _REQUEST_CSS = """
 .pub-request { max-width: 980px; margin: 0 auto; }
 .pub-request h1 { margin: 0 0 8px; }
 .pub-request .pub-request-lede { max-width: 62ch; color: var(--pub-muted); margin: 0 0 26px; }
+.pub-request-banner { border: 1px solid var(--pub-line); border-left: 4px solid var(--pub-accent); border-radius: 10px; background: var(--pub-surface-raised); color: var(--pub-ink); padding: 12px 14px; margin: 0 0 16px; font-size: 13px; line-height: 1.55; }
 .pub-request section { border: 1px solid var(--pub-line); border-radius: 16px; background: var(--pub-surface); padding: 22px; margin: 0 0 14px; }
 .pub-request h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 18px; }
 .pub-request .pub-request-help { color: var(--pub-muted); font-size: 12px; margin: 0 0 16px; }
@@ -1999,7 +2078,8 @@ def _saved_address_html(address: dict[str, str]) -> tuple[str, str]:
 def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False,
                   error: str = '', data: dict | None = None,
                   semi: dict | None = None,
-                  saved_addresses: list[dict[str, str]] | None = None) -> str:
+                  saved_addresses: list[dict[str, str]] | None = None,
+                  provider_session: bool = False) -> str:
     data = data or {}
     saved_addresses = saved_addresses or []
     defaults = _address_defaults(semi)
@@ -2066,6 +2146,16 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
                       'Transferência', 'Boleto')
     )
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
+    provider_confirmed = (provider_session
+                          and str(data.get('provider_confirmed') or '') == '1')
+    provider_banner = ''
+    provider_fields = ''
+    if provider_confirmed:
+        provider_banner = (
+            '<p class="pub-request-banner">Você está abrindo este chamado como cliente '
+            'da AUTOSEG. Para abrir uma OS de um cliente, use o painel do prestador em '
+            '<strong>Ordens de serviço → Nova OS</strong>.</p>')
+        provider_fields = '<input type="hidden" name="provider_confirmed" value="1">'
     saved_address_section = ''
     if saved_addresses:
         address_options = []
@@ -2121,8 +2211,10 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         f'<h1 data-request-title>{heading}</h1>'
         f'<p data-request-lede>{lede}</p></div></div>'
         + error_html
+        + provider_banner
         + '<form method="post" action="/pedido/novo" id="request-form" data-public-request-form>'
         f'<input type="hidden" name="request_key" value="{_e(request_key)}">'
+        + provider_fields +
         f'<div data-request-step="1"{" hidden" if step == 2 else ""}>'
         '<section class="request-selected" data-selected-list'
         + ('' if selected_services else ' hidden')
@@ -2182,7 +2274,8 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         '</div></section></div>'
         '</form></div>'
     )
-    return _frame(content, 'home', authenticated, semi)
+    return _frame(content, 'home', authenticated, semi,
+                  provider_session=provider_session)
 
 
 def _whatsapp_tracking_url(numero_os: str) -> str:
@@ -2358,7 +2451,8 @@ def _tracking_detail_sections(numero_os: str, status_text: str, info: dict) -> s
 def _status_page(*, numero_os: str = '', status: str = '',
                  authenticated: bool = False, error: str = '',
                  semi: dict | None = None, details: dict | None = None,
-                 os_list: list[dict[str, str]] | None = None) -> str:
+                 os_list: list[dict[str, str]] | None = None,
+                 provider_session: bool = False) -> str:
     error_html = f'<p class="pub-request-error" role="alert">{_e(error)}</p>' if error else ''
     if numero_os:
         info = details or {}
@@ -2389,11 +2483,13 @@ def _status_page(*, numero_os: str = '', status: str = '',
         )
     content = (_REQUEST_CSS + '<div class="pub-request" data-public-status-page>'
                + body + '</div>')
-    return _frame(content, 'home', authenticated, semi)
+    return _frame(content, 'home', authenticated, semi,
+                  provider_session=provider_session)
 
 
 def _receipt_page(numero_os: str, status: str = '',
-                  authenticated: bool = False, semi: dict | None = None) -> str:
+                  authenticated: bool = False, semi: dict | None = None,
+                  provider_session: bool = False) -> str:
     content = (
         _REQUEST_CSS + '<div class="pub-request" data-public-receipt>'
         '<section class="pub-request-success">'
@@ -2407,7 +2503,8 @@ def _receipt_page(numero_os: str, status: str = '',
         '<a class="pub-button secondary" href="/servicos">Voltar ao catálogo</a>'
         '</section></div>'
     )
-    return _frame(content, 'home', authenticated, semi)
+    return _frame(content, 'home', authenticated, semi,
+                  provider_session=provider_session)
 
 
 def _normalizar_texto(value: Any, limit: int) -> str:
@@ -2609,6 +2706,7 @@ def _create_request(banco: str, data: dict, semi: dict | None = None) -> dict:
 
 def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> None:
     authenticated = session is not None
+    provider_session = _is_provider_session(session)
     semi = public_accounts.from_request(handler, banco)
     secure = public_accounts.secure_request(handler.headers)
     if not switch_enabled(banco):
@@ -2663,6 +2761,8 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
         ))
     if path != '/pedido/novo':
         return handler.erro('Página não encontrada.', 404, session)
+    if provider_session and str(data.get('provider_confirmed') or '') != '1':
+        return handler.redir('/pedido/novo')
     try:
         result = _create_request(banco, data, semi=semi)
     except ValueError as error:
@@ -2671,7 +2771,8 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
             'Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
                           error=str(error), data=data, semi=semi,
-                          saved_addresses=saved_addresses),
+                          saved_addresses=saved_addresses,
+                          provider_session=provider_session),
             session, status=400)
     request_cookie = (f'autoseg_public_os={result["numero_os"]}; Path=/; HttpOnly; '
                       f'SameSite=Lax; Max-Age=2592000;{" Secure;" if secure else ""}')
@@ -2691,14 +2792,16 @@ def dispatch_post(handler, banco: str, path: str, data: dict, session=None) -> N
 
 
 def _info_page(title: str, kicker: str, body: str, *,
-               authenticated: bool = False, semi: dict | None = None) -> str:
+               authenticated: bool = False, semi: dict | None = None,
+               provider_session: bool = False) -> str:
     content = (
         _REQUEST_CSS + '<div class="pub-request info-page">'
         f'<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         f'<p class="pub-kicker">{_e(kicker)}</p><h1>{_e(title)}</h1></div></div>'
         '<section>' + body + '</section></div>'
     )
-    return _frame(content, 'home', authenticated, semi)
+    return _frame(content, 'home', authenticated, semi,
+                  provider_session=provider_session)
 
 
 def _about_page(**kwargs) -> str:
@@ -2766,6 +2869,7 @@ def _linked_os(connection, request_id):
 def dispatch(handler, banco: str, path: str, session=None) -> None:
     """Render public pages and explicitly allowlisted category images."""
     authenticated = session is not None
+    provider_session = _is_provider_session(session)
     image = _PUBLIC_IMAGES.get(path)
     if image is not None:
         image_path = (Path(__file__).resolve().parent.parent / 'web'
@@ -2784,7 +2888,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             except OSError:
                 pass
         return handler.erro('Imagem não encontrada.', 404, None)
-    semi = None if authenticated else public_accounts.from_request(handler, banco)
+    semi = (public_accounts.from_request(handler, banco)
+            if not authenticated or provider_session else None)
     if path == '/criar-conta':
         if semi is not None and semi['status'] == 'semi':
             return handler.redir('/conta')
@@ -2793,15 +2898,26 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         if semi is None:
             return handler.pagina('Minha conta', _account_chooser_page(), session)
         return handler.pagina('Minha conta',
-            _account_page(semi, tracking=_account_tracking(banco, semi)), session)
+            _account_page(semi, tracking=_account_tracking(banco, semi),
+                          provider_session=provider_session), session)
     if path == '/pedido/novo':
         query = parse_qs(urlsplit(handler.path).query)
+        if provider_session and str(query.get('provider_confirmed', [''])[0]) != '1':
+            return handler.pagina('Abrir chamado',
+                _provider_request_warning(
+                    continue_href=_provider_continue_url(handler.path),
+                    authenticated=authenticated, semi=semi),
+                session)
         selected = [value for value in query.get('item', []) if str(value).isdigit()]
         preselect = {'item[]': selected} if selected else None
+        if provider_session and str(query.get('provider_confirmed', [''])[0]) == '1':
+            preselect = dict(preselect or {})
+            preselect['provider_confirmed'] = '1'
         saved_addresses = _saved_addresses(banco, semi['client_id']) if semi is not None else []
         return handler.pagina('Abrir chamado',
             _request_page(public_services(banco), authenticated=authenticated,
-                          semi=semi, data=preselect, saved_addresses=saved_addresses),
+                          semi=semi, data=preselect, saved_addresses=saved_addresses,
+                          provider_session=provider_session),
             session)
     if path == '/pedido/recebido':
         receipt_query = parse_qs(urlsplit(handler.path).query)
@@ -2817,13 +2933,15 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         if row is None:
             return handler.erro('Solicitação não encontrada.', 404, session)
         return handler.pagina('Solicitação recebida', _receipt_page(
-            str(row['numero_os']), str(row['status']), authenticated, semi), session)
+            str(row['numero_os']), str(row['status']), authenticated, semi,
+            provider_session=provider_session), session)
     if path == '/acompanhar':
         track_query = parse_qs(urlsplit(handler.path).query)
         if 'protocol' in track_query or set(track_query) - {'os'}:
             return handler.pagina('Acompanhar chamado',
                 _status_page(authenticated=authenticated,
-                             error='Chamado não encontrado.', semi=semi),
+                             error='Chamado não encontrado.', semi=semi,
+                             provider_session=provider_session),
                 session, status=404)
         query = track_query
         wanted_os = str(query.get('os', [''])[0])[:40]
@@ -2843,31 +2961,37 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 if wanted_os:
                     return handler.pagina('Acompanhar chamado',
                         _status_page(authenticated=authenticated,
-                                     error='Chamado não encontrado.', semi=semi),
+                                     error='Chamado não encontrado.', semi=semi,
+                                     provider_session=provider_session),
                         session, status=404)
                 return handler.pagina('Acompanhar chamado',
-                    _status_page(authenticated=authenticated, semi=semi), session)
+                    _status_page(authenticated=authenticated, semi=semi,
+                                 provider_session=provider_session), session)
             selected = next((row for row in os_list if row['numero_os'] == wanted_os),
                             None)
             if selected is None:
                 if wanted_os:
                     return handler.pagina('Acompanhar chamado',
                         _status_page(authenticated=authenticated,
-                                     error='Chamado não encontrado.', semi=semi),
+                                     error='Chamado não encontrado.', semi=semi,
+                                     provider_session=provider_session),
                         session, status=404)
                 selected = os_list[0]
             numero_os = selected['numero_os']
             return handler.pagina('Acompanhar chamado', _status_page(
                 numero_os=numero_os, status=selected['status'],
                 authenticated=authenticated, semi=semi,
-                details=_public_os_details(banco, numero_os), os_list=os_list), session)
+                details=_public_os_details(banco, numero_os), os_list=os_list,
+                provider_session=provider_session), session)
         if wanted_os:
             return handler.pagina('Acompanhar chamado',
                 _status_page(authenticated=authenticated,
-                             error='Chamado não encontrado.', semi=semi),
+                             error='Chamado não encontrado.', semi=semi,
+                             provider_session=provider_session),
                 session, status=404)
         return handler.pagina('Acompanhar chamado',
-            _status_page(authenticated=authenticated, semi=semi), session)
+            _status_page(authenticated=authenticated, semi=semi,
+                         provider_session=provider_session), session)
     def _public_os_allowed(numero_os: str) -> bool:
         owner_client_id = (int(semi['client_id']) if semi is not None
                            else _session_client_id(banco, session))
@@ -2930,16 +3054,20 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.erro('Foto não encontrada.', 404, session)
     if path == '/sobre':
         return handler.pagina('Sobre a AUTOSEG',
-            _about_page(authenticated=authenticated, semi=semi), session)
+            _about_page(authenticated=authenticated, semi=semi,
+                        provider_session=provider_session), session)
     if path == '/privacidade':
         return handler.pagina('Privacidade',
-            _privacy_page(authenticated=authenticated, semi=semi), session)
+            _privacy_page(authenticated=authenticated, semi=semi,
+                          provider_session=provider_session), session)
     if path == '/termos':
         return handler.pagina('Termos de uso',
-            _terms_page(authenticated=authenticated, semi=semi), session)
+            _terms_page(authenticated=authenticated, semi=semi,
+                        provider_session=provider_session), session)
     if path == '/carrinho':
         return handler.pagina('Carrinho',
-            _cart(authenticated, semi, storefront_chrome=True), session)
+            _cart(authenticated, semi, storefront_chrome=True,
+                  provider_session=provider_session), session)
     match = _DETAIL_PATH.fullmatch(path)
     if match:
         identifier = int(match.group(1))
@@ -2953,21 +3081,25 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 '<a href="/servicos">Voltar ao catálogo</a></section></div>',
                 session, status=404)
         return handler.pagina('Detalhes do serviço',
-            _detail(service, authenticated, semi, storefront_chrome=True), session)
+            _detail(service, authenticated, semi, storefront_chrome=True,
+                    provider_session=provider_session), session)
     services = public_services(banco)
     if path == '/':
-        statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
+        statuses = _public_request_statuses(handler, banco, semi) if semi is not None else []
         return handler.pagina('Início',
             _home(services, authenticated, semi, has_request=bool(statuses),
-                  request_statuses=statuses, storefront_chrome=True), session)
+                  request_statuses=statuses, storefront_chrome=True,
+                  provider_session=provider_session), session)
     if path == '/loja':
-        statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
+        statuses = _public_request_statuses(handler, banco, semi) if semi is not None else []
         return handler.pagina('Loja',
             _home(services, authenticated, semi, has_request=bool(statuses),
-                  request_statuses=statuses, storefront_chrome=True), session)
+                  request_statuses=statuses, storefront_chrome=True,
+                  provider_session=provider_session), session)
     if path == '/servicos':
         search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
         return handler.pagina('Catálogo de serviços',
             _services_page(services, authenticated, semi, search_query=search_query,
-                           storefront_chrome=True), session)
+                           storefront_chrome=True,
+                           provider_session=provider_session), session)
     return handler.erro('Página não encontrada.', 404, None)

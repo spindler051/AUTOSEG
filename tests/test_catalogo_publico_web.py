@@ -471,6 +471,97 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('class="stat-grid"', _body)
 
+    def test_provider_storefront_request_warns_but_allows_customer_request(self):
+        # Storefront pages carry the warning dialog only for provider sessions.
+        status, _headers, body = self.request('/loja', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('data-provider-session="1"', body)
+        self.assertIn('data-provider-request-dialog', body)
+        self.assertIn('Você está conectado como prestador de serviço', body)
+        self.assertIn('Ordens de serviço → Nova OS', body)
+        self.assertIn('Sim, abrir chamado como cliente', body)
+        status, _headers, body = self.request('/loja', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertNotIn('data-provider-session="1"', body)
+        self.assertNotIn('data-provider-request-dialog', body)
+
+        # Direct access shows the interstitial warning and preserves the item.
+        status, _headers, body = self.request(
+            f'/pedido/novo?item={self.fixed_id}', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Você está conectado como prestador de serviço', body)
+        self.assertNotIn('data-public-request-form', body)
+        self.assertIn('Abrir OS para um cliente', body)
+        self.assertIn('provider_confirmed=1', body)
+        self.assertIn(f'item={self.fixed_id}', body)
+
+        # Confirmation renders the normal request form with a clear notice.
+        status, _headers, body = self.request(
+            f'/pedido/novo?item={self.fixed_id}&provider_confirmed=1',
+            token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('data-public-request-form', body)
+        self.assertIn('name="provider_confirmed" value="1"', body)
+        self.assertIn('Você está abrindo este chamado como cliente', body)
+        self.assertIn(f'value="{self.fixed_id}"', body)
+
+        # A POST without the provider confirmation is bounced to the warning.
+        payload = {
+            'request_key': 'H' * 43,
+            'descricao': 'Portão com defeito na casa do prestador.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Prestador Cliente',
+            'telefone': '51912345678',
+            **ADDRESS,
+        }
+        status, _headers, body = self.request(
+            '/pedido/novo', token=self.provider_token, method='POST', data=payload)
+        self.assertEqual(200, status)
+        self.assertIn('Você está conectado como prestador de serviço', body)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 0)
+
+        # Confirmed provider request works exactly like a customer request and
+        # the created semi account can track it alongside the provider session.
+        opener, cookies = self._opener()
+        from http.cookiejar import Cookie
+        host = urllib.parse.urlsplit(self.base).hostname
+        cookies.set_cookie(Cookie(
+            version=0, name='autosseg_unified', value=self.provider_token,
+            port=None, port_specified=False, domain=host,
+            domain_specified=False, domain_initial_dot=False, path='/',
+            path_specified=True, secure=False, expires=None, discard=False,
+            comment=None, comment_url=None, rest={'HttpOnly': None},
+            rfc2109=False))
+        confirmed = dict(payload, provider_confirmed='1')
+        status, _url, body = self._post(opener, '/pedido/novo', confirmed)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        number = re.search(r'OS-[0-9A-Za-z-]+', body).group(0)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            request_row = connection.execute(
+                'SELECT contact_name, contact_phone FROM public_service_requests'
+            ).fetchone()
+            self.assertEqual(request_row['contact_name'], 'Prestador Cliente')
+            self.assertEqual(request_row['contact_phone'], '51912345678')
+            semi = connection.execute(
+                'SELECT status, client_id FROM public_accounts WHERE phone_normalized=?',
+                ('51912345678',)).fetchone()
+            self.assertEqual(semi['status'], 'semi')
+        with opener.open(self.base + '/acompanhar', timeout=20) as response:
+            tracking = response.read().decode('utf-8', 'replace')
+        self.assertIn(number, tracking)
+        self.assertIn('Aberta', tracking)
+        with opener.open(self.base + '/loja', timeout=20) as response:
+            home = response.read().decode('utf-8', 'replace')
+        self.assertIn('data-provider-session="1"', home)
+        self.assertIn('Acompanhar chamado', home)
+        self.assertIn('<span>Prestador</span>', home)
+
     def test_provider_catalogue_management_precedence_and_cart_denial(self):
         status, _headers, body = self.request('/servicos', token=self.provider_token)
         self.assertEqual(200, status)
