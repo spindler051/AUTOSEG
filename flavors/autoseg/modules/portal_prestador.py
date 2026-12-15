@@ -3970,6 +3970,8 @@ class PortalPrestador:
                 if customer is not None:
                     if path == '/login':
                         return self.redir('/')
+                    if path == '/' and catalogo_publico_web.switch_enabled(banco):
+                        return self.redir('/loja')
                     if path != '/' and catalogo_publico_web.is_public_path(path):
                         if catalogo_publico_web.switch_enabled(banco):
                             return catalogo_publico_web.dispatch(

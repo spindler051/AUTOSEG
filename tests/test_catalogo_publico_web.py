@@ -414,7 +414,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertIn('class="pub-nav-search"', body)
             self.assertIn('class="pub-mobile-tabs"', body)
             nav = body.split('<nav class="side-nav"', 1)[1].split('</nav>', 1)[0]
-            self.assertLess(nav.index('href="/loja"'), nav.index('href="/"'))
+            self.assertIn('href="/loja"', nav)
+            if token == self.provider_token:
+                self.assertLess(nav.index('href="/loja"'), nav.index('href="/"'))
+            else:
+                self.assertNotIn('<span>Painel</span>', nav)
 
         status, _headers, body = self.request('/loja', token=self.provider_token)
         self.assertEqual(200, status)
@@ -424,9 +428,16 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 '/catalogo-publico/interfones.png', token=token)
             self.assertEqual(200, image_status)
 
+        status, _headers, root_body = self.request('/', token=self.client_token)
+        self.assertEqual(200, status)
+        self.assertIn('<nav class="pub-nav"', root_body)
+        self.assertIn('Abra seu chamado.', root_body)
+        self.assertNotIn('Painel do cliente', root_body)
         status, _headers, body = self.request('/loja', token=self.client_token)
         self.assertEqual(200, status)
         self.assertIn('href="/os"', body)
+        side = body.split('<nav class="side-nav"', 1)[1].split('</nav>', 1)[0]
+        self.assertNotIn('>Painel<', side)
 
         status, _headers, body = self.request('/loja')
         self.assertEqual(200, status)
