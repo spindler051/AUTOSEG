@@ -240,7 +240,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         featured = body.split('Serviços publicados', 1)[1].split('</section>', 1)[0]
         self.assertIn('Pedir', featured)
+        self.assertIn('Ver detalhes', featured)
         self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', featured)
+        self.assertIn(f'href="/servicos/{self.fixed_id}"', featured)
+        self.assertLess(featured.index(f'href="/servicos/{self.fixed_id}"'),
+                        featured.index(f'href="/pedido/novo?item={self.fixed_id}"'))
         status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
         self.assertRegex(
@@ -260,6 +264,19 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('name="alterar_texto"', page)
         self.assertRegex(page, r'<textarea name="descricao"[^>]*hidden readonly[^>]*>Troca de interfone')
         self.assertIn('initRequestSelection', self.request('/static/catalogo_publico.js')[2])
+
+    def test_service_cards_offer_details_then_request_on_all_pages(self):
+        detail_href = f'href="/servicos/{self.fixed_id}"'
+        request_href = f'href="/pedido/novo?item={self.fixed_id}"'
+        for path in ('/', '/servicos', '/servicos?q=interfone',
+                     '/categorias/interfones'):
+            status, _headers, body = self.request(path)
+            self.assertEqual(200, status, path)
+            self.assertIn(detail_href, body, path)
+            self.assertIn(request_href, body, path)
+            self.assertLess(body.index(detail_href), body.index(request_href), path)
+            self.assertIn('Ver detalhes', body, path)
+            self.assertIn('Pedir', body, path)
 
     def test_catalogue_only_lists_published_active_services(self):
         status, _headers, body = self.request('/servicos')

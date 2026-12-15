@@ -743,6 +743,7 @@ body.ui-app .public-site .pub-category-links a.pub-nav-current { border-color: v
 .pub-card-number { color: var(--pub-muted); font: 500 11px/1 var(--u-mono, ui-monospace, monospace); }
 body.ui-app .public-site .pub-card h3 { max-width: 24ch; font-size: 19px; }
 .pub-card-foot { display: flex; align-items: end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--pub-line); }
+.pub-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 body.ui-app .public-site .pub-price { display: block; color: var(--pub-accent); font-size: 16px; font-weight: 800; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .pub-price-caption { display: block; margin-top: 3px; color: var(--pub-muted); font-size: 11px; }
 body.ui-app .public-site .pub-card .pub-button { min-height: 39px; padding: 9px 12px; font-size: 12px; }
@@ -1268,12 +1269,12 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
                   and 'referência dev' in service['name'].casefold() else '')
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
-    if action == 'request':
-        button = (f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
-                  'Pedir <span aria-hidden="true">→</span></a>')
-    else:
-        button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
-                  'Ver detalhes <span aria-hidden="true">→</span></a>')
+    details_button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
+                      'Ver detalhes</a>')
+    request_button = (f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
+                      'Pedir <span aria-hidden="true">→</span></a>')
+    actions = ('<div class="pub-card-actions">'
+               + details_button + request_button + '</div>')
     category_name = service['category'] or 'Serviço'
     category_slug = service.get('category_slug') or ''
     category_label = (
@@ -1294,7 +1295,7 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
         f'<span class="pub-price">{_e(price_label)}</span>'
         f'<span class="pub-price-caption">{_e(price_note)}</span>'
         '</div>'
-        + button + '</div></div></article>'
+        + actions + '</div></div></article>'
     )
 
 
