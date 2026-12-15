@@ -8,7 +8,7 @@ from officina.core import atendimento_os
 from officina.core import fluxo_os
 from officina.core import cadastros_v9 as cad
 from officina.core import prestadores_ext as ext
-from flavors.autoseg.modules import portal_v9
+from flavors.autoseg.modules import provider_responsibles
 from flavors.autoseg.scripts.CRIAR_CADASTROS_FICTICIOS_DEV import cpf_ficticio, cnpj_ficticio
 
 
@@ -126,16 +126,20 @@ class PF_PJ(unittest.TestCase):
                       'VALUES(?,?,?)', (self.ids[0], employee, ext.agora()))
         class H:
             path = '/organizacoes/responsaveis'
+            def pagina(self, title, body, session=None, status=200, **kwargs):
+                self.title = title
+                self.html = body
+                self.status = status
             def responder(self, html, status=200):
                 self.html = html
                 self.status = status
         h = H()
-        portal_v9.get(h, '/organizacoes/responsaveis', self.db,
+        provider_responsibles.get(h, '/organizacoes/responsaveis', self.db,
                       {'pid': employee, 'nome': 'Scoped', 'csrf': 'test'})
         self.assertIn('Condomínio A', h.html)
         self.assertNotIn('Empresa B', h.html)
         self.assertNotIn('/organizacoes/responsavel/atribuir', h.html)
-        portal_v9.get(h, '/organizacoes/responsaveis', self.db,
+        provider_responsibles.get(h, '/organizacoes/responsaveis', self.db,
                       {'pid': visitor, 'nome': 'Visitor', 'csrf': 'test'})
         self.assertNotIn('Condomínio A', h.html)
         self.assertNotIn('Empresa B', h.html)
@@ -144,19 +148,21 @@ class PF_PJ(unittest.TestCase):
     def test_portal_prestador_tem_pagina_de_nomeacao_e_cliente_nao_tem_form(self):
         class H:
             path='/organizacoes/responsaveis'
+            def pagina(self,title,body,session=None,status=200,**kwargs):
+                self.title=title;self.html=body;self.status=status
             def responder(self,html,status=200):self.html=html;self.status=status
             def redir(self,url):self.destino=url
         h=H()
         provider=ext.cadastrar(self.db,'Portal admin','portal-admin@example.invalid',
                                'Pass12345678')
         cad.definir_admin(self.db,provider,True)
-        portal_v9.get(h,'/organizacoes/responsaveis',self.db,
+        provider_responsibles.get(h,'/organizacoes/responsaveis',self.db,
                       {'csrf':'teste','nome':'Prestador','pid':provider})
         self.assertIn('/organizacoes/responsavel/atribuir',h.html)
         self.assertIn('Pessoa física com login CPF ativo',h.html)
         self.assertNotIn('senha_hash',h.html)
         with self.assertRaises(PermissionError):
-            portal_v9.post(h,'/organizacoes/responsavel/atribuir',
+            provider_responsibles.post(h,'/organizacoes/responsavel/atribuir',
                            {'csrf':'errado','org_id':str(self.orgs[0]),'usuario_id':str(self.pfs[0])},
                            self.db,{'csrf':'teste','nome':'Prestador'})
 

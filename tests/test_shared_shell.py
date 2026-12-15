@@ -153,6 +153,16 @@ class SharedShellHttpTest(unittest.TestCase):
         self.assertIn(b'<span>Cliente</span>', self.req(client, '/')[2])
         self.assertNotIn(b'href="/prestadores"', self.req(client, '/')[2])
 
+    def test_legacy_responsaveis_route_uses_current_shared_shell(self):
+        provider, _, _, _ = self.login('provider@example.test', self.provider_pass)
+        for path in ('/clientes/responsaveis', '/organizacoes/responsaveis'):
+            status, _, html = self.req(provider, path)
+            self.assertEqual(200, status, path)
+            self.assertIn(b'class="app-side"', html)
+            self.assertIn(b'<nav class="side-nav"', html)
+            self.assertIn(b'class="ui-app"', html)
+            self.assertIn('Responsáveis'.encode(), html)
+
     def test_customer_alias_redirect_and_module(self):
         client, _, _, _ = self.login('customer@example.test', self.client_pass)
         for old, target in (('/cliente', '/'), ('/cliente/os', '/os'),

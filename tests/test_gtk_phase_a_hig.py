@@ -60,7 +60,7 @@ class GtkPhaseAHigTest(unittest.TestCase):
         from flavors.autoseg.modules.autoseg_web_navigation import ITEMS
         exceptions = {item.id: item for item in ITEMS
                       if item.surfaces != ('web', 'gtk')}
-        self.assertEqual(len(exceptions), 14)
+        self.assertEqual(len(exceptions), 13)
         self.assertIn('Adwaita', exceptions['settings'].surface_reason)
         self.assertIn('feedback', exceptions['feedback'].surface_reason.lower())
         for name, item in exceptions.items():

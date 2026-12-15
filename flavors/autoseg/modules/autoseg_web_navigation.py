@@ -28,7 +28,6 @@ ITEMS = (
     NavItem("client-request", "Solicitar serviço", "/solicitar", permission="work_item.create.request", contexts=("client",), group="Minha conta", icon="plus", top=True, top_order=3, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-route", "Em rota", "/em-rota", permission="work_item.view", contexts=("client",), group="Minha conta", icon="arrow-right", top=True, top_order=4, surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-profile", "Meu perfil", "/cliente/perfil", contexts=("client",), group="Minha conta", icon="user", surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
-    NavItem("client-organizations", "Organizações", "/cliente/organizacoes", contexts=("client",), group="Minha conta", icon="building", surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
     NavItem("client-quote", "Orçamento", "/cliente/orcamento", contexts=("client",), group="Minha conta", icon="receipt", surfaces=("web",), surface_reason="GTK has no authenticated client mode; this is a client web section"),
 )
 
@@ -95,15 +94,11 @@ ALIASES = {
 
 # These are actual customer-only features, not URL aliases or a second portal.
 MIGRATED_GET = frozenset({
-    '/cliente/perfil', '/cliente/senha', '/cliente/os/nova', '/cliente/organizacoes',
-    '/cliente/nova-organizacao', '/cliente/administrar-organizacao',
-    '/cliente/vinculo/novo', '/cliente/chamado/novo', '/cliente/orcamento',
-    '/cliente/sindico',
+    '/cliente/perfil', '/cliente/senha', '/cliente/os/nova',
+    '/cliente/orcamento', '/cliente/sindico',
 })
 MIGRATED_POST = frozenset({
     '/cliente/perfil', '/cliente/senha', '/cliente/os/nova',
-    '/cliente/nova-organizacao', '/cliente/vinculo/novo',
-    '/cliente/administrar-organizacao', '/cliente/chamado/novo',
     '/cliente/orcamento/pdf',
 })
 

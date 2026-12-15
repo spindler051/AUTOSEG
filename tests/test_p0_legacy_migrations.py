@@ -79,7 +79,7 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         browser, code, headers, _ = self.login('customer@example.test', self.client_pass)
         self.assertEqual(code, 303)
         self.assertEqual(headers['Location'], '/')
-        for route in ('/', '/cliente/perfil', '/cliente/organizacoes', '/cliente/orcamento'):
+        for route in ('/', '/cliente/perfil', '/cliente/orcamento'):
             status, _, body = self.req(browser, route)
             self.assertEqual(status, 200, route)
             links = _LinkParser()
@@ -107,46 +107,24 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         other, _, _, _ = self.login('other@example.test', self.client_pass)
         self.assertEqual(self.req(other, f'/os/{oid}')[0], 404)
 
-    def test_condominium_request_requires_contact_and_preserves_pending_status(self):
-        org = self.organization()
-        browser, _, _, _ = self.login('customer@example.test', self.client_pass)
-        csrf = self.csrf(browser, f'/cliente/chamado/novo?org={org}')
-        post = {'csrf':csrf,'org_id':str(org),'papel':'Morador',
-                'unidade':'Apto 303','urgencia':'Normal','solicitante_nome':'Cliente Teste',
-                'descricao':'Portão do condomínio não abre corretamente.'}
-        status, _, body = self.req(browser, '/cliente/chamado/novo', post)
-        self.assertEqual(status, 409)
-        self.assertIn(b'telefone', body.lower())
-        with ext.db(self.db) as c:
-            self.assertEqual(c.execute('SELECT COUNT(*) FROM v9_chamados').fetchone()[0], 0)
-        post['solicitante_telefone'] = '51999998888'
-        status, headers, _ = self.req(browser, '/cliente/chamado/novo', post)
-        self.assertEqual(status, 303)
-        self.assertTrue(headers['Location'].startswith('/chamado/'))
-        with ext.db(self.db) as c:
-            call = c.execute('SELECT * FROM v9_chamados ORDER BY id DESC LIMIT 1').fetchone()
-            self.assertEqual(call['status'], 'Aguardando AUTOSEG')
-            self.assertEqual(call['unidade'], 'Apto 303')
-            self.assertEqual(call['solicitante_telefone'], '51999998888')
-            self.assertIsNotNone(call['os_id'])
-        other, _, _, _ = self.login('other@example.test', self.client_pass)
-        self.assertEqual(self.req(other, headers['Location'])[0], 404)
-
-    def test_org_search_and_unapproved_administration_never_grants_role(self):
+    def test_retired_client_organization_pages_are_gone_without_role_grant(self):
         org = self.organization('Condomínio Árvore Azul')
         client, _, _, _ = self.login('customer@example.test', self.client_pass)
-        code, _, result = self.req(client, '/cliente/organizacoes?q=%C3%81rvore')
-        self.assertEqual(code, 200)
-        self.assertIn('Condomínio Árvore Azul'.encode(), result)
-        route = f'/cliente/vinculo/novo?org={org}'
-        token = self.csrf(client, route)
-        code, _, body = self.req(client, '/cliente/vinculo/novo', {
-            'csrf':token, 'org_id':str(org),'funcao':'Síndico','cnpj':''})
-        self.assertIn(code, (303,409))
+        routes = (
+            '/cliente/organizacoes?q=%C3%81rvore',
+            '/cliente/nova-organizacao',
+            '/cliente/vinculo/novo?org=' + str(org),
+            '/cliente/chamado/novo?org=' + str(org),
+            '/cliente/administrar-organizacao',
+            '/cliente/sindico?org=' + str(org),
+        )
+        for route in routes:
+            self.assertEqual(self.req(client, route)[0], 404, route)
         self.assertEqual(accounts.account_link(self.db,
             accounts.find_account_by_identifier(self.db,'email',
                 'customer@example.test').id).client_role,'customer')
-        self.assertEqual(self.req(client, f'/cliente/sindico?org={org}')[0],404)
+        self.assertEqual(self.req(client, '/cliente/organizacoes', {
+            'csrf':'bad', 'org_id':str(org)})[0], 403)
 
     def test_provider_sees_operational_os_and_form_without_client_portal(self):
         oid = self.owned_work(self.client_id,'OS PF do controle operacional')
@@ -175,7 +153,6 @@ class LegacyBehaviorsOnOneOrigin(unittest.TestCase):
         self.assertEqual(code,200)
         self.assertTrue(pdf.startswith(b'%PDF-'))
         self.assertIn('application/pdf',headers['Content-Type'])
-        self.assertEqual(self.req(browser,'/static/cliente_whatsapp.js')[0],200)
         self.assertEqual(self.req(browser,'/pj-rapido')[0],410)
 
 

@@ -37,7 +37,7 @@ from officina.core import catalogo_servicos as catalogo
 from officina.core import composicao
 from officina.core import empresa_financeiro as empresa
 from officina.core import estoque_materiais as estoque
-from flavors.autoseg.modules import portal_v9 as v9
+from flavors.autoseg.modules import provider_responsibles
 from flavors.autoseg.modules import home_overview
 from flavors.autoseg.modules import policy_shadow
 from flavors.autoseg.modules import auth, login_flags, login_web
@@ -3867,17 +3867,6 @@ class PortalPrestador:
                       +'</form>')
                 return self.pagina('Configurações',card('Aparência do site',form),s)
 
-            def portal_cliente(self,s):
-                info=botao('Abrir Officina Web','/')
-                info+=('<p class="muted">Prestadores e clientes acessam a mesma origem Officina Web. '
-                       'O cliente entra por /login e acompanha os pedidos no próprio site.</p>')
-                web=ordens_repo.listar_origem_portal(banco)
-                registros=[(f'<a href="{url_os(banco, o["id"])}">{esc(o["numero_os"])}</a>',esc(o['status']),esc(o['data_abertura'])) for o in web]
-                return self.pagina('Portal do cliente',info+card('Solicitações recebidas pelo portal',tabela(['OS','Situação','Abertura'],registros)),s)
-
-
-
-
             def _normalizar_os(self, path):
                 partes = path.strip('/').split('/')
                 if len(partes) >= 2 and partes[0] == 'os' and partes[1] not in ('nova', 'rapida', 'yaml'):
@@ -3919,11 +3908,6 @@ class PortalPrestador:
                     query=urlparse(self.path).query
                     return self.redirect_alias(alias+(('?' + query) if query else ''))
                 # Shared public assets and diagnostics live on this one origin.
-                if path == '/static/cliente_whatsapp.js':
-                    asset=Path(__file__).resolve().parent.parent/'web'/'site'/'cliente_whatsapp.js'
-                    if not asset.is_file():
-                        return self.erro('Recurso não encontrado.',404)
-                    return self.send_bytes(asset.read_bytes(),'application/javascript; charset=utf-8')
                 if path == '/static/catalogo_publico.js':
                     asset=Path(__file__).resolve().parent.parent/'web'/'catalogo_publico.js'
                     if not asset.is_file():
@@ -4179,7 +4163,7 @@ class PortalPrestador:
                     if path in ('/chamados','/organizacoes'):
                         return self.redir('/os' if path=='/chamados' else '/clientes')
                     if path in ('/clientes/responsaveis','/organizacoes/responsaveis'):
-                        return v9.get(self,'/organizacoes/responsaveis',banco,s)
+                        return provider_responsibles.get(self,'/organizacoes/responsaveis',banco,s)
                     if path=='/composicao/simular':
                         qs=parse_qs(urlparse(self.path).query)
                         def _valor(k,padrao=''):
@@ -4317,7 +4301,7 @@ class PortalPrestador:
                     if path=='/relatorios':return self.redir('/historico')
                     if path=='/emails':return self.relatorios(s,'emails')
                     if path=='/notas':return self.relatorios(s,'notas')
-                    if path=='/portal-cliente':return self.portal_cliente(s)
+                    if path=='/portal-cliente':return self.redir('/clientes')
                     partes=path.strip('/').split('/')
                     if len(partes)==2 and partes[0]=='estoque' and partes[1].isdigit():
                         return self.estoque_item(s,int(partes[1]))
@@ -4864,10 +4848,12 @@ class PortalPrestador:
                         feedback.triar(banco,int(partes_feedback[1]),str(d.get('status_dev','')),
                                        str(d.get('nota_dev','')),s)
                         return self.redir(f'/feedback/{int(partes_feedback[1])}')
-                    if path.startswith('/chamados/') or path.startswith('/organizacoes/') or path=='/organizacoes/mesclar' or (path.startswith('/clientes/') and path.endswith('/desativar')):
+                    if (path in ('/organizacoes/responsavel/atribuir',
+                                 '/organizacoes/responsavel/remover')
+                            or (path.startswith('/clientes/') and path.endswith('/desativar'))):
                         if not s.get('admin'):
-                            raise PermissionError('Somente administradores podem alterar organizações, vínculos ou desativar clientes.')
-                        return v9.post(self,path,d,banco,s)
+                            raise PermissionError('Somente administradores podem nomear responsáveis ou desativar clientes.')
+                        return provider_responsibles.post(self,path,d,banco,s)
                     partes=path.strip('/').split('/')
                     if path=='/servicos/yaml':
                         arq=d.get('yaml')

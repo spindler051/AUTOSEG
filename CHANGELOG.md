@@ -1,3 +1,17 @@
+## Legacy responsáveis pages retired — DEV, 2026-12-14
+
+- `/clientes/responsaveis` and `/organizacoes/responsaveis` now render through
+  the current shared shell instead of the old standalone portal layout.
+- Removed the legacy standalone PF/PJ web module (`portal_v9`) and its
+  standalone layout; only the provider responsibility page remains in
+  `provider_responsibles` and requires the shared shell.
+- Removed the old `/portal-cliente` page, the old client condominium
+  search/create/link/call pages (`/cliente/organizacoes`,
+  `/cliente/nova-organizacao`, `/cliente/vinculo/novo`,
+  `/cliente/chamado/novo`, `/cliente/administrar-organizacao`), the obsolete
+  static `web/site` portal assets and `/static/cliente_whatsapp.js`, plus their
+  obsolete legacy test scripts. Address book on Minhas OS replaces that flow.
+
 ## Service locations and condominium deduplication — DEV, 2026-12-14
 
 - Added schema v6 with a customer service-location book and lightweight

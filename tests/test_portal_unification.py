@@ -86,7 +86,7 @@ class OneOriginContract(unittest.TestCase):
 
     def test_gtk_contract_has_no_second_port(self):
         base = Path(__file__).resolve().parents[1] / 'flavors/autoseg/modules'
-        for name in ('gtk_app.py', 'portal_v9.py', 'web_access.py', 'links_publicos.py'):
+        for name in ('gtk_app.py', 'provider_responsibles.py', 'web_access.py', 'links_publicos.py'):
             self.assertNotIn('PORTAS[1]', (base/name).read_text(), name)
         for name in ('client_info', 'start_client', 'stop_client', '_criar_cliente'):
             self.assertFalse(hasattr(WebAccessManager, name))
@@ -113,7 +113,7 @@ class MigratedClientHttp(unittest.TestCase):
         browser = self.browser()
         for path in ('/api/versao', '/api/health', '/api/info',
                      '/manifest.webmanifest', '/static/portal.js',
-                     '/static/cliente_whatsapp.js', '/icone.png',
+                     '/icone.png',
                      '/favicon.ico', '/logo.png'):
             code, _, content = self.req(browser, path)
             self.assertEqual(code, 200, path)
@@ -145,7 +145,6 @@ class MigratedClientHttp(unittest.TestCase):
         self.assertEqual(headers['Location'], '/')
         for route, label in (('/cliente/perfil', b'perfil PF'),
                              ('/cliente/senha', b'Seguran'),
-                             ('/cliente/organizacoes', b'condom'),
                              ('/cliente/orcamento', b'Or'),
                              ('/cliente/os/nova', b'OS particular')):
             status, _, body = self.req(browser, route)
@@ -158,8 +157,7 @@ class MigratedClientHttp(unittest.TestCase):
 
     def test_password_or_profile_forms_do_not_skip_csrf(self):
         browser, _, _, _ = self.login('customer@example.test', self.client_pass)
-        for route in ('/cliente/perfil', '/cliente/senha', '/cliente/orcamento/pdf',
-                      '/cliente/nova-organizacao', '/cliente/chamado/novo'):
+        for route in ('/cliente/perfil', '/cliente/senha', '/cliente/orcamento/pdf'):
             status, _, _ = self.req(browser, route, {'nome':'Bad', 'nova_senha':'BadPassword2026'})
             self.assertEqual(status, 403, route)
 
@@ -229,26 +227,12 @@ class MigratedClientHttp(unittest.TestCase):
         self.assertIn('application/pdf',headers['Content-Type'])
         self.assertTrue(payload.startswith(b'%PDF-'))
 
-    def test_organization_creation_and_call_are_authenticated(self):
-        from officina.core import prestadores_ext as ext
+    def test_retired_organization_creation_and_call_routes_are_404(self):
         browser, _, _, _ = self.login('customer@example.test', self.client_pass)
-        csrf = self._csrf(browser, '/cliente/nova-organizacao')
-        form = {'csrf':csrf, 'tipo':'Condomínio', 'nome':'Condomínio Exemplo P0',
-                'endereco':'Rua de Teste 100', 'cidade':'Cidade Fictícia',
-                'telefone':'51999999999', 'papel':'Morador',
-                'unidade':'Sala 203', 'solicitante_nome':'Customer Example',
-                'solicitante_telefone':'51999999999','urgencia':'Normal',
-                'descricao':'Problema de interfone da unidade teste'}
-        status, headers, _ = self.req(browser,'/cliente/nova-organizacao',form)
-        self.assertEqual(status,303)
-        self.assertTrue(headers['Location'].startswith('/chamado/'))
-        self.assertEqual(self.req(browser,headers['Location'])[0],200)
-        other_browser, _, _, _ = self.login('other@example.test',self.client_pass)
-        self.assertEqual(self.req(other_browser,headers['Location'])[0],404)
-        with ext.db(self.db) as c:
-            result=c.execute('SELECT COUNT(*) FROM v9_chamados WHERE usuario_id=?',
-                             (self.client_id,)).fetchone()[0]
-        self.assertEqual(result,1)
+        for route in ('/cliente/organizacoes', '/cliente/nova-organizacao',
+                      '/cliente/vinculo/novo', '/cliente/chamado/novo',
+                      '/cliente/administrar-organizacao'):
+            self.assertEqual(self.req(browser, route)[0], 404, route)
 
     def _create_owned_work(self, uid, description):
         from tests.test_officina_web import OfficinaWebHttpTest

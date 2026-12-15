@@ -71,54 +71,6 @@ def _has_table(connection, table):
                               ('table', table)).fetchone() is not None
 
 
-def search_organizations(banco, session, query='', page=1):
-    uid(session)
-    query = str(query or '').strip()[:120]
-    page = min(max(int(page), 1), 100000)
-    offset = (page - 1) * 20
-    digits = cad.digitos(query)
-    by_cnpj = bool(query and len(digits) == 14 and all(
-        x.isdigit() or x in './- ' for x in query))
-    with ext.db(banco) as c:
-        if by_cnpj:
-            condition, args = 'cnpj=?', (digits,)
-        elif query:
-            escaped = query.replace('!', '!!').replace('%', '!%').replace('_', '!_')
-            condition, args = "nome LIKE ? ESCAPE '!'", ('%' + escaped + '%',)
-        else:
-            condition, args = '1=1', ()
-        where = f'{condition} AND mesclado_em IS NULL'
-        rows = c.execute('SELECT id,nome,tipo,cidade,bairro FROM v9_organizacoes '
-                         f'WHERE {where} ORDER BY nome LIMIT 20 OFFSET ?',
-                         (*args, offset)).fetchall()
-        total = c.execute(f'SELECT COUNT(*) FROM v9_organizacoes WHERE {where}', args).fetchone()[0]
-    return tuple(dict(r) for r in rows), int(total)
-
-
-def organization(banco, session, org_id):
-    uid(session)
-    with ext.db(banco) as c:
-        row = c.execute('SELECT id,nome,tipo,cnpj,cidade,bairro FROM v9_organizacoes '
-                        'WHERE id=? AND mesclado_em IS NULL', (int(org_id),)).fetchone()
-    if not row:
-        raise PermissionError('Organização indisponível.')
-    return dict(row)
-
-
-def request_link(banco, session, data):
-    return pf.solicitar_administracao(banco, uid(session), int(data.get('org_id', 0)),
-                                     str(data.get('cnpj', '')), str(data.get('funcao', '')))
-
-
-def create_organization_request(banco, session, data):
-    # Existing cadastros_v9 service validates and commits organization + OS.
-    return cad.criar_organizacao_e_os(banco, uid(session), data)
-
-
-def create_call(banco, session, data):
-    return pf.registrar_chamado_org(banco, uid(session), data)
-
-
 def _organization_grant(banco, session, org_id):
     """Role-derived relationship and current policy are the only authority."""
     uid(session)
@@ -149,16 +101,6 @@ def organization_history(banco, session, org_id):
             continue
         visible.append(item)
     return dict(data, os=visible)
-
-
-def linked_organizations(banco, session):
-    user_id = uid(session)
-    with ext.db(banco) as c:
-        rows = c.execute('''SELECT o.id,o.nome,o.tipo,v.papel,v.situacao
-            FROM v9_vinculos v JOIN v9_organizacoes o ON o.id=v.organizacao_id
-            WHERE v.usuario_id=? AND o.mesclado_em IS NULL ORDER BY o.nome''',
-            (user_id,)).fetchall()
-    return tuple(dict(r) for r in rows)
 
 
 def approved_organizations(banco, session):

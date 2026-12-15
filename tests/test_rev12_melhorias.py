@@ -21,7 +21,12 @@ from officina.core import portal_negocios as neg
 from officina.core import prestadores_ext as ext
 from officina.core import produtividade_os as prod
 from officina.core.banco import criar_banco
-from test_v9 import cpf
+def cpf(n):
+    a=[int(i) for i in f'{n:09d}']
+    for k in (9,10):
+        d=sum(a[i]*(k+1-i) for i in range(k))*10%11
+        a.append(0 if d==10 else d)
+    return ''.join(map(str,a))
 
 
 def browser():
@@ -145,36 +150,10 @@ class MelhoriasRev12(unittest.TestCase):
         self.assertIn('Minhas ordens de serviço', html)
 
     # ---------------------------------------------------------------- 2
-    def test_chamado_condominio_exige_nome_e_telefone(self):
+    def test_retired_condominium_call_page_is_gone(self):
         _, cliente, base = self._client_portal()
-        dados_cli = {k: '' for k in neg.CLIENTE_CAMPOS}
-        dados_cli.update(nome='Condomínio Teste', tipo_pessoa='Jurídica',
-                         status='Ativo', documento='12345678000195')
-        cid = neg.cliente_salvar(self.db, dados_cli, 0, principal=self._creation_actor())
-        with ext.db(self.db) as c:
-            org = c.execute('SELECT id FROM v9_organizacoes WHERE cliente_id=?',
-                            (cid,)).fetchone()['id']
-        status, html = req(cliente, base, f'/cliente/chamado/novo?org={org}')
-        self.assertEqual(status, 200)
-        token = csrf(html)
-        self.assertIn('solicitante_telefone', html)
-        form = {'csrf': token, 'org_id': str(org), 'papel': 'Morador',
-                'unidade': 'Apto 101', 'urgencia': 'Normal',
-                'solicitante_nome': 'Cliente Teste',
-                'descricao': 'Portão da garagem não abre corretamente.'}
-        status, html = req(cliente, base, '/cliente/chamado/novo', form)
-        self.assertEqual(status, 409)
-        self.assertIn('telefone', html.lower())
-        form['solicitante_telefone'] = '51999998888'
-        status, html = req(cliente, base, '/cliente/chamado/novo', form)
-        self.assertEqual(status, 200)
-        with ext.db(self.db) as c:
-            chamado = c.execute('SELECT * FROM v9_chamados ORDER BY id DESC LIMIT 1').fetchone()
-            self.assertEqual(chamado['solicitante_nome'], 'Cliente Teste')
-            self.assertEqual(chamado['solicitante_telefone'], '51999998888')
-            obs = c.execute('SELECT observacoes FROM ordens_servico WHERE id=?',
-                            (chamado['os_id'],)).fetchone()['observacoes']
-            self.assertIn('51999998888', obs)
+        status, _ = req(cliente, base, '/cliente/chamado/novo?org=1')
+        self.assertEqual(status, 404)
 
     # ---------------------------------------------------------------- 3/6
     def test_multiplos_destinatarios_e_bcc(self):
