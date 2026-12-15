@@ -94,10 +94,21 @@ def start(banco, host='127.0.0.1', port=8766):
     assert_schema_ready(banco)
     server = _APIServer((host, int(port)), _APIHandler, banco)
     # Per-server state avoids cross-instance/test interference.
+    def _api_admin(handler):
+        try:
+            info = api_financeiro.autenticar(
+                handler.server.banco, handler.headers.get('Authorization', ''))
+            if not info:
+                return False
+            from officina.core import prestadores_ext as ext
+            with ext.db(handler.server.banco) as c:
+                return bool(ext.administrador(c, int(info['prestador_id'])))
+        except Exception:
+            return False
     class GuardedAPI(_APIHandler):
         def _encaminhar(self, metodo):
-            return guarded(_APIHandler._encaminhar,
-                           self.server.public_budget)(self, metodo)
+            return guarded(_APIHandler._encaminhar, self.server.public_budget,
+                           is_admin=_api_admin)(self, metodo)
     server.RequestHandlerClass = GuardedAPI
     import threading
     thread = threading.Thread(target=server.serve_forever,

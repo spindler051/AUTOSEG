@@ -425,10 +425,11 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
                       (comprimir_pdf,oid))
         adicionadas = 0
         ignoradas = 0
+        anexos_resultado = []
         for i,(nome,conteudo) in enumerate(imagens):
             antes = c.execute('SELECT COUNT(*) FROM os_anexos WHERE os_id=?',
                               (oid,)).fetchone()[0]
-            ext.registrar_imagem_transacao(
+            caminho = ext.registrar_imagem_transacao(
                 c,oid,pid,nome,conteudo,
                 permitir_colaboracao=admin,
                 chave=chaves[i] if i<len(chaves) else None,
@@ -441,6 +442,20 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
                 adicionadas += 1
             else:
                 ignoradas += 1
+            row = c.execute(
+                'SELECT id,nome_original,sha256,criado_em,ordem FROM os_anexos '
+                'WHERE os_id=? AND caminho=? ORDER BY id LIMIT 1',
+                (oid, caminho)).fetchone()
+            if row is not None:
+                versao = str(row['sha256'] or row['id'])[:12]
+                anexos_resultado.append({
+                    'id': int(row['id']),
+                    'nome_original': str(row['nome_original'] or ''),
+                    'sha256': str(row['sha256'] or ''),
+                    'criado_em': str(row['criado_em'] or ''),
+                    'ordem': int(row['ordem'] or 0),
+                    'thumb_url': f'/arquivos/anexo/{int(row["id"])}/thumb?v={versao}',
+                })
         for i,anexo_id in enumerate(anexo_ids):
             try:
                 anexo_id=int(anexo_id)
@@ -463,6 +478,7 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
             'adicionadas': adicionadas,
             'ignoradas': ignoradas,
             'legendas': len(anexo_ids),
+            'anexos': anexos_resultado,
         }).encode(), 'application/json; charset=utf-8')
     return ui.redir(f'{url_os(banco, oid)}')
 

@@ -95,11 +95,21 @@ def reject_overload(handler, retry: int) -> None:
     handler.wfile.write(content)
 
 
-def guarded(method, budget: PublicBudget):
-    """Wrap an HTTP handler without changing its routing or body-limit rules."""
+def guarded(method, budget: PublicBudget, *, is_admin=None):
+    """Wrap an HTTP handler without changing its routing or body-limit rules.
+
+    Verified administrators are never rate-limited or held in public slots.
+    ``is_admin`` is an optional read-only predicate supplied by the host app.
+    """
     from functools import wraps
     @wraps(method)
     def wrapper(handler, *args, **kwargs):
+        if is_admin is not None:
+            try:
+                if is_admin(handler):
+                    return method(handler, *args, **kwargs)
+            except Exception:
+                pass
         kind = category(str(handler.command), str(handler.path))
         if kind is None:
             return method(handler, *args, **kwargs)

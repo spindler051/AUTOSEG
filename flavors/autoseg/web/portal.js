@@ -710,13 +710,14 @@
       if (!window.confirm(form.dataset.confirm)) e.preventDefault();
     });
   });
-  document.querySelectorAll('button[data-confirm]').forEach(botao => {
-    botao.addEventListener('click', evento => {
-      if (!window.confirm(botao.getAttribute('data-confirm'))) {
-        evento.preventDefault();
-        evento.stopImmediatePropagation();
-      }
-    });
+  document.addEventListener('click', evento => {
+    const botao = evento.target.closest?.('button[data-confirm]');
+    if (!botao) return;
+    if (!window.confirm(botao.getAttribute('data-confirm'))) {
+      evento.preventDefault();
+      evento.stopImmediatePropagation();
+      evento.stopPropagation();
+    }
   });
 
   // Máscara visual do financeiro: troca apenas o texto exibido, sem tocar
@@ -1764,124 +1765,339 @@
     entrada.dispatchEvent(new Event('input', {bubbles: true}));
     entrada.dispatchEvent(new Event('change', {bubbles: true}));
   });
-  // Fotos e legendas: sem botão de salvar. Legendas usam debounce e
-  // arquivos novos são enviados em lotes pequenos (até 5) assim que selecionados.
+  // Fotos e legendas: prévia imediata, hash SHA-256 do original no cliente,
+  // deduplicação antes de enviar, upload individual com progresso e sem
+  // reenvio do formulário inteiro nem reload da página.
   if (formAuto && formAuto.dataset.osId && formAuto.dataset.autoSave === '1') {
     const painelFotos = Array.from(formAuto.querySelectorAll('fieldset'))
       .find(painel => (painel.querySelector('legend')?.textContent || '')
         .toLowerCase().includes('fotos'));
     const statusFotos = document.getElementById('fotos-auto-status');
-    const avisoChave = 'autoseg.os.fotos.aviso.v1';
-    try {
-      const aviso = window.sessionStorage.getItem(avisoChave);
-      if (aviso && statusFotos) {
-        statusFotos.textContent = aviso;
-        window.sessionStorage.removeItem(avisoChave);
-      }
-    } catch (_erro) {}
     if (painelFotos) {
       const urlFotos = '/os/' + formAuto.dataset.osId + '/fotos';
       const campoFotosUpload = document.getElementById('fotos-relatorio');
-      let timerFotos = null;
-      let enviandoFotos = false;
-      const linhasPreview = () => Array.from(
-        document.querySelectorAll('#lista-fotos-selecionadas .foto-selecionada'));
-      const dadosFotos = (arquivos = [], inicio = 0) => {
-        const dados = new FormData(formAuto);
-        ['nota_fiscal', 'imagem_encerramento', 'imagens_encerramento[]',
-          'foto_chave[]', 'foto_legenda[]', 'foto_visivel[]'].forEach(nome =>
-            dados.delete(nome));
-        const linhas = linhasPreview();
-        arquivos.forEach((arquivo, indice) => {
-          const posicao = inicio + indice;
-          const linha = linhas[posicao];
-          dados.append('imagens_encerramento[]', arquivo, arquivo.name);
-          dados.append('foto_chave[]',
-            linha?.querySelector('[name="foto_chave[]"]')?.value || '');
-          dados.append('foto_legenda[]',
-            linha?.querySelector('[name="foto_legenda[]"]')?.value || '');
-          dados.append('foto_visivel[]', '1');
-        });
-        return dados;
+      const listaSelecionadas = document.getElementById('lista-fotos-selecionadas');
+      const limparFotos = document.getElementById('limpar-fotos');
+      const hashesExistentes = new Set(
+        String(campoFotosUpload?.dataset.existingHashes || '')
+          .split(',').map(x => x.trim()).filter(Boolean));
+      const emAndamento = new Map();
+      let salvandoLegendas = false;
+      let timerLegendas = null;
+
+      const csrfAtual = () => formAuto.querySelector('input[name="csrf"]')?.value || '';
+      const definirStatus = texto => {
+        if (statusFotos) statusFotos.textContent = texto;
       };
-      const postarFotos = async (arquivos, inicio) => {
-        const resposta = await fetch(urlFotos, {
-          method: 'POST', body: dadosFotos(arquivos, inicio), credentials: 'same-origin',
-          headers: {
-            'X-Requested-With': 'XMLHttpRequest',
-            'Accept': 'application/json'
-          }
-        });
-        let corpo = {};
-        try { corpo = await resposta.json(); } catch (_erro) {}
-        if (!resposta.ok || !corpo.ok) {
-          throw new Error(corpo.error || 'Não foi possível salvar fotos e legendas.');
-        }
-        return corpo;
-      };
-      const enviarFotos = async (recarregar = false) => {
-        if (enviandoFotos) return;
-        enviandoFotos = true;
-        if (statusFotos) statusFotos.textContent = 'Salvando fotos e legendas…';
+      const hashArquivo = async (arquivo) => {
+        if (!(window.crypto && crypto.subtle && arquivo.arrayBuffer)) return '';
         try {
-          const arquivos = Array.from(campoFotosUpload?.files || []);
-          let adicionadas = 0;
-          let ignoradas = 0;
-          const lote = 5;
-          if (arquivos.length) {
-            for (let inicio = 0; inicio < arquivos.length; inicio += lote) {
-              if (statusFotos && arquivos.length > lote) {
-                statusFotos.textContent = `Enviando fotos (${Math.min(inicio + lote, arquivos.length)}/${arquivos.length})…`;
-              }
-              const corpo = await postarFotos(arquivos.slice(inicio, inicio + lote), inicio);
-              adicionadas += Number(corpo.adicionadas || 0);
-              ignoradas += Number(corpo.ignoradas || 0);
-            }
-          } else {
-            const corpo = await postarFotos([], 0);
-            adicionadas += Number(corpo.adicionadas || 0);
-            ignoradas += Number(corpo.ignoradas || 0);
-          }
-          const partes = [];
-          if (adicionadas) partes.push(`${adicionadas} foto(s) adicionada(s)`);
-          if (ignoradas) partes.push(`${ignoradas} foto(s) já existente(s) ignorada(s)`);
-          const hora = new Date().toLocaleTimeString('pt-BR', {
-            hour: '2-digit', minute: '2-digit'
-          });
-          const mensagem = partes.length
-            ? `${partes.join(' · ')} às ${hora}.`
-            : `Fotos e legendas salvas automaticamente às ${hora}.`;
-          if (recarregar) {
-            try { window.sessionStorage.setItem(avisoChave, mensagem); } catch (_erro) {}
-            window.location.reload();
-            return;
-          }
-          if (statusFotos) statusFotos.textContent = mensagem;
-        } catch (erro) {
-          if (statusFotos) {
-            statusFotos.textContent = erro.message || 'Não foi possível salvar fotos e legendas.';
-          }
-        } finally {
-          enviandoFotos = false;
+          const buffer = await arquivo.arrayBuffer();
+          const digest = await crypto.subtle.digest('SHA-256', buffer);
+          return Array.from(new Uint8Array(digest))
+            .map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch (_erro) {
+          return '';
         }
       };
+      const salvarLegendas = async () => {
+        if (salvandoLegendas) return;
+        const dados = new FormData();
+        dados.append('csrf', csrfAtual());
+        let encontrou = false;
+        document.querySelectorAll('.foto-rascunho').forEach(card => {
+          const id = card.querySelector('input[name="anexo_id[]"]')?.value;
+          if (!id) return;
+          encontrou = true;
+          const legenda = card.querySelector('input[name="anexo_legenda[]"]')?.value || '';
+          const incluir = card.querySelector('input[name="anexo_incluir[]"]');
+          dados.append('anexo_id[]', id);
+          dados.append('anexo_legenda[]', legenda);
+          dados.append('anexo_visivel[]', incluir && !incluir.checked ? '0' : '1');
+        });
+        if (!encontrou) return;
+        dados.append('comprimir_fotos_pdf_presente', '1');
+        const comprimir = formAuto.querySelector('input[name="comprimir_fotos_pdf"]');
+        if (comprimir && comprimir.checked) dados.append('comprimir_fotos_pdf', '1');
+        salvandoLegendas = true;
+        try {
+          const resposta = await fetch(urlFotos, {
+            method: 'POST', body: dados, credentials: 'same-origin',
+            headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+          });
+          let corpo = {};
+          try { corpo = await resposta.json(); } catch (_erro) {}
+          if (!resposta.ok || !corpo.ok) {
+            throw new Error(corpo.error || 'Não foi possível salvar as legendas.');
+          }
+          const hora = new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+          definirStatus(`Legendas salvas às ${hora}.`);
+        } catch (erro) {
+          definirStatus(erro.message || 'Não foi possível salvar as legendas.');
+        } finally {
+          salvandoLegendas = false;
+        }
+      };
+      const agendarLegendas = () => {
+        window.clearTimeout(timerLegendas);
+        timerLegendas = window.setTimeout(salvarLegendas, 700);
+      };
+
+      const progressoLinha = (linha) => {
+        if (!linha) return {texto: null, barra: null};
+        let texto = linha.querySelector('.foto-upload-status');
+        let barra = linha.querySelector('.foto-upload-progress');
+        if (!texto) {
+          const direita = linha.querySelector('div') || linha;
+          texto = document.createElement('div');
+          texto.className = 'foto-upload-status';
+          texto.style.cssText = 'margin:6px 0 2px;font-size:12px;color:#b5aca1';
+          texto.textContent = 'Aguardando…';
+          barra = document.createElement('progress');
+          barra.className = 'foto-upload-progress';
+          barra.max = 100;
+          barra.value = 0;
+          barra.style.cssText = 'width:100%;height:7px;margin:0 0 6px';
+          direita.append(texto, barra);
+        }
+        return {texto, barra};
+      };
+      const enviarArquivo = (arquivo, linha, hash) => new Promise((resolve, reject) => {
+        const dados = new FormData();
+        dados.append('csrf', csrfAtual());
+        dados.append('imagens_encerramento[]', arquivo, arquivo.name);
+        const chaveLinha = linha?.querySelector('input[name="foto_chave[]"]')?.value || '';
+        dados.append('foto_chave[]', hash ? `sha256:${hash}` : chaveLinha);
+        dados.append('foto_legenda[]',
+          linha?.querySelector('input[name="foto_legenda[]"]')?.value || '');
+        dados.append('foto_visivel[]', '1');
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', urlFotos, true);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.setRequestHeader('Accept', 'application/json');
+        const {texto, barra} = progressoLinha(linha);
+        xhr.upload.addEventListener('progress', evento => {
+          if (!evento.lengthComputable) return;
+          const pct = Math.max(1, Math.min(99, Math.round(evento.loaded / evento.total * 100)));
+          if (barra) barra.value = pct;
+          if (texto) texto.textContent = `Enviando ${arquivo.name}… ${pct}%`;
+        });
+        xhr.addEventListener('load', () => {
+          let corpo = {};
+          try { corpo = JSON.parse(xhr.responseText || '{}'); } catch (_erro) {}
+          if (xhr.status >= 200 && xhr.status < 300 && corpo.ok) {
+            if (barra) barra.value = 100;
+            resolve(corpo);
+          } else {
+            reject(new Error(corpo.error || `Falha no envio (${xhr.status}).`));
+          }
+        });
+        xhr.addEventListener('error', () => reject(new Error('Falha de rede no envio da foto.')));
+        xhr.addEventListener('abort', () => reject(new Error('Envio da foto cancelado.')));
+        xhr.send(dados);
+      });
+      const criarCardFoto = (anexo) => {
+        if (!anexo || !anexo.id) return;
+        const base = String(campoFotosUpload?.dataset.osUrl
+          || ('/os/' + formAuto.dataset.osId)).replace(/\/$/, '');
+        let container = document.querySelector('[data-fotos-lista]');
+        if (!container) {
+          container = document.createElement('div');
+          container.className = 'fotos-rascunho';
+          container.dataset.fotosLista = '';
+          const ancora = document.getElementById('anexo-encerramento');
+          if (ancora?.parentElement) ancora.parentElement.insertBefore(container, ancora);
+          else painelFotos.appendChild(container);
+        }
+        const card = document.createElement('div');
+        card.className = 'foto-rascunho';
+        card.dataset.anexoId = String(anexo.id);
+        card.style.cssText = 'display:grid;grid-template-columns:150px 1fr;gap:12px;border:1px solid #3b3b3b;padding:10px;margin:10px 0;border-radius:8px';
+        const img = document.createElement('img');
+        img.src = anexo.thumb_url || `/arquivos/anexo/${anexo.id}/thumb`;
+        img.alt = 'Foto da OS';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.width = 150;
+        img.height = 112;
+        img.style.cssText = 'width:150px;height:112px;object-fit:cover;border-radius:6px';
+        const direita = document.createElement('div');
+        const labelLegenda = document.createElement('label');
+        labelLegenda.textContent = 'Legenda da foto';
+        const inputLegenda = document.createElement('input');
+        inputLegenda.name = 'anexo_legenda[]';
+        inputLegenda.maxLength = 160;
+        inputLegenda.placeholder = 'Ex.: Quadro elétrico antes do reparo';
+        labelLegenda.append(inputLegenda);
+        const importar = document.createElement('button');
+        importar.type = 'button';
+        importar.className = 'secondary importar-metadados';
+        importar.dataset.importarMetadados = '';
+        importar.dataset.metadadosData = anexo.criado_em || '';
+        importar.dataset.metadadosLocal = painelFotos.dataset.localMetadados || '';
+        importar.textContent = 'Importar metadados';
+        const hiddenId = document.createElement('input');
+        hiddenId.type = 'hidden';
+        hiddenId.name = 'anexo_id[]';
+        hiddenId.value = String(anexo.id);
+        const labelIncluir = document.createElement('label');
+        labelIncluir.className = 'foto-incluir';
+        const checkIncluir = document.createElement('input');
+        checkIncluir.type = 'checkbox';
+        checkIncluir.name = 'anexo_incluir[]';
+        checkIncluir.value = String(anexo.id);
+        checkIncluir.checked = true;
+        labelIncluir.append(checkIncluir, document.createTextNode(' Incluir no PDF'));
+        const botao = (texto, classe, atributos) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = classe;
+          b.textContent = texto;
+          Object.entries(atributos || {}).forEach(([k, v]) => {
+            if (k.startsWith('data-')) b.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
+            else b.setAttribute(k, v);
+          });
+          return b;
+        };
+        const subir = botao('↑', 'secondary', {
+          'data-mover': `${base}/anexo/${anexo.id}/mover`, 'data-direcao': 'up', title: 'Mover para cima'});
+        const descer = botao('↓', 'secondary', {
+          'data-mover': `${base}/anexo/${anexo.id}/mover`, 'data-direcao': 'down', title: 'Mover para baixo'});
+        const girar = botao('Girar 90°', 'secondary', {
+          'data-girar': `${base}/anexo/${anexo.id}/girar`, title: 'Girar 90°'});
+        const remover = botao('Remover foto', 'danger', {
+          'data-remover-foto': `${base}/anexo/${anexo.id}/remover`,
+          'data-confirm': 'Remover esta foto da OS?'});
+        direita.append(labelLegenda, importar, hiddenId, labelIncluir, subir, descer, girar, remover);
+        card.append(img, direita);
+        container.appendChild(card);
+      };
+      const limparSelecionadas = (linhas, resultados) => {
+        if (!campoFotosUpload || !listaSelecionadas) return;
+        const arquivos = Array.from(campoFotosUpload.files || []);
+        const restantes = [];
+        arquivos.forEach((arquivo, i) => {
+          const resultado = resultados[i];
+          if (resultado && (resultado.tipo === 'adicionada' || resultado.tipo === 'duplicada')) {
+            linhas[i]?.remove();
+          } else {
+            restantes.push(arquivo);
+          }
+        });
+        if (!restantes.length) {
+          campoFotosUpload.value = '';
+          listaSelecionadas.replaceChildren();
+          const vazio = document.createElement('p');
+          vazio.className = 'muted';
+          vazio.textContent = 'Nenhuma foto nova selecionada.';
+          listaSelecionadas.appendChild(vazio);
+          if (limparFotos) limparFotos.hidden = true;
+          return;
+        }
+        try {
+          const transfer = new DataTransfer();
+          restantes.forEach(arquivo => transfer.items.add(arquivo));
+          campoFotosUpload.files = transfer.files;
+        } catch (_erro) {}
+        // Linhas restantes correspondem aos arquivos com erro, na mesma ordem.
+        const linhasRestantes = [];
+        arquivos.forEach((_, i) => {
+          const resultado = resultados[i];
+          if (!resultado || (resultado.tipo !== 'adicionada' && resultado.tipo !== 'duplicada')) {
+            if (linhas[i]) linhasRestantes.push(linhas[i]);
+          }
+        });
+        listaSelecionadas.replaceChildren(...linhasRestantes);
+        if (limparFotos) limparFotos.hidden = !restantes.length;
+      };
+      const enviarFotosNovas = async () => {
+        if (!campoFotosUpload) return;
+        const arquivos = Array.from(campoFotosUpload.files || []);
+        if (!arquivos.length) return;
+        if (emAndamento.size) {
+          definirStatus('Aguarde o envio atual terminar antes de selecionar mais fotos.');
+          return;
+        }
+        const linhas = Array.from(document.querySelectorAll('#lista-fotos-selecionadas .foto-selecionada'));
+        const resultados = new Array(arquivos.length);
+        let indice = 0;
+        const total = arquivos.length;
+        let concluidos = 0;
+        definirStatus(`Preparando ${total} foto(s)…`);
+        const processar = async (i) => {
+          const arquivo = arquivos[i];
+          const linha = linhas[i];
+          const {texto, barra} = progressoLinha(linha);
+          if (barra) barra.value = 0;
+          if (texto) texto.textContent = `Verificando ${arquivo.name}…`;
+          const hash = await hashArquivo(arquivo);
+          if (hash && (hashesExistentes.has(hash) || emAndamento.has(hash))) {
+            if (texto) texto.textContent = 'Já existe nesta OS — ignorada.';
+            if (barra) barra.hidden = true;
+            return {tipo: 'duplicada'};
+          }
+          if (hash) emAndamento.set(hash, i);
+          try {
+            const corpo = await enviarArquivo(arquivo, linha, hash);
+            const anexo = (corpo.anexos || [])[0];
+            if (Number(corpo.adicionadas || 0) > 0 && anexo) {
+              if (anexo.sha256) {
+                hashesExistentes.add(anexo.sha256);
+                if (campoFotosUpload) {
+                  campoFotosUpload.dataset.existingHashes = Array.from(hashesExistentes).join(',');
+                }
+              }
+              if (texto) texto.textContent = 'Enviada.';
+              criarCardFoto(anexo);
+              return {tipo: 'adicionada'};
+            }
+            if (hash) hashesExistentes.add(hash);
+            if (texto) texto.textContent = 'Já existe nesta OS — ignorada.';
+            return {tipo: 'duplicada'};
+          } catch (erro) {
+            if (texto) texto.textContent = erro.message || 'Falha no envio.';
+            if (barra) barra.hidden = true;
+            return {tipo: 'erro'};
+          } finally {
+            if (hash) emAndamento.delete(hash);
+            concluidos += 1;
+            if (concluidos < total) definirStatus(`Enviando fotos (${concluidos}/${total})…`);
+          }
+        };
+        const trabalhador = async () => {
+          while (indice < arquivos.length) {
+            const i = indice++;
+            resultados[i] = await processar(i);
+          }
+        };
+        await Promise.all([trabalhador(), trabalhador()]);
+        const adicionadas = resultados.filter(r => r && r.tipo === 'adicionada').length;
+        const duplicadas = resultados.filter(r => r && r.tipo === 'duplicada').length;
+        const erros = resultados.filter(r => r && r.tipo === 'erro').length;
+        limparSelecionadas(linhas, resultados);
+        const partes = [];
+        if (adicionadas) partes.push(`${adicionadas} foto(s) adicionada(s)`);
+        if (duplicadas) partes.push(`${duplicadas} já existente(s) ignorada(s)`);
+        if (erros) partes.push(`${erros} com erro`);
+        if (partes.length) definirStatus(partes.join(' · ') + '.');
+        else definirStatus('Nenhuma foto nova selecionada.');
+      };
+
       painelFotos.addEventListener('input', evento => {
         const alvo = evento.target;
         if (!alvo || alvo.type === 'file') return;
-        if (!/^anexo_legenda|^anexo_incluir/.test(alvo.name || '')) return;
-        window.clearTimeout(timerFotos);
-        timerFotos = window.setTimeout(() => enviarFotos(false), 900);
+        if (!/^anexo_legenda/.test(alvo.name || '')) return;
+        agendarLegendas();
       });
       painelFotos.addEventListener('change', evento => {
         const alvo = evento.target;
-        if (alvo && alvo.id === 'fotos-relatorio') {
-          enviarFotos(true);
+        if (!alvo) return;
+        if (alvo.id === 'fotos-relatorio') {
+          enviarFotosNovas();
           return;
         }
-        if (alvo && /^anexo_incluir/.test(alvo.name || '')) {
-          window.clearTimeout(timerFotos);
-          timerFotos = window.setTimeout(() => enviarFotos(false), 400);
-        }
+        if (/^anexo_incluir/.test(alvo.name || '')) agendarLegendas();
       });
     }
   }
@@ -2410,97 +2626,96 @@ body.ui-app .finance-item .good{color:#d9ffe9;background:rgba(124,199,162,.14);b
     }
   }
 
-  document.querySelectorAll('button[data-remover-foto]').forEach(botao => {
-    botao.addEventListener('click', async () => {
-      const card = botao.closest('.foto-rascunho');
-      const form = botao.closest('form');
-      if (!card || !form) return;
-      if (botao.dataset.confirm && !window.confirm(botao.dataset.confirm)) return;
-      const corpo = new FormData();
-      const csrf = form.querySelector('input[name="csrf"]')?.value || '';
-      if (csrf) corpo.append('csrf', csrf);
-      botao.disabled = true;
-      try {
-        const resposta = await fetch(botao.dataset.removerFoto, {
-          method: 'POST', body: corpo, credentials: 'same-origin',
-          headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
-        });
-        let dados = {};
-        try { dados = await resposta.json(); } catch (_erro) {}
-        if (!resposta.ok || !dados.ok) {
-          throw new Error(dados.error || 'Não foi possível remover a foto.');
-        }
-        card.remove();
-        const statusFotos = document.getElementById('fotos-auto-status');
-        if (statusFotos) statusFotos.textContent = 'Foto removida.';
-      } catch (erro) {
-        botao.disabled = false;
-        window.alert(erro.message || 'Não foi possível remover a foto.');
+  document.addEventListener('click', async evento => {
+    const botao = evento.target.closest?.('button[data-remover-foto]');
+    if (!botao) return;
+    const card = botao.closest('.foto-rascunho');
+    const form = botao.closest('form');
+    if (!card || !form) return;
+    const corpo = new FormData();
+    const csrf = form.querySelector('input[name="csrf"]')?.value || '';
+    if (csrf) corpo.append('csrf', csrf);
+    botao.disabled = true;
+    try {
+      const resposta = await fetch(botao.dataset.removerFoto, {
+        method: 'POST', body: corpo, credentials: 'same-origin',
+        headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+      });
+      let dados = {};
+      try { dados = await resposta.json(); } catch (_erro) {}
+      if (!resposta.ok || !dados.ok) {
+        throw new Error(dados.error || 'Não foi possível remover a foto.');
       }
-    });
+      card.remove();
+      const statusFotos = document.getElementById('fotos-auto-status');
+      if (statusFotos) statusFotos.textContent = 'Foto removida.';
+    } catch (erro) {
+      botao.disabled = false;
+      window.alert(erro.message || 'Não foi possível remover a foto.');
+    }
   });
 
-  document.querySelectorAll('button[data-mover]').forEach(botao => {
-    botao.addEventListener('click', async () => {
-      const card = botao.closest('.foto-rascunho');
-      const form = botao.closest('form');
-      if (!card || !form) return;
-      const corpo = new FormData();
-      const csrf = form.querySelector('input[name="csrf"]')?.value || '';
-      if (csrf) corpo.append('csrf', csrf);
-      corpo.append('direcao', botao.dataset.direcao || '');
-      botao.disabled = true;
-      try {
-        const resposta = await fetch(botao.dataset.mover, {
-          method: 'POST', body: corpo, credentials: 'same-origin',
-          headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
-        });
-        let dados = {};
-        try { dados = await resposta.json(); } catch (_erro) {}
-        if (!resposta.ok || !dados.ok) {
-          throw new Error(dados.error || 'Não foi possível mover a foto.');
-        }
-        if (botao.dataset.direcao === 'up' && card.previousElementSibling) {
-          card.parentElement.insertBefore(card, card.previousElementSibling);
-        } else if (botao.dataset.direcao === 'down' && card.nextElementSibling) {
-          card.parentElement.insertBefore(card.nextElementSibling, card);
-        }
-      } catch (erro) {
-        mostrarAvisoGlobal(erro.message || 'Não foi possível mover a foto.');
-      } finally {
-        botao.disabled = false;
+  document.addEventListener('click', async evento => {
+    const botao = evento.target.closest?.('button[data-mover]');
+    if (!botao) return;
+    const card = botao.closest('.foto-rascunho');
+    const form = botao.closest('form');
+    if (!card || !form) return;
+    const corpo = new FormData();
+    const csrf = form.querySelector('input[name="csrf"]')?.value || '';
+    if (csrf) corpo.append('csrf', csrf);
+    corpo.append('direcao', botao.dataset.direcao || '');
+    botao.disabled = true;
+    try {
+      const resposta = await fetch(botao.dataset.mover, {
+        method: 'POST', body: corpo, credentials: 'same-origin',
+        headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+      });
+      let dados = {};
+      try { dados = await resposta.json(); } catch (_erro) {}
+      if (!resposta.ok || !dados.ok) {
+        throw new Error(dados.error || 'Não foi possível mover a foto.');
       }
-    });
+      if (botao.dataset.direcao === 'up' && card.previousElementSibling) {
+        card.parentElement.insertBefore(card, card.previousElementSibling);
+      } else if (botao.dataset.direcao === 'down' && card.nextElementSibling) {
+        card.parentElement.insertBefore(card.nextElementSibling, card);
+      }
+    } catch (erro) {
+      mostrarAvisoGlobal(erro.message || 'Não foi possível mover a foto.');
+    } finally {
+      botao.disabled = false;
+    }
   });
-  document.querySelectorAll('button[data-girar]').forEach(botao => {
-    botao.addEventListener('click', async () => {
-      const card = botao.closest('.foto-rascunho');
-      const form = botao.closest('form');
-      if (!card || !form) return;
-      const corpo = new FormData();
-      const csrf = form.querySelector('input[name="csrf"]')?.value || '';
-      if (csrf) corpo.append('csrf', csrf);
-      botao.disabled = true;
-      try {
-        const resposta = await fetch(botao.dataset.girar, {
-          method: 'POST', body: corpo, credentials: 'same-origin',
-          headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
-        });
-        let dados = {};
-        try { dados = await resposta.json(); } catch (_erro) {}
-        if (!resposta.ok || !dados.ok) {
-          throw new Error(dados.error || 'Não foi possível girar a foto.');
-        }
-        const imagem = card.querySelector('img');
-        if (imagem) {
-          imagem.src = '/arquivos/anexo/' + dados.anexo_id + '/thumb?v=' + Date.now();
-        }
-      } catch (erro) {
-        mostrarAvisoGlobal(erro.message || 'Não foi possível girar a foto.');
-      } finally {
-        botao.disabled = false;
+  document.addEventListener('click', async evento => {
+    const botao = evento.target.closest?.('button[data-girar]');
+    if (!botao) return;
+    const card = botao.closest('.foto-rascunho');
+    const form = botao.closest('form');
+    if (!card || !form) return;
+    const corpo = new FormData();
+    const csrf = form.querySelector('input[name="csrf"]')?.value || '';
+    if (csrf) corpo.append('csrf', csrf);
+    botao.disabled = true;
+    try {
+      const resposta = await fetch(botao.dataset.girar, {
+        method: 'POST', body: corpo, credentials: 'same-origin',
+        headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+      });
+      let dados = {};
+      try { dados = await resposta.json(); } catch (_erro) {}
+      if (!resposta.ok || !dados.ok) {
+        throw new Error(dados.error || 'Não foi possível girar a foto.');
       }
-    });
+      const imagem = card.querySelector('img');
+      if (imagem) {
+        imagem.src = '/arquivos/anexo/' + dados.anexo_id + '/thumb?v=' + Date.now();
+      }
+    } catch (erro) {
+      mostrarAvisoGlobal(erro.message || 'Não foi possível girar a foto.');
+    } finally {
+      botao.disabled = false;
+    }
   });
   // Preferências de aparência: salvas na conta, aplicadas no servidor.
   (() => {

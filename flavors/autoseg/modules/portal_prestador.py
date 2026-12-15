@@ -2849,8 +2849,8 @@ class PortalPrestador:
                                 'adicionar fotos e alterar legendas.</p>')
                     if pode_editar_fotos:
                         corpo+='<input type="hidden" name="anexo_incluir_modo" value="1">'
-                    if anexos:
-                        corpo+='<div class="fotos-rascunho">'
+                    if anexos or pode_editar_fotos:
+                        corpo+='<div class="fotos-rascunho" data-fotos-lista>'
                         for a in anexos:
                             legenda=esc(a['legenda'] or '')
                             vis=esc(str(a['visivel'] if a['visivel'] is not None else 1))
@@ -2876,8 +2876,12 @@ class PortalPrestador:
                             corpo+='</div></div>'
                         corpo+='</div>'
                     if pode_editar_fotos:
-                        corpo+='<div id="anexo-encerramento"><label for="fotos-relatorio">Adicionar fotos novas (até 10, 8 MB por foto)</label>'
-                        corpo+='<input type="file" id="fotos-relatorio" name="imagens_encerramento[]" multiple accept="image/jpeg,image/png,image/webp">'
+                        hashes_existentes = ','.join(
+                            sorted({str(a['sha256']).strip() for a in anexos
+                                    if str(a['sha256'] or '').strip()}))
+                        corpo+='<div id="anexo-encerramento"><label for="fotos-relatorio">Adicionar fotos novas (uma por vez no envio; até 8 MB por foto)</label>'
+                        corpo+='<input type="file" id="fotos-relatorio" name="imagens_encerramento[]" multiple accept="image/jpeg,image/png,image/webp" '
+                        corpo+=f'data-os-url="{url_os(banco, oid)}" data-existing-hashes="{esc(hashes_existentes)}">'
                         corpo+='<div id="lista-fotos-selecionadas" aria-live="polite"></div>'
                         corpo+='<button class="secondary" id="limpar-fotos" type="button" hidden>Limpar fotos selecionadas</button>'
                         corpo+='<p class="muted">A prévia e o campo Legenda da foto aparecem abaixo para cada arquivo. Ao salvar, as fotos e legendas ficam guardadas sem finalizar a OS.</p></div>'
@@ -5159,8 +5163,14 @@ class PortalPrestador:
 
         # Request budgets and active slots apply before parsing public POST bodies.
         public_budget = PublicBudget()
-        Handler.do_GET = guarded(Handler.do_GET, public_budget)
-        Handler.do_POST = guarded(Handler.do_POST, public_budget)
+        def _admin_logged_in(handler):
+            try:
+                session = handler.sessao()
+                return bool(session and session.get('admin'))
+            except Exception:
+                return False
+        Handler.do_GET = guarded(Handler.do_GET, public_budget, is_admin=_admin_logged_in)
+        Handler.do_POST = guarded(Handler.do_POST, public_budget, is_admin=_admin_logged_in)
         Handler.timeout = 15
         try:
             self.servidor=ThreadingHTTPServer((self.host,self.porta),Handler)
