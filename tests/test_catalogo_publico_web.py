@@ -23,7 +23,7 @@ from flavors.autoseg.modules.portal_prestador import PortalPrestador
 
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; "
        "connect-src 'self'; form-action 'self'; base-uri 'none'; "
-       "frame-ancestors 'none'; img-src 'self'")
+       "frame-ancestors 'none'; img-src 'self'; manifest-src 'self'")
 
 
 def _insert_service(database: str, name: str, *, published: int = 1,

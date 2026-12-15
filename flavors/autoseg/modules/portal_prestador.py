@@ -1122,7 +1122,7 @@ class PortalPrestador:
                 self.send_header('X-Frame-Options','DENY')
                 self.send_header('Referrer-Policy','no-referrer')
                 self.send_header('X-AUTOSEG-Portal',VERSAO_PORTAL)
-                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'")
+                self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'; manifest-src 'self'")
                 if filename:
                     fname=Path(filename).name
                     # RFC5987 evita injeção no cabeçalho; usa somente nome limpo.
