@@ -709,6 +709,40 @@
   }
 
 
+  function initAccountDraft() {
+    const form = document.querySelector('form[action="/conta"][data-account-draft]');
+    if (!form) return;
+    const STORAGE_KEY = 'autoseg.public.account.draft.v1';
+    const fields = () => Array.from(form.querySelectorAll('input[name]'));
+    const save = () => {
+      try {
+        const values = {};
+        for (const field of fields()) {
+          if (field.type === 'submit' || field.type === 'button') continue;
+          if (field.value) values[field.name] = field.value;
+        }
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(values));
+      } catch (_error) {}
+    };
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        for (const field of fields()) {
+          if (typeof saved[field.name] === 'string' && !field.value) {
+            field.value = saved[field.name];
+          }
+        }
+      }
+    } catch (_error) {}
+    form.addEventListener('input', save);
+    form.addEventListener('change', save);
+    form.addEventListener('submit', (event) => {
+      if (event.defaultPrevented) return;
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch (_error) {}
+    });
+  }
+
+
   function initRequestSelection() {
     const form = document.getElementById('request-form');
     if (!form) return;
@@ -1031,6 +1065,7 @@
     initRequestDraft();
     initServiceSuggestionFilter();
     initCatalogSearch();
+    initAccountDraft();
     initHomeRequestDialog();
     initSavedAddresses();
     initHeroOsStatus();

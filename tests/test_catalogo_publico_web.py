@@ -951,8 +951,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('data-saved-address', request_page)
         saved_js = self.request('/static/catalogo_publico.js')[2]
         self.assertIn('initSavedAddresses', saved_js)
+        self.assertIn('initAccountDraft', saved_js)
+        self.assertIn('autoseg.public.account.draft.v1', saved_js)
         with opener.open(self.base + '/conta', timeout=20) as response:
             account_page = response.read().decode('utf-8', 'replace')
+        self.assertIn('data-account-draft', account_page)
         self.assertIn('class="account-layout"', account_page)
         self.assertIn('class="account-tracker"', account_page)
         self.assertIn('Acompanhamento', account_page)

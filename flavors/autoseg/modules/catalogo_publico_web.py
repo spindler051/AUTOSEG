@@ -1031,7 +1031,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=30" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=31" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]]) -> str:
@@ -1565,7 +1565,7 @@ def _account_page(semi: dict, *, error: str = '', data: dict | None = None,
             '<p class="account-warning">Enquanto a conta estiver simplificada, qualquer pessoa '
             'que informar seu telefone pode entrar e ver os chamados, endereços, fotos e '
             'documentos vinculados a esse número. Complete a conta para bloquear esse acesso.</p>'
-            '<form method="post" action="/conta" class="account-form" data-public-account-form>'
+            '<form method="post" action="/conta" class="account-form" data-public-account-form data-account-draft>'
             '<div class="pub-request-fields">'
             f'<label>CPF<input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="{_e(values.get("cpf", ""))}" required></label>'
             f'<label>E-mail<input name="email" type="email" maxlength="180" autocomplete="email" value="{_e(values.get("email", ""))}" required></label>'
