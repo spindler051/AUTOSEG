@@ -7,7 +7,7 @@
 | `logo.png` | horizontal logo, used in PDFs and the portal header |
 | `icone-readme.png` | 256×256 optimized icon for the README; not used by the app |
 | `icon-192.png` / `icon-512.png` | Android/PWA manifest icons (from `autoseg-banner.png`, full-bleed) |
-| `icon-maskable-512.png` | Android adaptive/maskable icon (full-bleed banner, no extra zoom-out padding) |
+| `icon-maskable-512.png` | Android adaptive/maskable icon (banner with 11% safe padding so Android masks do not over-zoom/crop) |
 | `apple-touch-icon.png` | iOS home-screen icon (180×180, opaque) |
 | `favicon-32x32.png` / `favicon.ico` | browser tab favicons |
 
@@ -27,11 +27,12 @@ earlier AI-generated icon, which were rejected on visual grounds.
 
 The square banner (`autoseg-banner.png`) is used for the PWA/Android home-screen
 assets (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
-`apple-touch-icon.png`, `favicon-32x32.png`, `favicon.ico`). It is full-bleed so
-Android's adaptive/circular icon masks crop it cleanly without shrinking the
-logo further. The banner source stays outside the repository; only the
-generated bounded PNG/ICO assets are committed. The canonical `icone.png` /
-`logo.png` art used by the portal and PDFs remains separate.
+`apple-touch-icon.png`, `favicon-32x32.png`, `favicon.ico`). The regular icons
+are full-bleed; the maskable icon adds 11% safe padding so Android's adaptive
+mask keeps the logo inside the visible circle without looking zoomed out. The
+banner source stays outside the repository; only the generated bounded
+PNG/ICO assets are committed. The canonical `icone.png` / `logo.png` art used
+by the portal and PDFs remains separate.
 
 The Blender source is **intentionally not versioned**: `.blend`/`.blend1` are in
 `.gitignore` because the file is large and binary. Keep the project with the
