@@ -1556,6 +1556,27 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, page = self.request('/categorias/inexistente')
         self.assertEqual(404, status)
 
+    def test_mobile_family_carousel_markup_and_component(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertNotIn('pub-family-cta', body)
+        self.assertIn('data-family-carousel', body)
+        self.assertIn('data-family-track', body)
+        self.assertIn('data-family-dots', body)
+        self.assertEqual(body.count('class="pub-family pub-family-link"'), 12)
+        self.assertIn('touch-action: pan-y', body)
+        self.assertIn('class="pub-family-carousel"', body)
+        status, _headers, js = self.request('/static/catalogo_publico.js')
+        self.assertEqual(200, status)
+        self.assertIn('initFamilyCarousel', js)
+        self.assertIn('CYCLE_MS = 2000', js)
+        self.assertIn('PAUSE_MS = 15000', js)
+        self.assertIn("Math.abs(dx) > Math.abs(dy)", js)
+        status, _headers, page = self.request('/categorias')
+        self.assertEqual(200, status)
+        self.assertIn('data-family-carousel', page)
+        self.assertNotIn('pub-family-cta', page)
+
     def test_uncategorized_service_stays_in_full_catalog(self):
         uncategorized = _insert_service(
             self.database, 'Serviço avulso sem categoria', category='', cents=5000)

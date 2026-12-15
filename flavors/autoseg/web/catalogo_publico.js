@@ -1135,6 +1135,211 @@
   }
 
 
+  function initFamilyCarousel() {
+    const root = document.querySelector('[data-family-carousel]');
+    if (!root) return;
+    const track = root.querySelector('[data-family-track]');
+    const dotsRoot = root.querySelector('[data-family-dots]');
+    if (!track) return;
+    const cards = Array.from(track.querySelectorAll('.pub-family'));
+    if (cards.length < 2) return;
+    const media = window.matchMedia ? window.matchMedia('(max-width: 620px)') : null;
+    const CYCLE_MS = 2000;
+    const PAUSE_MS = 15000;
+    const SWIPE_THRESHOLD = 42;
+    let index = 0;
+    let timer = 0;
+    let pausedUntil = 0;
+    let drag = null;
+    let blockClick = false;
+    let blockClickTimer = 0;
+    const dots = [];
+
+    function isMobile() {
+      return media ? media.matches : window.innerWidth <= 620;
+    }
+
+    function applyTransform(animate, dx) {
+      if (!isMobile()) {
+        track.style.transition = '';
+        track.style.transform = '';
+        for (const card of cards) {
+          card.removeAttribute('aria-hidden');
+          card.removeAttribute('tabindex');
+        }
+        return;
+      }
+      const width = root.clientWidth || (cards[0] ? cards[0].getBoundingClientRect().width : 1) || 1;
+      track.style.transition = animate ? 'transform .36s ease' : 'none';
+      track.style.transform = `translate3d(${(-index * width) + (dx || 0)}px, 0, 0)`;
+      cards.forEach((card, i) => {
+        if (i === index) {
+          card.removeAttribute('aria-hidden');
+          card.removeAttribute('tabindex');
+        } else {
+          card.setAttribute('aria-hidden', 'true');
+          card.setAttribute('tabindex', '-1');
+        }
+      });
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('pub-family-dot-active', i === index);
+        if (i === index) dot.setAttribute('aria-current', 'true');
+        else dot.removeAttribute('aria-current');
+      });
+    }
+
+    function goTo(next, animate) {
+      index = ((next % cards.length) + cards.length) % cards.length;
+      applyTransform(animate);
+    }
+
+    function schedule(delay) {
+      window.clearTimeout(timer);
+      timer = 0;
+      if (!isMobile()) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (!isMobile()) return;
+        if (Date.now() < pausedUntil) {
+          schedule(Math.max(50, pausedUntil - Date.now()));
+          return;
+        }
+        index = (index + 1) % cards.length;
+        applyTransform(true);
+        schedule(CYCLE_MS);
+      }, delay);
+    }
+
+    function pauseAuto() {
+      if (!isMobile()) return;
+      pausedUntil = Date.now() + PAUSE_MS;
+      schedule(PAUSE_MS);
+    }
+
+    function removeDragListeners() {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    }
+
+    function finishDrag(event, cancelled) {
+      if (!drag || (event && event.pointerId !== drag.id)) return;
+      const state = drag;
+      drag = null;
+      removeDragListeners();
+      root.classList.remove('pub-family-dragging');
+      if (!isMobile() || !state.axis) {
+        applyTransform(true);
+        return;
+      }
+      if (state.axis === 'y') {
+        // Gesto vertical: só impede que o arrasto abra o card por engano.
+        if (!cancelled) {
+          blockClick = true;
+          window.clearTimeout(blockClickTimer);
+          blockClickTimer = window.setTimeout(() => { blockClick = false; }, 350);
+        }
+        applyTransform(true);
+        return;
+      }
+      const dx = state.lastX - state.startX;
+      if (!cancelled) {
+        blockClick = true;
+        window.clearTimeout(blockClickTimer);
+        blockClickTimer = window.setTimeout(() => { blockClick = false; }, 350);
+      }
+      if (!cancelled && dx <= -SWIPE_THRESHOLD) goTo(index + 1, true);
+      else if (!cancelled && dx >= SWIPE_THRESHOLD) goTo(index - 1, true);
+      else applyTransform(true);
+      if (!cancelled) pauseAuto();
+    }
+
+    function onPointerDown(event) {
+      if (!isMobile() || drag) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      drag = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        axis: null
+      };
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+    }
+
+    function onPointerMove(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.axis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (drag.axis === 'x') root.classList.add('pub-family-dragging');
+      }
+      if (drag.axis !== 'x') return;
+      if (event.cancelable) event.preventDefault();
+      drag.lastX = event.clientX;
+      applyTransform(false, drag.lastX - drag.startX);
+    }
+
+    function onPointerUp(event) { finishDrag(event, false); }
+    function onPointerCancel(event) { finishDrag(event, true); }
+
+    cards.forEach((card, i) => {
+      if (!dotsRoot) return;
+      const title = card.querySelector('h3')?.textContent?.trim()
+        || `Área ${i + 1}`;
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'pub-family-dot';
+      dot.setAttribute('aria-label', `Ir para ${title}`);
+      dot.addEventListener('click', () => {
+        goTo(i, true);
+        pauseAuto();
+      });
+      dotsRoot.appendChild(dot);
+      dots.push(dot);
+    });
+    root.addEventListener('pointerdown', onPointerDown);
+    root.addEventListener('click', (event) => {
+      if (!blockClick) return;
+      blockClick = false;
+      window.clearTimeout(blockClickTimer);
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+    track.addEventListener('dragstart', (event) => event.preventDefault());
+
+    function syncMode() {
+      if (!isMobile()) {
+        window.clearTimeout(timer);
+        timer = 0;
+        pausedUntil = 0;
+        if (drag) {
+          drag = null;
+          removeDragListeners();
+          root.classList.remove('pub-family-dragging');
+        }
+        applyTransform(false);
+        return;
+      }
+      applyTransform(false);
+      if (!timer) schedule(CYCLE_MS);
+    }
+
+    if (media) {
+      if (media.addEventListener) media.addEventListener('change', syncMode);
+      else if (media.addListener) media.addListener(syncMode);
+    }
+    window.addEventListener('resize', () => {
+      if (isMobile() && !drag) applyTransform(false);
+    });
+    syncMode();
+  }
+
+
   function init() {
     initRequestFlow();
     initCepLookup();
@@ -1152,6 +1357,7 @@
     initSavedAddresses();
     initHeroOsStatus();
     initPublicOsMemory();
+    initFamilyCarousel();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
     if (service && addButton) {

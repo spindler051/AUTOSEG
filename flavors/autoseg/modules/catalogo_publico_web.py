@@ -695,8 +695,13 @@ body.ui-app .public-site .pub-family h3 { font-size: 16px; }
 .pub-family p { max-width: 30ch; font-size: 12px; }
 body.ui-app .public-site .pub-family-link { cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
 body.ui-app .public-site .pub-family-link:hover { border-color: var(--pub-accent); box-shadow: 0 8px 22px rgba(25,22,13,.10); transform: translateY(-2px); color: var(--pub-ink); }
-.pub-family-cta { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px 11px; border: 1px solid var(--pub-line); border-radius: 999px; color: var(--pub-ink); font-size: 11px; font-weight: 750; }
-body.ui-app .public-site .pub-family-link:hover .pub-family-cta { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
+.pub-family-carousel { display: none; }
+.pub-family-track { display: flex; will-change: transform; transition: transform .36s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.pub-family-track > .pub-family { flex: 0 0 100%; width: 100%; min-width: 100%; }
+.pub-family-track .pub-family-image { pointer-events: none; -webkit-user-drag: none; }
+.pub-family-dots { display: flex; justify-content: center; gap: 7px; margin-top: 12px; }
+.pub-family-dot { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--pub-line); cursor: pointer; appearance: none; -webkit-appearance: none; }
+.pub-family-dot.pub-family-dot-active { width: 22px; background: var(--pub-accent); }
 .pub-category-hero { display: block; width: 100%; height: clamp(120px, 24vw, 180px); object-fit: cover; border: 1px solid var(--pub-line); border-radius: 10px; margin: 0 0 20px; background: var(--pub-surface-raised); }
 .pub-category-links { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 20px; }
 body.ui-app .public-site .pub-category-links a { display: inline-flex; min-height: 36px; align-items: center; padding: 7px 11px; border: 1px solid var(--pub-line); border-radius: 999px; background: transparent; color: var(--pub-muted); font-size: 12px; font-weight: 650; text-decoration: none; }
@@ -833,6 +838,8 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   body.ui-app .public-site .pub-hero .pub-actions .pub-button { flex: 0 0 auto; min-height: 44px; padding: 0 13px; gap: 7px; }
   .pub-section { margin-top: 34px; }
   .pub-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .pub-family-grid { display: none; }
+  .pub-family-carousel { display: block; overflow: hidden; }
   .pub-family-image { aspect-ratio: 1.95 / 1; }
   .pub-family-copy { min-height: 0; padding: 14px 15px 16px; }
   .pub-card { min-height: 0; }
@@ -1138,7 +1145,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=33" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=34" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -1151,15 +1158,26 @@ def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
             f'<a class="pub-family pub-family-link" href="/categorias/{_e(category["slug"])}" '
             f'aria-label="Ver serviços de {_e(category["name"])}">'
             f'<img class="pub-family-image" src="{image_url}" '
-            f'alt="{_e(category["name"])}" loading="lazy" decoding="async">'
+            f'alt="{_e(category["name"])}" loading="lazy" decoding="async" draggable="false">'
             '<div class="pub-family-copy"><div class="pub-family-top">'
             '<span class="pub-family-marker" aria-hidden="true"></span>'
             f'<h3>{_e(category["name"])}</h3></div>'
             f'<p>{_e(category["description"])}</p>'
-            '<span class="pub-family-cta">Ver serviços <span aria-hidden="true">→</span></span>'
             '</div></a>'
         )
     return ''.join(cards)
+
+
+def _family_section(services: list[dict[str, Any]] | None = None) -> str:
+    cards = _family_cards(services)
+    return (
+        f'<div class="pub-grid pub-family-grid">{cards}</div>'
+        '<div class="pub-family-carousel" data-family-carousel '
+        'role="region" aria-roledescription="carrossel" aria-label="Áreas de atuação">'
+        f'<div class="pub-family-track" data-family-track>{cards}</div>'
+        '<div class="pub-family-dots" data-family-dots '
+        'aria-label="Escolher área de atuação"></div></div>'
+    )
 
 
 def _category_links(active_slug: str = '') -> str:
@@ -1368,7 +1386,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         '<p class="pub-kicker">Especialidades</p>'
         '<h2 id="pub-families-title">Áreas de atuação</h2>'
         '<p>Sistemas de acesso, monitoramento e proteção.</p></div></div>'
-        f'<div class="pub-grid">{_family_cards(services)}</div></section>'
+        f'{_family_section(services)}</section>'
         '<section class="pub-section" aria-labelledby="pub-featured-title">'
         '<div class="pub-section-head"><div class="pub-section-head-copy">'
         '<p class="pub-kicker">Catálogo</p>'
@@ -1443,7 +1461,7 @@ def _categories_index_page(services: list[dict[str, Any]], authenticated: bool =
         '<h1>Áreas de atuação</h1>'
         '<p>Escolha uma área para ver os serviços publicados.</p></div>'
         '<a class="pub-button secondary" href="/servicos">Ver catálogo completo</a></div>'
-        f'<div class="pub-grid">{_family_cards(services)}</div>'
+        f'{_family_section(services)}'
         + extras
     )
     return _frame(content, 'services', authenticated, semi,
