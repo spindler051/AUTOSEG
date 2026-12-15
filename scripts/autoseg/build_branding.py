@@ -39,10 +39,10 @@ def _flat(im: Image.Image, size: int, target: Path) -> None:
     canvas.convert('RGB').save(target, 'PNG', optimize=True)
 
 
-def _maskable(im: Image.Image, size: int, target: Path) -> None:
+def _padded(im: Image.Image, size: int, target: Path, *, pad_ratio: float = 0.11) -> None:
     # Android's adaptive mask shows roughly the central 2/3; an 11% safe
     # padding keeps the logo comfortably inside without looking zoomed out.
-    pad = round(size * 0.11)
+    pad = round(size * pad_ratio)
     inner = im.convert('RGBA').resize((size - pad * 2, size - pad * 2),
                                       Image.Resampling.LANCZOS)
     canvas = Image.new('RGBA', (size, size), DARK)
@@ -50,10 +50,14 @@ def _maskable(im: Image.Image, size: int, target: Path) -> None:
     canvas.convert('RGB').save(target, 'PNG', optimize=True)
 
 
+def _maskable(im: Image.Image, size: int, target: Path) -> None:
+    _padded(im, size, target)
+
+
 def _pwa(im: Image.Image, output: Path) -> None:
-    _save(im, 192, output / 'icon-192.png')
-    _save(im, 512, output / 'icon-512.png')
-    _flat(im, 180, output / 'apple-touch-icon.png')
+    _padded(im, 192, output / 'icon-192.png')
+    _padded(im, 512, output / 'icon-512.png')
+    _padded(im, 180, output / 'apple-touch-icon.png')
     _save(im, 32, output / 'favicon-32x32.png')
     _maskable(im, 512, output / 'icon-maskable-512.png')
     im.convert('RGBA').save(output / 'favicon.ico', format='ICO',
