@@ -306,6 +306,9 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
              address: dict | None = None, actor: str = "client") -> dict:
     cpf = _validate_cpf(cpf)
     email = _validate_email(email)
+    # Existing production databases may predate the optional accounts schema;
+    # lazy-install it before checking account_identifiers below.
+    accounts.install(banco)
     password = _validate_password(password, accounts.login_policy(banco))
     now = _now()
     with ext.db(banco) as c:

@@ -1006,6 +1006,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         })
         self.assertEqual(200, status)
         old_token = next(c.value for c in cookies if c.name == 'autoseg_public_account')
+        with ext.db(self.database) as connection:
+            for table in ('account_identifiers', 'account_links', 'login_policy', 'accounts'):
+                connection.execute(f'DROP TABLE IF EXISTS {table}')
         status, _url, body = self._post(opener, '/conta', {
             'cpf': '111.444.777-35', 'email': 'upgrade@example.test',
             'senha': 'abc', 'confirmar_senha': 'abc',

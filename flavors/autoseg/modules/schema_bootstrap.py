@@ -16,6 +16,7 @@ from flavors.autoseg.modules import prestador_auth
 from flavors.autoseg.modules import solicitacoes_pj
 from flavors.autoseg.modules import web_session
 from flavors.autoseg.modules import public_accounts
+from flavors.autoseg.modules import accounts
 from officina.core import public_service_requests
 
 
@@ -49,6 +50,7 @@ def assert_schema_ready(banco=None) -> None:
 def _install_v1(banco: str) -> None:
     """Install the complete current schema before version 1 is recorded."""
     preparar_esquema_core(banco)
+    accounts.install(banco)
     solicitacoes_pj.instalar(banco)
     prestador_auth.instalar(banco)
     api_financeiro.instalar(banco)

@@ -47,11 +47,14 @@ _validar_ambiente()
 
 from officina.core.banco import BANCO
 from flavors.autoseg.modules.schema_bootstrap import preparar_esquema_compartilhado
+from flavors.autoseg.modules import accounts
 PASTA_APP = runtime_config.base_dir()
 
 
 def _instalar_base():
-    return preparar_esquema_compartilhado(BANCO)
+    caminho = preparar_esquema_compartilhado(BANCO)
+    accounts.install(BANCO)
+    return caminho
 
 
 def _esperar():
