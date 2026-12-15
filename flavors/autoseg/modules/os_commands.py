@@ -420,7 +420,11 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
             comprimir_pdf=1 if str(d.get('comprimir_fotos_pdf','')) in ('1','on','true','sim') else 0
             c.execute('UPDATE ordens_servico SET comprimir_fotos_pdf=? WHERE id=?',
                       (comprimir_pdf,oid))
+        adicionadas = 0
+        ignoradas = 0
         for i,(nome,conteudo) in enumerate(imagens):
+            antes = c.execute('SELECT COUNT(*) FROM os_anexos WHERE os_id=?',
+                              (oid,)).fetchone()[0]
             ext.registrar_imagem_transacao(
                 c,oid,pid,nome,conteudo,
                 permitir_colaboracao=admin,
@@ -428,6 +432,12 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
                 legenda=legendas[i] if i<len(legendas) else '',
                 visivel=str(visiveis[i])!='0' if i<len(visiveis) else 1,
                 staged=outbox.installed(c))
+            depois = c.execute('SELECT COUNT(*) FROM os_anexos WHERE os_id=?',
+                               (oid,)).fetchone()[0]
+            if depois > antes:
+                adicionadas += 1
+            else:
+                ignoradas += 1
         for i,anexo_id in enumerate(anexo_ids):
             try:
                 anexo_id=int(anexo_id)
@@ -447,6 +457,8 @@ def _write_photos(banco, principal, os_id, data, *, ui, session, path, quer_json
         return ui.send_bytes(json.dumps({
             'ok': True,
             'fotos': len(imagens),
+            'adicionadas': adicionadas,
+            'ignoradas': ignoradas,
             'legendas': len(anexo_ids),
         }).encode(), 'application/json; charset=utf-8')
     return ui.redir(f'{url_os(banco, oid)}')

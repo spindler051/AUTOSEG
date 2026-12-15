@@ -1765,48 +1765,98 @@
     entrada.dispatchEvent(new Event('change', {bubbles: true}));
   });
   // Fotos e legendas: sem botão de salvar. Legendas usam debounce e
-  // arquivos novos são enviados assim que selecionados.
+  // arquivos novos são enviados em lotes pequenos (até 5) assim que selecionados.
   if (formAuto && formAuto.dataset.osId && formAuto.dataset.autoSave === '1') {
     const painelFotos = Array.from(formAuto.querySelectorAll('fieldset'))
       .find(painel => (painel.querySelector('legend')?.textContent || '')
         .toLowerCase().includes('fotos'));
     const statusFotos = document.getElementById('fotos-auto-status');
+    const avisoChave = 'autoseg.os.fotos.aviso.v1';
+    try {
+      const aviso = window.sessionStorage.getItem(avisoChave);
+      if (aviso && statusFotos) {
+        statusFotos.textContent = aviso;
+        window.sessionStorage.removeItem(avisoChave);
+      }
+    } catch (_erro) {}
     if (painelFotos) {
       const urlFotos = '/os/' + formAuto.dataset.osId + '/fotos';
+      const campoFotosUpload = document.getElementById('fotos-relatorio');
       let timerFotos = null;
       let enviandoFotos = false;
-      const dadosFotos = () => {
+      const linhasPreview = () => Array.from(
+        document.querySelectorAll('#lista-fotos-selecionadas .foto-selecionada'));
+      const dadosFotos = (arquivos = [], inicio = 0) => {
         const dados = new FormData(formAuto);
-        ['nota_fiscal', 'imagem_encerramento'].forEach(nome => dados.delete(nome));
+        ['nota_fiscal', 'imagem_encerramento', 'imagens_encerramento[]',
+          'foto_chave[]', 'foto_legenda[]', 'foto_visivel[]'].forEach(nome =>
+            dados.delete(nome));
+        const linhas = linhasPreview();
+        arquivos.forEach((arquivo, indice) => {
+          const posicao = inicio + indice;
+          const linha = linhas[posicao];
+          dados.append('imagens_encerramento[]', arquivo, arquivo.name);
+          dados.append('foto_chave[]',
+            linha?.querySelector('[name="foto_chave[]"]')?.value || '');
+          dados.append('foto_legenda[]',
+            linha?.querySelector('[name="foto_legenda[]"]')?.value || '');
+          dados.append('foto_visivel[]', '1');
+        });
         return dados;
+      };
+      const postarFotos = async (arquivos, inicio) => {
+        const resposta = await fetch(urlFotos, {
+          method: 'POST', body: dadosFotos(arquivos, inicio), credentials: 'same-origin',
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json'
+          }
+        });
+        let corpo = {};
+        try { corpo = await resposta.json(); } catch (_erro) {}
+        if (!resposta.ok || !corpo.ok) {
+          throw new Error(corpo.error || 'Não foi possível salvar fotos e legendas.');
+        }
+        return corpo;
       };
       const enviarFotos = async (recarregar = false) => {
         if (enviandoFotos) return;
         enviandoFotos = true;
         if (statusFotos) statusFotos.textContent = 'Salvando fotos e legendas…';
         try {
-          const resposta = await fetch(urlFotos, {
-            method: 'POST', body: dadosFotos(), credentials: 'same-origin',
-            headers: {
-              'X-Requested-With': 'XMLHttpRequest',
-              'Accept': 'application/json'
+          const arquivos = Array.from(campoFotosUpload?.files || []);
+          let adicionadas = 0;
+          let ignoradas = 0;
+          const lote = 5;
+          if (arquivos.length) {
+            for (let inicio = 0; inicio < arquivos.length; inicio += lote) {
+              if (statusFotos && arquivos.length > lote) {
+                statusFotos.textContent = `Enviando fotos (${Math.min(inicio + lote, arquivos.length)}/${arquivos.length})…`;
+              }
+              const corpo = await postarFotos(arquivos.slice(inicio, inicio + lote), inicio);
+              adicionadas += Number(corpo.adicionadas || 0);
+              ignoradas += Number(corpo.ignoradas || 0);
             }
-          });
-          let corpo = {};
-          try { corpo = await resposta.json(); } catch (_erro) {}
-          if (!resposta.ok || !corpo.ok) {
-            throw new Error(corpo.error || 'Não foi possível salvar fotos e legendas.');
+          } else {
+            const corpo = await postarFotos([], 0);
+            adicionadas += Number(corpo.adicionadas || 0);
+            ignoradas += Number(corpo.ignoradas || 0);
           }
-          if (recarregar) {
-            window.location.reload();
-            return;
-          }
+          const partes = [];
+          if (adicionadas) partes.push(`${adicionadas} foto(s) adicionada(s)`);
+          if (ignoradas) partes.push(`${ignoradas} foto(s) já existente(s) ignorada(s)`);
           const hora = new Date().toLocaleTimeString('pt-BR', {
             hour: '2-digit', minute: '2-digit'
           });
-          if (statusFotos) {
-            statusFotos.textContent = `Fotos e legendas salvas automaticamente às ${hora}.`;
+          const mensagem = partes.length
+            ? `${partes.join(' · ')} às ${hora}.`
+            : `Fotos e legendas salvas automaticamente às ${hora}.`;
+          if (recarregar) {
+            try { window.sessionStorage.setItem(avisoChave, mensagem); } catch (_erro) {}
+            window.location.reload();
+            return;
           }
+          if (statusFotos) statusFotos.textContent = mensagem;
         } catch (erro) {
           if (statusFotos) {
             statusFotos.textContent = erro.message || 'Não foi possível salvar fotos e legendas.';

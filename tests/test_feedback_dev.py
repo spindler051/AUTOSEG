@@ -251,6 +251,22 @@ class FeedbackDevTest(unittest.TestCase):
             foto = c.execute('SELECT id FROM os_anexos WHERE os_id=?',
                              (os_id,)).fetchone()
         self.assertIsNotNone(foto)
+        # Re-uploading the same original bytes is ignored and reported as duplicate.
+        duplicada = self.http.post(
+            self.base + f'/os/{os_id}/fotos',
+            data={'csrf': self.token, 'comprimir_fotos_pdf_presente': '1',
+                  'comprimir_fotos_pdf': '1'},
+            files={'imagens_encerramento[]': ('outro-nome.png', imagem.getvalue(),
+                                               'image/png')},
+            headers={'X-Requested-With': 'XMLHttpRequest',
+                     'Accept': 'application/json'},
+            timeout=10)
+        self.assertEqual(duplicada.status_code, 200)
+        self.assertEqual(duplicada.json().get('adicionadas'), 0)
+        self.assertEqual(duplicada.json().get('ignoradas'), 1)
+        with ext.db(self.db) as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM os_anexos WHERE os_id=?',
+                                       (os_id,)).fetchone()[0], 1)
         removida = self.http.post(
             self.base + f'/os/{os_id}/anexo/{foto["id"]}/remover',
             data={'csrf': self.token}, timeout=10)
