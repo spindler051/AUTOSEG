@@ -34,6 +34,7 @@ from flavors.autoseg.modules import feedback_portal as feedback
 from flavors.autoseg.modules import api_financeiro as api_fin
 from flavors.autoseg.modules import importacao_yaml as yaml_import
 from officina.core import catalogo_servicos as catalogo
+from officina.core import catalogo_publico_taxonomia as taxonomia
 from officina.core import composicao
 from officina.core import empresa_financeiro as empresa
 from officina.core import estoque_materiais as estoque
@@ -1592,7 +1593,10 @@ class PortalPrestador:
                              'data-confirm="Excluir definitivamente este serviço do catálogo?">'
                              +self.hidden(s)
                              +'<button class="danger" type="submit">Excluir</button></form>')
-                    rows.append((esc(serv['nome']),esc(serv['descricao'][:100]),
+                    site_status = ('Publicado · ' + (serv.get('public_category') or 'Sem categoria')
+                                   if int(serv.get('published') or 0) else 'Não publicado no site')
+                    rows.append((esc(serv['nome']),
+                        esc(serv['descricao'][:100])+f'<div class="muted">{esc(site_status)}</div>',
                         catalogo.reais(valor['total']) if valor else 'Arquivado',
                         (botao('Editar',f'/servicos/{serv["id"]}/editar','secondary')+excluir)
                         if s.get('admin') else 'Somente leitura'))
@@ -1624,6 +1628,42 @@ class PortalPrestador:
                     foto_preview = (f'<img src="/catalogo-publico/{esc(foto_atual)}" alt="Foto atual do serviço" '
                                     'style="display:block;max-width:260px;max-height:160px;object-fit:cover;border-radius:10px;margin:0 0 10px">'
                                     '<label class="foto-incluir"><input type="checkbox" name="remover_foto_publica" value="1"> Remover foto atual</label>')
+                publicado = str(dados.get('published', '')).strip().casefold() in ('1', 'true', 'on', 'sim')
+                categoria_publica = str(dados.get('public_category') or '')
+                modo_publico = str(dados.get('public_price_mode') or 'orcamento')
+                if modo_publico not in ('fixo', 'orcamento'):
+                    modo_publico = 'orcamento'
+                unidade_publica = str(dados.get('quantity_unit') or 'un')
+                min_publico = str(dados.get('min_quantity') if dados.get('min_quantity') is not None else 1)
+                max_publico = str(dados.get('max_quantity') if dados.get('max_quantity') is not None else 1)
+                ordem_publica = str(dados.get('public_order') if dados.get('public_order') is not None else 100)
+                categorias = [item['name'] for item in taxonomia.public_categories()]
+                if categoria_publica and categoria_publica not in categorias:
+                    categorias.append(categoria_publica)
+                categorias_html = ''.join(f'<option value="{esc(nome)}"></option>' for nome in categorias)
+                publico_html = (
+                    '<fieldset><legend>Catálogo público</legend>'
+                    '<label style="display:flex;align-items:center;gap:8px">'
+                    f'<input type="checkbox" name="published" value="1"{" checked" if publicado else ""}> '
+                    'Publicar no catálogo público</label>'
+                    '<label for="public_category">Categoria no site (opcional)</label>'
+                    f'<input id="public_category" name="public_category" list="categorias-publicas" '
+                    f'maxlength="80" value="{esc(categoria_publica)}" placeholder="Sem categoria">'
+                    f'<datalist id="categorias-publicas">{categorias_html}</datalist>'
+                    '<p class="muted">A categoria é opcional. Sem categoria, o serviço continua no '
+                    'catálogo completo, mas não aparece nas páginas das áreas de atuação.</p>'
+                    + select('Modo de preço no site', 'public_price_mode',
+                             [('orcamento', 'Sob orçamento'),
+                              ('fixo', 'Preço fixo calculado pelo catálogo')], modo_publico)
+                    + '<div class="material-row">'
+                    + f'<label>Unidade<input name="quantity_unit" maxlength="12" value="{esc(unidade_publica)}" placeholder="un"></label>'
+                    + f'<label>Quantidade mínima<input name="min_quantity" type="number" min="1" max="10000" value="{esc(min_publico)}"></label>'
+                    + f'<label>Quantidade máxima<input name="max_quantity" type="number" min="1" max="10000" value="{esc(max_publico)}"></label>'
+                    + f'<label>Ordem no site<input name="public_order" type="number" min="0" max="999999" value="{esc(ordem_publica)}"></label>'
+                    + '</div>'
+                    '<p class="muted">Preço fixo usa o total calculado do serviço; se o total for '
+                    'zero, escolha “Sob orçamento”. A ordem menor aparece primeiro.</p></fieldset>'
+                )
                 form=(f'<form method="post" action="/servicos/salvar" id="form-servico" enctype="multipart/form-data">{self.hidden(s)}'
                    +f'<input type="hidden" name="servico_id" value="{identificador or ""}">'
                    +campos_escuros('Nome do serviço','nome',dados.get('nome') or '',required=True)
@@ -1633,6 +1673,7 @@ class PortalPrestador:
                    +'<label for="foto-publica">Enviar foto (opcional)</label>'
                    +'<input type="file" id="foto-publica" name="foto_publica" accept="image/jpeg,image/png,image/webp">'
                    +'<p class="muted">JPG, PNG ou WEBP até 8 MB. Sem foto própria, a loja usa a foto padrão da categoria.</p></fieldset>'
+                   +publico_html
                    +campos_escuros('Preço base da mão de obra (R$)','preco_servico',
                        dados.get('preco_servico',str((dados.get('preco_servico_centavos') or 0)/100).replace('.',',')),required=True)
                    +'<fieldset><legend>Materiais — opcionais</legend><p class="muted">Preencha os três campos, sem usar barras ou separadores. Remova linhas que não precisar.</p>'
@@ -4122,7 +4163,9 @@ class PortalPrestador:
                             return catalogo_publico_web.dispatch(
                                 self, banco, path, session=s)
                         return self.erro('Recurso indisponível.', 404, s)
-                    if path in ('/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar', '/conta'):
+                    if (path in ('/loja', '/categorias', '/pedido/novo', '/pedido/recebido',
+                                 '/acompanhar', '/conta')
+                            or catalogo_publico_web.is_category_path(path)):
                         if catalogo_publico_web.switch_enabled(banco):
                             return catalogo_publico_web.dispatch(
                                 self, banco, path, session=s)

@@ -1526,6 +1526,106 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_home_area_cards_link_to_category_pages(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('class="pub-family pub-family-link"', body)
+        for slug in ('portoes-eletronicos', 'cftv', 'cerca-eletrica',
+                     'alarmes', 'portas-automaticas', 'interfones'):
+            self.assertIn(f'href="/categorias/{slug}"', body)
+            self.assertIn(f'aria-label="Ver serviços de', body)
+
+        status, _headers, page = self.request('/categorias/interfones')
+        self.assertEqual(200, status)
+        self.assertIn('<h1>Interfones</h1>', page)
+        self.assertIn('/catalogo-publico/interfones.png', page)
+        self.assertIn('Troca de interfone', page)
+        self.assertNotIn('Instalação de cerca elétrica — orçamento DEV', page)
+        self.assertNotIn('Serviço sigiloso não publicado', page)
+        self.assertNotIn('Serviço arquivado', page)
+        self.assertIn('href="/categorias/cerca-eletrica"', page)
+        self.assertIn('href="/servicos"', page)
+
+        # Categoria antiga "Segurança perimetral" é alias da mesma área.
+        status, _headers, page = self.request('/categorias/cerca-eletrica')
+        self.assertEqual(200, status)
+        self.assertIn('<h1>Cerca elétrica</h1>', page)
+        self.assertIn('Instalação de cerca elétrica — orçamento DEV', page)
+        self.assertNotIn('Troca de interfone', page)
+
+        status, _headers, page = self.request('/categorias/inexistente')
+        self.assertEqual(404, status)
+
+    def test_uncategorized_service_stays_in_full_catalog(self):
+        uncategorized = _insert_service(
+            self.database, 'Serviço avulso sem categoria', category='', cents=5000)
+        status, _headers, body = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('Serviço avulso sem categoria', body)
+        self.assertIn('<span class="pub-category">Serviço</span>', body)
+        status, _headers, body = self.request('/categorias')
+        self.assertEqual(200, status)
+        self.assertIn('Outros serviços publicados', body)
+        self.assertIn('Serviço avulso sem categoria', body)
+        status, _headers, page = self.request('/categorias/interfones')
+        self.assertEqual(200, status)
+        self.assertNotIn('Serviço avulso sem categoria', page)
+        status, _headers, detail = self.request(f'/servicos/{uncategorized}')
+        self.assertEqual(200, status)
+        self.assertIn('Serviço avulso sem categoria', detail)
+
+    def test_admin_sets_optional_category_and_publication_fields(self):
+        status, _headers, form = self.request(
+            f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('name="public_category"', form)
+        self.assertIn('name="published"', form)
+        self.assertIn('name="public_price_mode"', form)
+        self.assertIn('name="quantity_unit"', form)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', form).group(1)
+        base = {
+            'csrf': csrf, 'servico_id': str(self.fixed_id),
+            'nome': 'Troca de interfone — referência DEV',
+            'descricao': 'Descrição atualizada.',
+            'preco_servico': '999,99', 'materiais': '',
+            'relatorio_padrao': '', 'tempo_horas': '0',
+            'published': '1', 'public_price_mode': 'orcamento',
+            'quantity_unit': 'un', 'min_quantity': '1', 'max_quantity': '6',
+            'public_order': '15',
+        }
+        status, _headers, body = self.request(
+            '/servicos/salvar', token=self.provider_token, method='POST',
+            data=dict(base, public_category='Portões eletrônicos'))
+        self.assertEqual(200, status)
+        self.assertIn('Troca de interfone', body)
+        with ext.db(self.database) as connection:
+            row = connection.execute(
+                'SELECT published,public_category,public_price_mode,public_order '
+                'FROM catalogo_servicos WHERE id=?', (self.fixed_id,)).fetchone()
+        self.assertEqual((row['published'], row['public_category'],
+                          row['public_price_mode'], row['public_order']),
+                         (1, 'Portões eletrônicos', 'orcamento', 15))
+        status, _headers, page = self.request('/categorias/portoes-eletronicos')
+        self.assertEqual(200, status)
+        self.assertIn('Troca de interfone', page)
+
+        # Categoria é opcional: salvar em branco mantém o serviço publicado.
+        status, _headers, _body = self.request(
+            '/servicos/salvar', token=self.provider_token, method='POST',
+            data=dict(base, public_category=''))
+        self.assertEqual(200, status)
+        with ext.db(self.database) as connection:
+            row = connection.execute(
+                'SELECT published,public_category FROM catalogo_servicos WHERE id=?',
+                (self.fixed_id,)).fetchone()
+        self.assertEqual((row['published'], row['public_category']), (1, ''))
+        status, _headers, page = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn('Troca de interfone', page)
+        status, _headers, page = self.request('/categorias')
+        self.assertEqual(200, status)
+        self.assertIn('Outros serviços publicados', page)
+
     def test_read_paths_do_not_start_a_writer_transaction(self):
         statements = []
         original_connect = sqlite3.connect

@@ -11,7 +11,6 @@ import html
 import json
 import re
 import secrets
-import unicodedata
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -19,11 +18,12 @@ from typing import Any
 from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
+from officina.core import catalogo_publico_taxonomia as taxonomia
 from officina.core import prestadores_ext as ext
 from flavors.autoseg.modules import public_accounts, service_locations, web_cookie
 
 
-PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/carrinho',
+PUBLIC_PATHS = frozenset(('/', '/loja', '/servicos', '/categorias', '/carrinho',
                          '/pedido/novo', '/pedido/recebido', '/acompanhar',
                          '/criar-conta', '/conta', '/sobre', '/privacidade',
                          '/termos'))
@@ -60,6 +60,7 @@ def _whatsapp_icon() -> str:
         '<stop offset="1" stop-color="#27B43E"/></linearGradient></defs></svg>'
     )
 _DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
+_CATEGORY_PATH = re.compile(r'^/categorias/([a-z0-9-]{1,60})$')
 _PUBLIC_UPLOAD_PATH = re.compile(
     r'^/catalogo-publico/servico-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
 _ASSET_PATH = '/static/catalogo_publico.js'
@@ -81,12 +82,17 @@ def is_detail_path(path: str) -> bool:
     return _DETAIL_PATH.fullmatch(path) is not None
 
 
+def is_category_path(path: str) -> bool:
+    return _CATEGORY_PATH.fullmatch(path) is not None
+
+
 def is_public_asset(path: str) -> bool:
     return path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path))
 
 
 def is_public_path(path: str) -> bool:
     return (path in PUBLIC_PATHS or is_detail_path(path)
+            or is_category_path(path)
             or path == '/acompanhar/relatorio'
             or bool(re.fullmatch(r'/acompanhar/foto/[0-9]{1,19}', path))
             or is_public_asset(path))
@@ -219,10 +225,12 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                              else '/catalogo-publico/' + public_image)
                 if public_image and catalogo.caminho_imagem_publica(public_image) is None:
                     image_url = _category_image_url(row['public_category'] or '', row['nome'] or '')
+                category_name = str(row['public_category'] or '').strip()
                 services.append({
                     'id': service_id,
                     'name': str(row['nome'] or ''),
-                    'category': str(row['public_category'] or '').strip(),
+                    'category': category_name,
+                    'category_slug': taxonomia.category_slug(category_name),
                     'mode': mode,
                     'unit': str(row['quantity_unit'] or 'un').strip() or 'un',
                     'min_quantity': minimum,
@@ -685,6 +693,15 @@ body.ui-app .public-site .pub-section-head > a { color: var(--pub-ink); font-siz
 .pub-family-marker { width: 18px; height: 2px; flex: 0 0 18px; background: var(--pub-accent); }
 body.ui-app .public-site .pub-family h3 { font-size: 16px; }
 .pub-family p { max-width: 30ch; font-size: 12px; }
+body.ui-app .public-site .pub-family-link { cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+body.ui-app .public-site .pub-family-link:hover { border-color: var(--pub-accent); box-shadow: 0 8px 22px rgba(25,22,13,.10); transform: translateY(-2px); color: var(--pub-ink); }
+.pub-family-cta { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px 11px; border: 1px solid var(--pub-line); border-radius: 999px; color: var(--pub-ink); font-size: 11px; font-weight: 750; }
+body.ui-app .public-site .pub-family-link:hover .pub-family-cta { border-color: var(--pub-accent); background: var(--pub-accent); color: var(--pub-accent-ink); }
+.pub-category-hero { display: block; width: 100%; height: clamp(120px, 24vw, 180px); object-fit: cover; border: 1px solid var(--pub-line); border-radius: 10px; margin: 0 0 20px; background: var(--pub-surface-raised); }
+.pub-category-links { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 20px; }
+body.ui-app .public-site .pub-category-links a { display: inline-flex; min-height: 36px; align-items: center; padding: 7px 11px; border: 1px solid var(--pub-line); border-radius: 999px; background: transparent; color: var(--pub-muted); font-size: 12px; font-weight: 650; text-decoration: none; }
+body.ui-app .public-site .pub-category-links a:hover,
+body.ui-app .public-site .pub-category-links a.pub-nav-current { border-color: var(--pub-accent); background: var(--pub-surface); color: var(--pub-ink); }
 .pub-card { display: flex; flex-direction: column; min-height: 195px; padding: 0; gap: 0; overflow: hidden; }
 .pub-card-image { display: block; width: 100%; aspect-ratio: 1.72 / 1; height: auto; object-fit: cover; background: var(--pub-surface-raised); border-bottom: 1px solid var(--pub-line); }
 .pub-card-body { display: flex; flex: 1; flex-direction: column; padding: 20px; gap: 14px; }
@@ -1124,30 +1141,40 @@ def _script() -> str:
     return f'<script src="{_ASSET_PATH}?v=33" defer></script>'
 
 
-def _family_cards(services: list[dict[str, Any]]) -> str:
-    # These are the six service families shown on the original AUTOSEG site.
-    # Keep labels and descriptions factual, and use the local reference photos.
-    families = (
-        ('Portões eletrônicos', 'portoes-eletronicos.jpg', 'Automação e manutenção de portões de acesso.'),
-        ('CFTV', 'cftv.jpg', 'Câmeras e monitoramento de ambientes.'),
-        ('Cerca elétrica', 'cerca-eletrica.png', 'Proteção elétrica de perímetros.'),
-        ('Alarmes', 'alarmes.jpg', 'Sistemas de alarme para ambientes.'),
-        ('Portas automáticas', 'portas-automaticas.jpg', 'Automação de portas e acessos.'),
-        ('Interfones', 'interfones.png', 'Comunicação e controle de entrada.'),
-    )
+def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
+    # As seis áreas de atuação do site; cada card é um botão/link para a
+    # página da categoria, onde ficam os serviços publicados daquela área.
     cards = []
-    for category, image, description in families:
-        image_url = '/catalogo-publico/' + image
+    for category in taxonomia.public_categories():
+        image_url = '/catalogo-publico/' + category['image']
         cards.append(
-            '<article class="pub-family">'
+            f'<a class="pub-family pub-family-link" href="/categorias/{_e(category["slug"])}" '
+            f'aria-label="Ver serviços de {_e(category["name"])}">'
             f'<img class="pub-family-image" src="{image_url}" '
-            f'alt="{_e(category)}" loading="lazy" decoding="async">'
+            f'alt="{_e(category["name"])}" loading="lazy" decoding="async">'
             '<div class="pub-family-copy"><div class="pub-family-top">'
             '<span class="pub-family-marker" aria-hidden="true"></span>'
-            f'<h3>{_e(category)}</h3></div>'
-            f'<p>{_e(description)}</p></div></article>'
+            f'<h3>{_e(category["name"])}</h3></div>'
+            f'<p>{_e(category["description"])}</p>'
+            '<span class="pub-family-cta">Ver serviços <span aria-hidden="true">→</span></span>'
+            '</div></a>'
         )
     return ''.join(cards)
+
+
+def _category_links(active_slug: str = '') -> str:
+    links = [
+        f'<a class="{"" if active_slug else "pub-nav-current"}" href="/servicos">'
+        'Todos os serviços</a>'
+    ]
+    for category in taxonomia.public_categories():
+        current = category['slug'] == active_slug
+        attrs = ' class="pub-nav-current" aria-current="page"' if current else ''
+        links.append(
+            f'<a{attrs} href="/categorias/{_e(category["slug"])}">'
+            f'{_e(category["name"])}</a>')
+    return ('<nav class="pub-category-links" aria-label="Áreas de atuação">'
+            + ''.join(links) + '</nav>')
 
 
 def _service_card(service: dict[str, Any], index: int = 0, *,
@@ -1163,6 +1190,12 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
     else:
         button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
                   'Ver detalhes <span aria-hidden="true">→</span></a>')
+    category_name = service['category'] or 'Serviço'
+    category_slug = service.get('category_slug') or ''
+    category_label = (
+        f'<a class="pub-category" href="/categorias/{_e(category_slug)}">'
+        f'{_e(category_name)}</a>' if category_slug else
+        f'<span class="pub-category">{_e(category_name)}</span>')
     return (
         f'<article class="pub-card" data-search-name="{_e(service["name"])}" '
         f'data-search-category="{_e(service.get("category") or "")}" '
@@ -1170,7 +1203,7 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
         f'<img class="pub-card-image" src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="pub-card-body">'
         '<div class="pub-card-top">'
-        f'<span class="pub-category">{_e(service["category"] or "Serviço")}</span>'
+        + category_label +
         f'<span class="pub-card-number">{index + 1:02d}</span></div>'
         f'<h3>{_e(service["name"])}</h3>'
         '<div class="pub-card-foot"><div>'
@@ -1181,27 +1214,17 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
     )
 
 
-_CATEGORY_IMAGES = {
-    'portoes eletronicos': 'portoes-eletronicos.jpg',
-    'cftv': 'cftv.jpg',
-    'cerca eletrica': 'cerca-eletrica.png',
-    'alarmes': 'alarmes.jpg',
-    'portas automaticas': 'portas-automaticas.jpg',
-    'interfones': 'interfones.png',
-}
-
-
 def _category_image_url(category: str, name: str = '') -> str:
-    def key(value: str) -> str:
-        return ''.join(ch for ch in unicodedata.normalize('NFD', str(value or ''))
-                       if unicodedata.category(ch) != 'Mn').casefold().strip()
-    image = _CATEGORY_IMAGES.get(key(category))
-    if image is None:
-        for label, filename in _CATEGORY_IMAGES.items():
-            if label in key(category) or label in key(name):
-                image = filename
-                break
-    return '/catalogo-publico/' + (image or 'portoes-eletronicos.jpg')
+    info = taxonomia.category_for(category)
+    if info is not None:
+        return '/catalogo-publico/' + info['image']
+    category_key = taxonomia.normalize_text_key(category)
+    name_key = taxonomia.normalize_text_key(name)
+    for item in taxonomia.public_categories():
+        label_key = taxonomia.normalize_text_key(item['name'])
+        if label_key and (label_key in category_key or label_key in name_key):
+            return '/catalogo-publico/' + item['image']
+    return '/catalogo-publico/portoes-eletronicos.jpg'
 
 
 def _frame(content: str, active: str, authenticated: bool,
@@ -1384,6 +1407,7 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
         f'<input type="search" name="q" value="{_e(search_query)}" placeholder="Buscar serviços" '
         'aria-label="Buscar serviços" autocomplete="off" maxlength="120">'
         '</form>'
+        + _category_links() +
         f'<div class="pub-grid" data-catalog-list>{cards}</div>'
         '<div class="pub-empty-state" data-catalog-empty hidden>'
         '<h3>Nenhum serviço encontrado</h3>'
@@ -1393,6 +1417,89 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
     )
     return _frame(content, 'services', authenticated, semi, search_query=search_query,
                   storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
+
+
+def _categories_index_page(services: list[dict[str, Any]], authenticated: bool = False,
+                           semi: dict | None = None, storefront_chrome: bool = False,
+                           provider_session: bool = False) -> str:
+    uncategorized = [item for item in services if not item.get('category_slug')]
+    extras = ''
+    if uncategorized:
+        extra_cards = ''.join(_service_card(item, index)
+                              for index, item in enumerate(uncategorized))
+        extras = (
+            '<section class="pub-section" aria-labelledby="pub-other-title">'
+            '<div class="pub-section-head"><div class="pub-section-head-copy">'
+            '<p class="pub-kicker">Catálogo</p>'
+            '<h2 id="pub-other-title">Outros serviços publicados</h2>'
+            '<p>Serviços que ainda não foram vinculados a uma área de atuação.</p>'
+            '</div><a href="/servicos">Ver catálogo completo →</a></div>'
+            f'<div class="pub-grid">{extra_cards}</div></section>'
+        )
+    content = (
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Especialidades</p>'
+        '<h1>Áreas de atuação</h1>'
+        '<p>Escolha uma área para ver os serviços publicados.</p></div>'
+        '<a class="pub-button secondary" href="/servicos">Ver catálogo completo</a></div>'
+        f'<div class="pub-grid">{_family_cards(services)}</div>'
+        + extras
+    )
+    return _frame(content, 'services', authenticated, semi,
+                  storefront_chrome=storefront_chrome,
+                  provider_session=provider_session)
+
+
+def _category_page(category: dict[str, Any], services: list[dict[str, Any]],
+                   authenticated: bool = False, semi: dict | None = None,
+                   storefront_chrome: bool = False,
+                   provider_session: bool = False,
+                   search_query: str = '') -> str:
+    cards = ''.join(_service_card(item, index)
+                    for index, item in enumerate(services))
+    if cards:
+        listing = (
+            '<form class="pub-page-search" method="get" '
+            f'action="/categorias/{_e(category["slug"])}" role="search">'
+            '<button type="submit" aria-label="Buscar serviços desta área">'
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
+            '<path d="m20 20-3.5-3.5"/></svg></button>'
+            f'<input type="search" name="q" value="{_e(search_query)}" '
+            'placeholder="Buscar serviços desta área" aria-label="Buscar serviços desta área" '
+            'autocomplete="off" maxlength="120"></form>'
+            f'<div class="pub-grid" data-catalog-list>{cards}</div>'
+            '<div class="pub-empty-state" data-catalog-empty hidden>'
+            '<h3>Nenhum serviço encontrado</h3>'
+            '<p>Tente outro termo ou descreva o serviço ao abrir um chamado.</p></div>'
+            '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
+            'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
+        )
+    else:
+        listing = (
+            '<div class="pub-empty-state"><h3>Ainda não há serviços publicados nesta área</h3>'
+            '<p>Descreva o que você precisa ao abrir um chamado ou fale com a AUTOSEG '
+            'pelo WhatsApp para avaliarmos o atendimento.</p>'
+            '<div class="pub-actions"><a class="pub-button" href="/pedido/novo">'
+            'Abrir chamado <span aria-hidden="true">→</span></a>'
+            f'<a class="pub-button secondary" href="{_whatsapp_url()}" target="_blank" '
+            'rel="noopener noreferrer">' + _whatsapp_icon() + 'WhatsApp</a></div></div>'
+        )
+    content = (
+        '<p class="pub-breadcrumb"><a href="/">Início</a> / '
+        '<a href="/categorias">Áreas de atuação</a> / '
+        f'{_e(category["name"])}</p>'
+        '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
+        '<p class="pub-kicker">Área de atuação</p>'
+        f'<h1>{_e(category["name"])}</h1>'
+        f'<p>{_e(category["description"])}</p></div>'
+        '<a class="pub-button secondary" href="/servicos">Ver catálogo completo</a></div>'
+        f'<img class="pub-category-hero" src="/catalogo-publico/{_e(category["image"])}" '
+        f'alt="{_e(category["name"])}" decoding="async">'
+        + _category_links(category['slug']) + listing
+    )
+    return _frame(content, 'services', authenticated, semi,
+                  search_query=search_query, storefront_chrome=storefront_chrome,
                   provider_session=provider_session)
 
 def _option_group(group: dict[str, Any]) -> str:
@@ -1456,6 +1563,10 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         )
     quantity_min = int(service['min_quantity'])
     quantity_max = int(service['max_quantity'])
+    category_slug = service.get('category_slug') or ''
+    category_crumb = (
+        f'<a href="/categorias/{_e(category_slug)}">{_e(service["category"])}</a> / '
+        if category_slug else '')
     content = (
         f'<div class="pub-detail" data-public-service-form data-service-id="{service["id"]}" '
         f'data-service-name="{_e(service["name"])}" data-category="{_e(service["category"])}" '
@@ -1463,7 +1574,7 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         f'data-base-price-cents="{service["price_cents"] if service["price_cents"] is not None else ""}" '
         f'data-quantity-min="{quantity_min}" data-quantity-max="{quantity_max}" '
         f'data-unit="{_e(service["unit"])}"><p class="pub-breadcrumb">'
-        '<a href="/servicos">Serviços</a> / Detalhes</p>'
+        '<a href="/servicos">Serviços</a> / ' + category_crumb + 'Detalhes</p>'
         '<div class="pub-detail-shell"><div class="pub-detail-copy">'
         f'<img class="pub-detail-image" src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" alt="" decoding="async">'
         f'<p class="pub-kicker">{_e(service["category"] or "Serviço")}</p>'
@@ -3196,6 +3307,23 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             _detail(service, authenticated, semi, storefront_chrome=True,
                     provider_session=provider_session), session)
     services = public_services(banco)
+    if path == '/categorias' or _CATEGORY_PATH.fullmatch(path):
+        if path == '/categorias':
+            return handler.pagina('Áreas de atuação',
+                _categories_index_page(services, authenticated=authenticated,
+                                       semi=semi, storefront_chrome=True,
+                                       provider_session=provider_session), session)
+        category = taxonomia.category_by_slug(path.rsplit('/', 1)[-1])
+        if category is None:
+            return handler.erro('Categoria não encontrada.', 404, session)
+        category_services = [item for item in services
+                             if item.get('category_slug') == category['slug']]
+        search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
+        return handler.pagina(category['name'],
+            _category_page(category, category_services, authenticated=authenticated,
+                           semi=semi, storefront_chrome=True,
+                           provider_session=provider_session,
+                           search_query=search_query), session)
     if path == '/':
         statuses = _public_request_statuses(handler, banco, semi) if semi is not None else []
         return handler.pagina('Início',

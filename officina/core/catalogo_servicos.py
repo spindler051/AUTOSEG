@@ -14,6 +14,7 @@ import secrets
 from officina.core import prestadores_ext as ext
 from officina.core import composicao
 from officina.core import pdf_identidade as marca
+from officina.core import catalogo_publico_taxonomia as taxonomia
 def instalar(banco):
     with ext.db(banco) as c:
         c.execute('''CREATE TABLE IF NOT EXISTS catalogo_servicos (
@@ -153,6 +154,50 @@ def _materiais_entrada(d):
     return normalizar_materiais(d.get('materiais',''))
 
 
+_PUBLIC_FIELDS = ('published', 'public_category', 'public_price_mode',
+                  'quantity_unit', 'min_quantity', 'max_quantity', 'public_order')
+
+
+def _inteiro_publico(d, chave, padrao, minimo, maximo):
+    bruto = str(d.get(chave, padrao)).strip() or str(padrao)
+    try:
+        valor = int(bruto)
+    except (TypeError, ValueError):
+        raise ValueError('Campos do catálogo público possuem valor inválido.') from None
+    if not minimo <= valor <= maximo:
+        raise ValueError('Campos do catálogo público estão fora do intervalo permitido.')
+    return valor
+
+
+def _config_publica(d, total_centavos):
+    """Lê os campos públicos apenas quando o formulário/API os enviou."""
+    if not any(chave in d for chave in _PUBLIC_FIELDS):
+        return None
+    publicado = 1 if str(d.get('published', '')).strip().casefold() in (
+        '1', 'on', 'true', 'sim') else 0
+    categoria = taxonomia.canonical_category_name(d.get('public_category'))
+    if len(categoria) > 80:
+        raise ValueError('A categoria pública deve ter no máximo 80 caracteres.')
+    modo = str(d.get('public_price_mode') or 'orcamento').strip()
+    if modo not in ('fixo', 'orcamento'):
+        raise ValueError('Modo de preço público inválido.')
+    unidade = str(d.get('quantity_unit') or 'un').strip()[:12] or 'un'
+    minimo = _inteiro_publico(d, 'min_quantity', 1, 1, 10000)
+    maximo = _inteiro_publico(d, 'max_quantity', 1, minimo, 10000)
+    ordem = _inteiro_publico(d, 'public_order', 100, 0, 999999)
+    if modo == 'fixo' and int(total_centavos) <= 0:
+        raise ValueError('Serviço com preço fixo precisa ter valor maior que zero; use "Sob orçamento".')
+    return {
+        'published': publicado,
+        'public_category': categoria,
+        'public_price_mode': modo,
+        'quantity_unit': unidade,
+        'min_quantity': minimo,
+        'max_quantity': maximo,
+        'public_order': ordem,
+    }
+
+
 def salvar(banco,d,identificador=None):
     nome=str(d.get('nome','')).strip()
     desc=str(d.get('descricao','')).strip()
@@ -167,8 +212,10 @@ def salvar(banco,d,identificador=None):
         raise ValueError('Tempo estimado inválido.') from None
     if tempo_horas<0:raise ValueError('Tempo estimado não pode ser negativo.')
     total_materiais=sum(int(Decimal(m['quantidade'])*m['preco_centavos']) for m in materiais)
+    total_centavos = preco + total_materiais
+    publico = _config_publica(d, total_centavos)
     comp=composicao.calcular(
-        total_centavos=preco+total_materiais, materiais_centavos=total_materiais,
+        total_centavos=total_centavos, materiais_centavos=total_materiais,
         horas=tempo_horas, tipo_servico=nome, mao_obra_centavos=preco)
     comp_json=composicao.para_json(comp)
     with ext.db(banco) as c:
@@ -186,20 +233,29 @@ def salvar(banco,d,identificador=None):
                     (material_nome,chave_material,'un',int(material['preco_centavos']),
                      ext.agora(),ext.agora()))
         if identificador is None:
-            return c.execute('''INSERT INTO catalogo_servicos
+            identificador = c.execute('''INSERT INTO catalogo_servicos
               (nome,descricao,preco_servico_centavos,materiais_json,relatorio_padrao,
                tempo_horas,composicao_json,criado_em,atualizado_em)
               VALUES(?,?,?,?,?,?,?,?,?)''',
               (nome,desc,preco,json.dumps(materiais,ensure_ascii=False),relatorio,
                tempo_horas,comp_json,ext.agora(),ext.agora())).lastrowid
-        if not c.execute('SELECT 1 FROM catalogo_servicos WHERE id=?',(identificador,)).fetchone():
-            raise ValueError('Serviço não encontrado.')
-        c.execute('''UPDATE catalogo_servicos SET nome=?,descricao=?,preco_servico_centavos=?,
-          materiais_json=?,relatorio_padrao=?,tempo_horas=?,composicao_json=?,atualizado_em=?
-          WHERE id=?''',
-          (nome,desc,preco,json.dumps(materiais,ensure_ascii=False),relatorio,
-           tempo_horas,comp_json,ext.agora(),identificador))
-        return identificador
+        else:
+            if not c.execute('SELECT 1 FROM catalogo_servicos WHERE id=?',(identificador,)).fetchone():
+                raise ValueError('Serviço não encontrado.')
+            c.execute('''UPDATE catalogo_servicos SET nome=?,descricao=?,preco_servico_centavos=?,
+              materiais_json=?,relatorio_padrao=?,tempo_horas=?,composicao_json=?,atualizado_em=?
+              WHERE id=?''',
+              (nome,desc,preco,json.dumps(materiais,ensure_ascii=False),relatorio,
+               tempo_horas,comp_json,ext.agora(),identificador))
+        if publico is not None:
+            c.execute('''UPDATE catalogo_servicos SET published=?,public_category=?,
+              public_price_mode=?,quantity_unit=?,min_quantity=?,max_quantity=?,
+              public_order=?,atualizado_em=? WHERE id=?''',
+              (publico['published'], publico['public_category'],
+               publico['public_price_mode'], publico['quantity_unit'],
+               publico['min_quantity'], publico['max_quantity'],
+               publico['public_order'], ext.agora(), int(identificador)))
+        return int(identificador)
 
 
 def listar(banco,ativos=False):
