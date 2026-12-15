@@ -79,9 +79,7 @@ def build(source: Path, output: Path) -> None:
             canonical = 'icone.png' if prefix == 'autoseg' else 'icone_devel.png'
             _save(im, 256, output / canonical)
 
-    banner = source / 'autoseg-banner.png'
-    pwa_source = banner if banner.is_file() else source / 'autoseg.png'
-    with Image.open(pwa_source) as im:
+    with Image.open(source / 'autoseg.png') as im:
         _pwa(im, output)
 
     logo_candidates = (source / 'logo.png', output / 'logo.png')
