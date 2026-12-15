@@ -123,6 +123,60 @@ class PdfRelatorioTest(unittest.TestCase):
         self.assertIn("Resumo do diagnóstico", texto)
         self.assertNotIn("Relatório completo que não deve substituir", texto)
 
+    def test_pdf_pendente_nao_duplica_relato_igual_ao_resumo(self):
+        resumo = "Diagnóstico resumido da falha."
+        relato = "\n".join([resumo, "Resumo da execução", "Resumo do resultado"])
+        self._criar_os_com_relato(22, "OS-0022", "Pendente", resumo, relato)
+        texto = self._texto_pdf(ext.gerar_pdf(self.db, 22))
+        self.assertEqual(texto.count(resumo), 1)
+        self.assertEqual(texto.count("Resumo da execução"), 1)
+        self.assertEqual(texto.count("Resumo do resultado"), 1)
+        self.assertNotIn("Relatório técnico", texto)
+
+    def test_pdf_aberta_zero_com_prediagnostico_estruturado(self):
+        with sqlite3.connect(self.db) as c:
+            cliente_id = c.execute("SELECT id FROM clientes LIMIT 1").fetchone()[0]
+            c.execute(
+                "INSERT INTO ordens_servico (id, numero_os, cliente_id, status, "
+                "valor_total, valor_mao_obra, valor_materiais, forma_pagamento, "
+                "data_abertura, data_conclusao, composicao_json, tempo_horas) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (30, "261215002", cliente_id, "Aberta", 0.0, 0.0, 0.0, "",
+                 "2026-12-15 17:42:00", None,
+                 json.dumps({"aviso": "", "componentes": [],
+                             "total_centavos": 0, "versao": 1}), 0.0))
+            diagnostico = (
+                "RELATÓRIO DE ANÁLISE TÉCNICA (PRÉ-DIAGNÓSTICO)\n"
+                "Sistema de CFTV – Condomínio\n\n"
+                "1. OBJETIVO DA ANÁLISE\n\n"
+                "Levantamento preliminar do sistema de câmeras.\n\n"
+                "2. LEVANTAMENTO DA INFRAESTRUTURA EXISTENTE\n\n"
+                "DVR com 16 canais e 14 câmeras localizadas.\n\n"
+                "3. ANOMALIAS E PROBLEMAS IDENTIFICADOS\n\n"
+                "3.1. Câmeras com imagem em preto e branco\n\n"
+                "Duas câmeras com baixa qualidade de imagem.")
+            resultado = (
+                "4. RECOMENDAÇÃO PARA SUBSTITUIÇÃO DE CÂMERAS\n\n"
+                "Substituir de quatro a sete câmeras.\n\n"
+                "5. CONCLUSÃO DO PRÉ-DIAGNÓSTICO\n\n"
+                "Testes individuais ainda são necessários.")
+            c.execute(
+                "INSERT INTO v9_detalhes_os(os_id, diagnostico, execucao, resultado, alterado_em) "
+                "VALUES (?,?,?,?,?)",
+                (30, diagnostico, "", resultado, "2026-12-15 17:43:00"))
+        texto = self._texto_pdf(ext.gerar_pdf(self.db, 30))
+        self.assertIn("RELATÓRIO DE DIAGNÓSTICO", texto)
+        self.assertIn("Situação: Aberta — diagnóstico", texto)
+        self.assertNotIn("Resultado e testes:", texto)
+        self.assertNotIn("COMPOSIÇÃO DO VALOR", texto)
+        self.assertNotIn("VALORES E PAGAMENTO", texto)
+        self.assertNotIn("R$ 0,00", texto)
+        self.assertIn("02.1 OBJETIVO DA ANÁLISE", texto)
+        self.assertIn("02.3 ANOMALIAS E PROBLEMAS IDENTIFICADOS", texto)
+        self.assertIn("02.3.1 Câmeras com imagem em preto e branco", texto)
+        self.assertIn("02.4 RECOMENDAÇÃO PARA SUBSTITUIÇÃO DE CÂMERAS", texto)
+        self.assertIn("02.5 CONCLUSÃO DO PRÉ-DIAGNÓSTICO", texto)
+
     def test_pdf_sem_tags_html_literais(self):
         caminho = ext.gerar_pdf(self.db, 10)
         self.assertTrue(Path(caminho).is_file())
@@ -154,6 +208,21 @@ class PdfRelatorioTest(unittest.TestCase):
         self.assertIn("RELATÓRIO DE DIAGNÓSTICO", texto)
         self.assertNotIn("COMPOSIÇÃO DO VALOR", texto)
         self.assertNotIn("VALORES E PAGAMENTO", texto)
+
+    def test_pdf_concluida_zero_omite_financeiro(self):
+        vazia = {"aviso": "", "componentes": [], "total_centavos": 0, "versao": 1}
+        with sqlite3.connect(self.db) as c:
+            c.execute(
+                "UPDATE ordens_servico SET status='Concluída', valor_total=0, "
+                "valor_mao_obra=0, valor_materiais=0, forma_pagamento='', "
+                "composicao_json=? WHERE id=10",
+                (json.dumps(vazia),))
+        texto = self._texto_pdf(ext.gerar_pdf(self.db, 10))
+        self.assertIn("RELATÓRIO TÉCNICO DE SERVIÇO", texto)
+        self.assertNotIn("COMPOSIÇÃO DO VALOR", texto)
+        self.assertNotIn("VALORES E PAGAMENTO", texto)
+        self.assertNotIn("R$ 0,00", texto)
+        self.assertNotIn("Forma de pagamento", texto)
 
     def test_pdf_pendente_com_valor_vira_orcamento(self):
         with sqlite3.connect(self.db) as c:

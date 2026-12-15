@@ -28,8 +28,100 @@ def _cnpj_no_texto(texto):
                 return cnpj
     return ''
 
+_HEADING_RE = re.compile(r'^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)\s*$')
+
+def _normalizar_texto(valor):
+    return re.sub(r'\s+', ' ', str(valor or '')).strip()
+
+def _heading_partido(linha):
+    """Reconhece títulos numerados de relatórios técnicos, não itens de lista."""
+    achado = _HEADING_RE.match(str(linha or ''))
+    if not achado:
+        return None
+    numero, titulo = achado.group(1), achado.group(2).strip()
+    if (not titulo or len(str(linha).strip()) > 140
+            or titulo[-1] in '.;,:'
+            or not re.search(r'[A-Za-zÀ-ÿ]', titulo)):
+        return None
+    return numero, titulo
+
+def _relatorio_estruturado(diagnostico, execucao, resultado):
+    """Une diagnóstico/resultado quando são partes do mesmo relatório numerado."""
+    diag = str(diagnostico or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    res = str(resultado or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    execu = str(execucao or '').strip()
+    if not diag or execu:
+        return None
+    secoes = 0
+    for linha in diag.splitlines():
+        partido = _heading_partido(linha)
+        if partido and '.' not in partido[0]:
+            secoes += 1
+    if secoes < 2:
+        return None
+    if res:
+        primeira = next((linha for linha in res.splitlines() if linha.strip()), '')
+        if not _heading_partido(primeira):
+            return None
+        return diag + '\n\n' + res
+    return diag
+
+def _blocos_relatorio(texto, prefixo_secao):
+    """Quebra o relatório em títulos e parágrafos e hierarquiza a numeração."""
+    texto = str(texto or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    blocos = []
+    atuais = []
+    def fechar():
+        if atuais:
+            bloco = '\n'.join(atuais).strip()
+            if bloco:
+                blocos.append(('corpo', bloco))
+            atuais.clear()
+    for linha in texto.split('\n'):
+        if not linha.strip():
+            fechar()
+            continue
+        partido = _heading_partido(linha)
+        if partido:
+            fechar()
+            numero, titulo = partido
+            novo = f'{prefixo_secao}.{numero}' if prefixo_secao else numero
+            blocos.append(('titulo', f'{novo}  {titulo}'))
+        else:
+            atuais.append(linha.rstrip())
+    fechar()
+    return blocos
+
+def _resto_nao_duplicado(relato, exibidos):
+    """Remove do relato pendente os blocos que já foram impressos no resumo."""
+    relato = str(relato or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    if not relato:
+        return ''
+    vistos = [norm for valor in exibidos if (norm := _normalizar_texto(valor))]
+    if not vistos:
+        return relato
+    combinado = _normalizar_texto(' '.join(vistos))
+    if _normalizar_texto(relato) == combinado:
+        return ''
+    restantes = []
+    for paragrafo in re.split(r'\n\s*\n', relato):
+        paragrafo = paragrafo.strip()
+        if not paragrafo:
+            continue
+        if _normalizar_texto(paragrafo) in vistos:
+            continue
+        linhas = [linha.strip() for linha in paragrafo.splitlines() if linha.strip()]
+        if len(linhas) > 1:
+            linhas = [linha for linha in linhas
+                      if _normalizar_texto(linha) not in vistos]
+            paragrafo = '\n'.join(linhas)
+        if not _normalizar_texto(paragrafo) or _normalizar_texto(paragrafo) in vistos:
+            continue
+        restantes.append(paragrafo)
+    return '\n\n'.join(restantes).strip()
+
 def gerar(banco,os_id):
-    from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,Image as PdfImage,KeepTogether
+    from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,Image as PdfImage,KeepTogether,CondPageBreak
     from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
     from reportlab.lib.enums import TA_CENTER,TA_RIGHT
     from reportlab.lib import colors
@@ -63,8 +155,16 @@ def gerar(banco,os_id):
     estilo=getSampleStyleSheet()
     preto=colors.HexColor('#171717');amarelo=colors.HexColor('#E2B800');cinza=colors.HexColor('#666666')
     estilo.add(ParagraphStyle(name='AutosegTituloV9',fontName='Helvetica-Bold',fontSize=14,leading=18,textColor=preto,spaceAfter=8))
+    estilo['AutosegTituloV9'].keepWithNext = 1
     estilo.add(ParagraphStyle(name='AutosegSecaoV9',fontName='Helvetica-Bold',fontSize=10,leading=14,textColor=preto,spaceBefore=13,spaceAfter=7))
+    estilo['AutosegSecaoV9'].keepWithNext = 1
+    estilo.add(ParagraphStyle(name='AutosegSubsecaoV9',fontName='Helvetica-Bold',fontSize=9.5,leading=13,textColor=preto,spaceBefore=8,spaceAfter=3))
+    estilo['AutosegSubsecaoV9'].keepWithNext = 1
+    estilo.add(ParagraphStyle(name='AutosegRelatorioTituloV9',fontName='Helvetica-Bold',fontSize=10.5,leading=14,textColor=preto,spaceAfter=2))
+    estilo['AutosegRelatorioTituloV9'].keepWithNext = 1
     estilo.add(ParagraphStyle(name='AutosegCorpoV9',fontName='Helvetica',fontSize=9,leading=13,textColor=preto,spaceAfter=5))
+    estilo.add(ParagraphStyle(name='AutosegCorpoJuntoV9',fontName='Helvetica',fontSize=9,leading=13,textColor=preto,spaceAfter=5))
+    estilo['AutosegCorpoJuntoV9'].keepWithNext = 1
     estilo.add(ParagraphStyle(name='AutosegPequenoV9',fontName='Helvetica',fontSize=8,leading=11,textColor=cinza,spaceAfter=6))
     P=lambda s:Paragraph(escape(str(s or 'Não informado')).replace('\n','<br/>'),estilo['AutosegCorpoV9'])
     PB=lambda s:Paragraph('<b>'+escape(str(s or ''))+'</b>',estilo['AutosegCorpoV9'])
@@ -77,16 +177,26 @@ def gerar(banco,os_id):
         return S(f'{secao_num[0]:02d}  {titulo}')
     # Filhos da composição declarativa: recuados e em cinza para diferenciar do pai.
     Pfilho=lambda s:Paragraph('&nbsp;&nbsp;&nbsp;&nbsp;<font color="#555555">— '+escape(str(s or ''))+'</font>',estilo['AutosegCorpoV9'])
-    # A pending OS is a diagnosis when it has no value and a quote when it does.
-    pendente=str(os_['status'])=='Pendente'
-    diagnostico=pendente and total_centavos==0
-    orcamento=pendente and total_centavos>0
+    # Pendente sem valor é diagnóstico; OS ativa sem execução e sem valor
+    # também é um diagnóstico (pré-diagnóstico), mesmo antes de ir para Pendente.
+    status_os = str(os_['status'] or '')
+    pendente = status_os == 'Pendente'
+    diag_bruto = str(detalhes['diagnostico'] or '') if detalhes else ''
+    exec_bruto = str(detalhes['execucao'] or '') if detalhes else ''
+    res_bruto = str(detalhes['resultado'] or '') if detalhes else ''
+    tem_conteudo_diag = bool(diag_bruto.strip() or res_bruto.strip())
+    sem_execucao = not exec_bruto.strip()
+    diagnostico = total_centavos == 0 and (
+        pendente or (status_os in ('Aberta', 'Iniciada') and sem_execucao and tem_conteudo_diag))
+    orcamento = pendente and total_centavos > 0
+    mostrar_financeiro = not diagnostico and total_centavos > 0
     titulo_documento=('RELATÓRIO DE DIAGNÓSTICO' if diagnostico else
                       'ORÇAMENTO' if orcamento else
                       'RELATÓRIO TÉCNICO DE SERVIÇO')
-    situacao_documento=('Pendente — diagnóstico' if diagnostico else
+    situacao_documento=(('Pendente — diagnóstico' if pendente else status_os + ' — diagnóstico')
+                        if diagnostico else
                         'Pendente — orçamento' if orcamento else
-                        str(os_['status']))
+                        status_os)
     rodape_documento=('AUTOSEG • Diagnóstico técnico' if diagnostico else
                       'AUTOSEG • Orçamento' if orcamento else
                       'AUTOSEG • Relatório técnico para o cliente')
@@ -127,20 +237,68 @@ def gerar(banco,os_id):
     tb=Table(dados,colWidths=[255,255]);tb.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('BACKGROUND',(0,0),(-1,-1),colors.HexColor('#F7F7F7')),('BOTTOMPADDING',(0,0),(-1,-1),8)]));linhas.append(tb)
     linhas.extend([Secao('SOLICITAÇÃO ORIGINAL'),P(sol['descricao_original'] if sol else os_['descricao'])])
     linhas.append(Secao('ATENDIMENTO REALIZADO'))
+    secao_atendimento = f'{secao_num[0]:02d}'
+    relatorio_continuo = _relatorio_estruturado(diag_bruto, exec_bruto, res_bruto)
+
+    def paragrafo_relatorio(texto):
+        alvo = str(texto or '').strip()
+        nome_estilo = ('AutosegCorpoJuntoV9' if alvo.endswith(':')
+                       else 'AutosegCorpoV9')
+        return Paragraph(escape(alvo).replace('\n', '<br/>'), estilo[nome_estilo])
+
+    def adicionar_relatorio_estruturado(texto):
+        primeiro_bloco = True
+        for tipo, conteudo in _blocos_relatorio(texto, secao_atendimento):
+            if tipo == 'titulo':
+                linhas.append(CondPageBreak(58))
+                linhas.append(Paragraph(escape(conteudo), estilo['AutosegSubsecaoV9']))
+            elif primeiro_bloco:
+                partes = conteudo.split('\n')
+                primeira = partes[0].strip()
+                if primeira:
+                    linhas.append(Paragraph(escape(primeira),
+                                            estilo['AutosegRelatorioTituloV9']))
+                resto = '\n'.join(partes[1:]).strip()
+                if resto:
+                    linhas.append(paragrafo_relatorio(resto))
+            else:
+                linhas.append(paragrafo_relatorio(conteudo))
+            primeiro_bloco = False
+
     # OS pendente: além do resumo em três campos, o e-mail/PDF leva o relatório
-    # técnico completo que o prestador escreveu. OS já encerradas continuam com
-    # o comportamento anterior.
+    # técnico completo que o prestador escreveu. Blocos já impressos no resumo
+    # não são repetidos; relatórios numerados contínuos são renderizados uma vez.
     relato_pendente=''
-    if os_['status']=='Pendente':
+    if status_os=='Pendente':
         relato_pendente=((atendimento['rascunho'] if atendimento else '') or
                          (enc['relatorio'] if enc else '')).strip()
-    tem_resumo=bool(detalhes and any(detalhes[x] for x in ('diagnostico','execucao','resultado')))
-    if tem_resumo:
-        for label,field in [('Diagnóstico','diagnostico'),('Serviço executado','execucao'),('Resultado e testes','resultado')]:
-            if detalhes[field]:linhas.append(P(label+': '+detalhes[field]))
+    exibidos = []
+    tem_resumo = False
+    if relatorio_continuo:
+        adicionar_relatorio_estruturado(relatorio_continuo)
+        exibidos.append(relatorio_continuo)
+        tem_resumo = True
+    elif detalhes:
+        itens = []
+        vistos_resumo = set()
+        for label, field in [('Diagnóstico','diagnostico'),
+                             ('Serviço executado','execucao'),
+                             ('Resultado e testes','resultado')]:
+            valor = str(detalhes[field] or '').strip()
+            chave = _normalizar_texto(valor)
+            if not chave or chave in vistos_resumo:
+                continue
+            vistos_resumo.add(chave)
+            itens.append((label, valor))
+        tem_resumo = bool(itens)
+        for label, valor in itens:
+            linhas.append(P(label + ': ' + valor))
+            exibidos.append(valor)
     if relato_pendente:
-        if tem_resumo:linhas.append(PB('Relatório técnico'))
-        linhas.append(P(relato_pendente))
+        resto = _resto_nao_duplicado(relato_pendente, exibidos)
+        if resto:
+            if tem_resumo:linhas.append(PB('Relatório técnico'))
+            linhas.append(P(resto))
     elif not tem_resumo:
         if enc and enc['relatorio']:linhas.append(P(enc['relatorio']))
         else:linhas.append(P('Relato técnico não informado.'))
@@ -167,8 +325,8 @@ def gerar(banco,os_id):
     if texto_adicional:
         linhas.append(Secao(texto_os.titulo_pdf()))
         linhas.append(P(texto_adicional))
-    # Diagnosis-only pending OS: no composition and no financial block.
-    if not diagnostico:
+    # Sem valor (R$ 0,00) ou em diagnóstico: nenhuma seção financeira.
+    if mostrar_financeiro:
         if comp:
             linhas_comp=[[Paragraph('<b>Componente</b>',estilo['AutosegCorpoV9']),
                           Paragraph('<b>Valor</b>',estilo['AutosegCorpoV9']),
@@ -197,7 +355,7 @@ def gerar(banco,os_id):
         else:
             linhas.append(Secao('COMPOSIÇÃO DO VALOR (VALOR ESTIMADO)'))
             linhas.append(P('Composição não disponível para esta OS.'))
-    if not diagnostico:
+    if mostrar_financeiro:
         linhas.append(Secao('VALORES E PAGAMENTO'))
         valores=[['TOTAL',brl(os_['valor_total'])],
                 ['Forma de pagamento',str(os_['forma_pagamento'] or 'Não informada')],['Situação financeira',str(financeiro['status'] if financeiro else 'Sem lançamento')]]
