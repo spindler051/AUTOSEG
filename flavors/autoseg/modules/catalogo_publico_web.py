@@ -975,9 +975,13 @@ def _nav_icon(name: str) -> str:
             f'{paths[name]}</svg>')
 
 
-def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> str:
+def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
+         authenticated: bool = False) -> str:
     account_href = '/conta'
     account_label = 'Minha conta' if semi is not None else 'Conta'
+    if authenticated and semi is None:
+        account_href = '/'
+        account_label = 'Painel'
     services_class = 'pub-nav-current' if active == 'services' else ''
     cart_class = 'pub-nav-current' if active == 'cart' else ''
     home_class = 'pub-tab-current' if active == 'home' else ''
@@ -1007,8 +1011,8 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '') -> 
         f'<a class="{cart_class}" href="/carrinho">'
         + _nav_icon('cart') + 'Carrinho '
         '<span class="pub-cart-count" aria-live="polite"></span></a>'
-        + (f'<a class="pub-nav-account" href="/conta">' + _nav_icon('login')
-           + 'Minha conta</a>' if semi is not None else
+        + (f'<a class="pub-nav-account" href="{account_href}">' + _nav_icon('login')
+           + _e(account_label) + '</a>' if semi is not None or authenticated else
            '<a href="/login">' + _nav_icon('login') + 'Entrar</a>'
            '<a class="pub-nav-create" href="/criar-conta">' + _nav_icon('create')
            + 'Criar conta</a>')
@@ -1116,10 +1120,12 @@ def _category_image_url(category: str, name: str = '') -> str:
 
 def _frame(content: str, active: str, authenticated: bool,
            semi: dict | None = None, footer_cta: bool = False,
-           search_query: str = '') -> str:
-    """Render storefront content; logged users get the app sidebar, not public nav."""
-    nav = '' if authenticated else _nav(active, semi, search_query)
-    footer = '' if authenticated else _footer(semi, show_cta=footer_cta)
+           search_query: str = '', storefront_chrome: bool = False) -> str:
+    """Render storefront content; logged users keep sidebar and can retain storefront chrome."""
+    show_chrome = (not authenticated) or storefront_chrome
+    nav = _nav(active, semi, search_query, authenticated=authenticated) if show_chrome else ''
+    footer = (_footer(semi, show_cta=footer_cta, authenticated=authenticated)
+              if show_chrome else '')
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
@@ -1165,7 +1171,8 @@ def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dic
 
 def _home(services: list[dict[str, Any]], authenticated: bool = False,
           semi: dict | None = None, has_request: bool = False,
-          request_statuses: list[dict[str, str]] | None = None) -> str:
+          request_statuses: list[dict[str, str]] | None = None,
+          storefront_chrome: bool = False) -> str:
     cards = ''.join(_service_card(item, index, action='request')
                     for index, item in enumerate(services[:6]))
     if not cards:
@@ -1254,11 +1261,13 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         'de interesse. Nenhuma solicitação é enviada e valores sob orçamento serão '
         'confirmados posteriormente.</p>'
     )
-    return _frame(content, 'home', authenticated, semi)
+    return _frame(content, 'home', authenticated, semi,
+                  storefront_chrome=storefront_chrome)
 
 
 def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
-                   semi: dict | None = None, search_query: str = '') -> str:
+                   semi: dict | None = None, search_query: str = '',
+                   storefront_chrome: bool = False) -> str:
     cards = ''.join(_service_card(item, index)
                     for index, item in enumerate(services))
     if not cards:
@@ -1284,7 +1293,8 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
         'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
     )
-    return _frame(content, 'services', authenticated, semi, search_query=search_query)
+    return _frame(content, 'services', authenticated, semi, search_query=search_query,
+                  storefront_chrome=storefront_chrome)
 
 def _option_group(group: dict[str, Any]) -> str:
     group_id = int(group['id'])
@@ -1326,7 +1336,8 @@ def _option_group(group: dict[str, Any]) -> str:
     return f'<fieldset class="pub-group" {attrs}><legend>{_e(group["label"])}</legend>{body}</fieldset>'
 
 
-def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | None = None) -> str:
+def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | None = None,
+            storefront_chrome: bool = False) -> str:
     price_label = _money(service['price_cents'])
     warning = ''
     if 'referência dev' in service['name'].casefold():
@@ -1378,10 +1389,12 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         + '<p class="pub-help">A lista fica armazenada nesta aba do navegador. '
         'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
     )
-    return _frame(content, 'services', authenticated, semi)
+    return _frame(content, 'services', authenticated, semi,
+                  storefront_chrome=storefront_chrome)
 
 
-def _cart(authenticated: bool = False, semi: dict | None = None) -> str:
+def _cart(authenticated: bool = False, semi: dict | None = None,
+          storefront_chrome: bool = False) -> str:
     content = (
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
         '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
@@ -1393,7 +1406,8 @@ def _cart(authenticated: bool = False, semi: dict | None = None) -> str:
         '<p class="pub-help">Esta lista é apenas uma referência local. Nenhuma solicitação '
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
     )
-    return _frame(content, 'cart', authenticated, semi)
+    return _frame(content, 'cart', authenticated, semi,
+                  storefront_chrome=storefront_chrome)
 
 
 def _address_defaults(source: dict | None) -> dict:
@@ -1628,7 +1642,8 @@ def _footer_icon(name: str) -> str:
     return (f'<svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>')
 
 
-def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
+def _footer(semi: dict | None = None, *, show_cta: bool = False,
+            authenticated: bool = False) -> str:
     """Site footer; the request call-to-action appears only on Minha conta."""
     service_links = ''.join(
         f'<a href="/servicos">{name}</a>'
@@ -1636,6 +1651,8 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False) -> str:
                      'Alarmes', 'Portas automáticas', 'Interfones'))
     if semi is not None:
         account_link = '<a href="/conta">Minha conta</a>'
+    elif authenticated:
+        account_link = '<a href="/">Painel</a>'
     else:
         account_link = '<a href="/login">Entrar</a><a href="/criar-conta">Criar conta</a>'
     cta = ''
@@ -2894,7 +2911,8 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Termos de uso',
             _terms_page(authenticated=authenticated, semi=semi), session)
     if path == '/carrinho':
-        return handler.pagina('Carrinho', _cart(authenticated, semi), session)
+        return handler.pagina('Carrinho',
+            _cart(authenticated, semi, storefront_chrome=True), session)
     match = _DETAIL_PATH.fullmatch(path)
     if match:
         identifier = int(match.group(1))
@@ -2907,20 +2925,22 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 '<h2>Serviço não encontrado</h2><p>Este serviço não está disponível no catálogo público.</p>'
                 '<a href="/servicos">Voltar ao catálogo</a></section></div>',
                 session, status=404)
-        return handler.pagina('Detalhes do serviço', _detail(service, authenticated, semi), session)
+        return handler.pagina('Detalhes do serviço',
+            _detail(service, authenticated, semi, storefront_chrome=True), session)
     services = public_services(banco)
     if path == '/':
         statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
         return handler.pagina('Início',
             _home(services, authenticated, semi, has_request=bool(statuses),
-                  request_statuses=statuses), session)
+                  request_statuses=statuses, storefront_chrome=True), session)
     if path == '/loja':
         statuses = _public_request_statuses(handler, banco, semi) if not authenticated else []
         return handler.pagina('Loja',
             _home(services, authenticated, semi, has_request=bool(statuses),
-                  request_statuses=statuses), session)
+                  request_statuses=statuses, storefront_chrome=True), session)
     if path == '/servicos':
         search_query = str(parse_qs(urlsplit(handler.path).query).get('q', [''])[0])[:120].strip()
         return handler.pagina('Catálogo de serviços',
-            _services_page(services, authenticated, semi, search_query=search_query), session)
+            _services_page(services, authenticated, semi, search_query=search_query,
+                           storefront_chrome=True), session)
     return handler.erro('Página não encontrada.', 404, None)

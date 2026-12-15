@@ -386,7 +386,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Troca de interfone', body)
         self.assertIn('class="app-side"', body)
         self.assertIn('Client Private Name', body)
-        self.assertNotIn('<nav class="pub-nav"', body)
+        self.assertIn('<nav class="pub-nav"', body)
+        self.assertIn('class="pub-nav-search"', body)
 
         status, _headers, body = self.request('/', token=self.client_token)
         self.assertEqual(200, status)
@@ -409,7 +410,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             self.assertIn('class="app-side"', body)
             self.assertIn('Abra seu chamado.', body)
             self.assertIn('<span>Loja</span>', body)
-            self.assertNotIn('<nav class="pub-nav"', body)
+            self.assertIn('<nav class="pub-nav"', body)
+            self.assertIn('class="pub-nav-search"', body)
+            self.assertIn('class="pub-mobile-tabs"', body)
             nav = body.split('<nav class="side-nav"', 1)[1].split('</nav>', 1)[0]
             self.assertLess(nav.index('href="/loja"'), nav.index('href="/"'))
 
