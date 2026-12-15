@@ -1556,6 +1556,20 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, page = self.request('/categorias/inexistente')
         self.assertEqual(404, status)
 
+    def test_mobile_home_search_sits_under_logo_before_hero(self):
+        status, _headers, body = self.request('/')
+        self.assertEqual(200, status)
+        self.assertIn('class="pub-home-mobile-search"', body)
+        self.assertLess(body.index('<nav class="pub-nav"'),
+                        body.index('class="pub-home-mobile-search"'))
+        self.assertLess(body.index('class="pub-home-mobile-search"'),
+                        body.index('class="pub-hero"'))
+        form = body.split('class="pub-home-mobile-search"', 1)[1].split('</form>', 1)[0]
+        self.assertIn('action="/servicos"', form)
+        self.assertIn('name="q"', form)
+        self.assertIn('aria-label="Buscar serviços"', form)
+        self.assertIn('.pub-home-mobile-search { display: none; }', body)
+
     def test_mobile_family_carousel_markup_and_component(self):
         status, _headers, body = self.request('/')
         self.assertEqual(200, status)

@@ -366,6 +366,7 @@ body.ui-app .public-site :focus-visible {
 .pub-brand svg { display: block; width: 172px; max-width: 100%; height: auto; }
 .pub-nav-search, .pub-page-search { display: flex; align-items: center; flex: 1 1 260px; max-width: 430px; min-height: 39px; margin: 0 auto; padding: 0 12px; border: 1px solid var(--pub-line); border-radius: 9px; background: var(--pub-input); }
 .pub-page-search { display: none; }
+.pub-home-mobile-search { display: none; }
 .pub-nav-search:focus-within, .pub-page-search:focus-within { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
 body.ui-app .public-site .pub-nav-search button,
 body.ui-app .public-site .pub-page-search button { display: grid; place-items: center; flex: 0 0 auto; width: 24px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--pub-muted); cursor: pointer; }
@@ -834,6 +835,27 @@ body.ui-app .public-site .pub-cart-summary h3 { font-size: 15px; }
   .pub-brand { justify-content: center; min-height: 0; padding: 5px 0 0; transform: translateY(5px); }
   .pub-brand svg { width: min(280px, 92vw); }
   .pub-nav-actions, .pub-nav-categories { display: none; }
+  .pub-home-mobile-search {
+    display: flex; align-items: center; width: 100%; min-height: 44px;
+    margin: 0 0 16px; padding: 0 12px; border: 1px solid var(--pub-line);
+    border-radius: 10px; background: var(--pub-input);
+  }
+  .pub-home-mobile-search:focus-within { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
+  body.ui-app .public-site .pub-home-mobile-search button {
+    display: grid; place-items: center; flex: 0 0 auto; width: 24px; height: 32px;
+    min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
+    background: transparent; color: var(--pub-muted); cursor: pointer;
+  }
+  body.ui-app .public-site .pub-home-mobile-search button:hover { color: var(--pub-ink); background: transparent; transform: none; }
+  .pub-home-mobile-search svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body.ui-app .public-site .pub-home-mobile-search input {
+    flex: 1 1 auto; width: 100%; height: 42px; min-height: 0; margin: 0;
+    padding: 0 4px 0 8px; border: 0; border-radius: 0; background: transparent;
+    color: var(--pub-ink); font: 500 13px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
+    box-shadow: none;
+  }
+  body.ui-app .public-site .pub-home-mobile-search input:focus { outline: none; }
+  body.ui-app .public-site .pub-home-mobile-search input::placeholder { color: var(--pub-muted); opacity: .85; }
   .pub-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .pub-benefit { min-height: 86px; gap: 10px; padding: 12px 11px; border-radius: 11px; }
   .pub-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 10px; }
@@ -1378,7 +1400,17 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
             message = (f'Olá, quero acompanhar as OSs de {client_name}'
                        if client_name else 'Olá, quero acompanhar as minhas OSs')
             hero_whatsapp = _whatsapp_url(message)
+    mobile_search = (
+        '<form class="pub-home-mobile-search" method="get" action="/servicos" role="search">'
+        '<button type="submit" aria-label="Buscar serviços">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/>'
+        '<path d="m20 20-3.5-3.5"/></svg></button>'
+        '<input type="search" name="q" placeholder="Buscar serviços" '
+        'aria-label="Buscar serviços" autocomplete="off" maxlength="120">'
+        '</form>'
+    )
     content = (
+        mobile_search +
         '<section class="pub-hero" aria-labelledby="pub-home-title" aria-label="Segurança e automação">'
         '<div class="pub-hero-copy">'
         f'<h1 id="pub-home-title"{status_attr}>{_e(heading)}</h1>'
