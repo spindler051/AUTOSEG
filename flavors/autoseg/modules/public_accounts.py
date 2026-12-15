@@ -129,8 +129,8 @@ def _validate_cpf(value) -> str:
 
 
 def _validate_password(password: str, policy=None) -> str:
-    if not isinstance(password, str) or not password:
-        raise ValueError("Informe uma senha.")
+    if not isinstance(password, str) or len(password) < 4:
+        raise ValueError("A senha precisa ter no mínimo 4 caracteres.")
     if len(password) > 200:
         raise ValueError("Senha muito longa.")
     return password
@@ -345,7 +345,7 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
                     "state": latest["state"], "postal_code": latest["postal_code"],
                 }
         address = _validate_address(candidate, required=False)
-        password_hash = ext.senha_hash(password)
+        password_hash = ext.senha_hash(password, min_length=4)
         user_cur = c.execute(
             """INSERT INTO v9_usuarios
                (nome,cpf,telefone,email,senha_hash,criado_em,cliente_pf_id,

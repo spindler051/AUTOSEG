@@ -4955,7 +4955,7 @@ class PortalPrestador:
                             if live_actor.role != 'admin':
                                 raise PermissionError('Somente administradores podem redefinir a senha do cliente.')
                         if senha_nova or confirmar:
-                            if len(senha_nova)<10:raise ValueError('A senha do cliente deve ter pelo menos 10 caracteres.')
+                            if len(senha_nova)<4:raise ValueError('A senha do cliente deve ter pelo menos 4 caracteres.')
                             if senha_nova!=confirmar:raise ValueError('A confirmação da senha não corresponde.')
                         editar=int(partes[1]) if len(partes)==3 and partes[1].isdigit() else None
                         actor=os_commands._provider_context(banco,s)

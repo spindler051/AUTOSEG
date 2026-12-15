@@ -55,7 +55,7 @@ def change_password(banco, session, data):
             raise ValueError('Senha atual incorreta.')
         if ext.verificar_senha(new_password, account['password_hash']):
             raise ValueError('A nova senha deve ser diferente da senha atual.')
-        hashed = ext.senha_hash(new_password)
+        hashed = ext.senha_hash(new_password, min_length=4)
         c.execute('UPDATE v9_usuarios SET senha_hash=? WHERE id=?',
                   (hashed, user_id))
         c.execute('UPDATE accounts SET password_hash=?,updated_at=?,password_changed_at=? '

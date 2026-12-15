@@ -200,11 +200,11 @@ def cadastrar_usuario(banco,nome,cpf,telefone,senha,email=''):
     if not 3<=len(nome.strip())<=120:raise ValueError('Informe nome completo (3 a 120 caracteres).')
     if not cpf_valido(cpf):raise ValueError('CPF inválido.')
     if not 10<=len(fone)<=13:raise ValueError('Informe telefone válido com DDD.')
-    if len(senha)<10:raise ValueError('A senha deve ter pelo menos 10 caracteres.')
+    if len(senha)<4:raise ValueError('A senha deve ter pelo menos 4 caracteres.')
     with ext.db(banco) as c:
         if c.execute('SELECT 1 FROM v9_usuarios WHERE cpf=?',(cpf,)).fetchone():raise ValueError('CPF já cadastrado. Entre com sua senha.')
         cur=c.execute('INSERT INTO v9_usuarios(nome,cpf,telefone,email,senha_hash,criado_em) VALUES(?,?,?,?,?,?)',
-            (nome.strip(),cpf,fone,str(email).strip()[:180],ext.senha_hash(senha),ext.agora()))
+            (nome.strip(),cpf,fone,str(email).strip()[:180],ext.senha_hash(senha, min_length=4),ext.agora()))
         return cur.lastrowid
 
 def autenticar(banco,cpf,senha):

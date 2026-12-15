@@ -12,15 +12,15 @@ def criar_conta(banco, cpf, senha):
     cpf = cad.digitos(cpf)
     if not cad.cpf_valido(cpf):
         raise ValueError('CPF inválido.')
-    if len(senha) < 10:
-        raise ValueError('A senha deve ter pelo menos 10 caracteres.')
+    if len(senha) < 4:
+        raise ValueError('A senha deve ter pelo menos 4 caracteres.')
     with ext.db(banco) as c:
         c.execute('BEGIN IMMEDIATE')
         if c.execute('SELECT id FROM v9_usuarios WHERE cpf=?',(cpf,)).fetchone():
             raise ValueError('CPF já cadastrado. Entre com sua senha.')
         cur=c.execute('''INSERT INTO v9_usuarios(nome,cpf,telefone,email,senha_hash,criado_em,perfil_completo)
                          VALUES(?,?,?,?,?,?,0)''',
-                      ('Cadastro '+cpf[-4:],cpf,'','',ext.senha_hash(senha),ext.agora()))
+                      ('Cadastro '+cpf[-4:],cpf,'','',ext.senha_hash(senha, min_length=4),ext.agora()))
         return cur.lastrowid
 
 
@@ -218,12 +218,10 @@ def obter_chamado(banco,uid,chamado_id):
 
 def validar_senha_forte(senha):
     senha = str(senha or '')
-    if len(senha) < 10:
-        raise ValueError('A nova senha deve ter pelo menos 10 caracteres.')
+    if len(senha) < 4:
+        raise ValueError('A nova senha deve ter pelo menos 4 caracteres.')
     if len(senha) > 200:
         raise ValueError('A nova senha é longa demais.')
-    if not re.search(r'[A-Za-z]', senha) or not re.search(r'[0-9]', senha):
-        raise ValueError('A nova senha deve conter letras e números.')
     return senha
 
 
@@ -248,7 +246,7 @@ def alterar_senha(banco, uid, senha_atual, nova_senha, confirmar):
             raise ValueError('Senha atual incorreta.')
         if ext.verificar_senha(nova, u['senha_hash']):
             raise ValueError('A nova senha deve ser diferente da senha atual.')
-        novo_hash = ext.senha_hash(nova)
+        novo_hash = ext.senha_hash(nova, min_length=4)
         c.execute('UPDATE v9_usuarios SET senha_hash=? WHERE id=?', (novo_hash, uid))
         try:
             c.execute('''INSERT INTO v9_historico_clientes(cliente_id,origem_id,acao,descricao,autor,criado_em)

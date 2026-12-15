@@ -67,10 +67,10 @@ def definir_senha_cliente(banco,cliente_id,senha=None,*,principal=None):
         from officina.application.work_item_access import require_admin_locked
         require_admin_locked(c, principal)
         senha = senha or secrets.token_urlsafe(16)
-        if len(senha)<10:raise ValueError('A senha deve ter pelo menos 10 caracteres.')
+        if len(senha)<4:raise ValueError('A senha deve ter pelo menos 4 caracteres.')
         cliente=c.execute("SELECT id FROM clientes WHERE id=? AND status!='Inativo'",(cliente_id,)).fetchone()
         if not cliente: raise ValueError('Cliente inexistente ou inativo.')
-        h=ext.senha_hash(senha)
+        h=ext.senha_hash(senha, min_length=4)
         c.execute('''INSERT INTO cliente_acessos(cliente_id,senha_hash,ativo,alterado_em)
                  VALUES(?,?,1,?) ON CONFLICT(cliente_id) DO UPDATE SET
                  senha_hash=excluded.senha_hash,ativo=1,alterado_em=excluded.alterado_em''',

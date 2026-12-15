@@ -779,7 +779,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertLess(account_page.index('class="account-card"'),
                         account_page.index('account-bottom-actions'))
         self.assertIn('placeholder="000.000.000-00"', body)
-        self.assertNotIn('Mínimo 10 caracteres', body)
+        self.assertIn('Mínimo 4 caracteres.', body)
         self.assertIn('pub-link-button', body)
         self.assertNotIn('class="app-side"', body)
         self.assertNotIn('{"Minha conta"', body)
@@ -1011,6 +1011,13 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'senha': 'abc', 'confirmar_senha': 'abc',
             **ADDRESS,
         })
+        self.assertEqual(400, status)
+        self.assertIn('no mínimo 4 caracteres', body)
+        status, _url, body = self._post(opener, '/conta', {
+            'cpf': '111.444.777-35', 'email': 'upgrade@example.test',
+            'senha': 'abcd', 'confirmar_senha': 'abcd',
+            **ADDRESS,
+        })
         self.assertEqual(200, status)
         self.assertIn('class="app-side"', body)
         with sqlite3.connect(self.database) as connection:
@@ -1031,7 +1038,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                                       (row['v9_usuario_id'],)).fetchone()
             self.assertEqual(user['cliente_pf_id'], row['client_id'])
         # Full login works with the new credentials and shows the sidebar.
-        token = self._token('upgrade@example.test', 'abc')
+        token = self._token('upgrade@example.test', 'abcd')
         status, _headers, body = self.request('/', token=token)
         self.assertEqual(200, status)
         self.assertIn('class="app-side"', body)

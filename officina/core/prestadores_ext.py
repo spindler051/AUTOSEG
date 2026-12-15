@@ -190,8 +190,8 @@ def instalar(banco):
                                        WHERE op2.os_id=op.os_id AND op2.ativo=1
                                        ORDER BY op2.atribuido_em DESC,op2.rowid DESC LIMIT 1)''')
 
-def senha_hash(s):
-    if len(s) < 10: raise ValueError('A senha precisa ter no mínimo 10 caracteres.')
+def senha_hash(s, min_length=10):
+    if len(s) < min_length: raise ValueError(f'A senha precisa ter no mínimo {min_length} caracteres.')
     salt = secrets.token_bytes(16)
     dig = hashlib.pbkdf2_hmac('sha256', s.encode(), salt, 250000)
     return 'pbkdf2$250000$'+salt.hex()+'$'+dig.hex()

@@ -62,7 +62,7 @@ def profile(handler, banco, session, error=''):
 def password(handler, banco, session, error=''):
     fields=''.join(_field(label,key,required=True,typ='password') for label,key in (
         ('Senha atual','senha_atual'),
-        ('Nova senha (mínimo 10 caracteres, com letras e números)','nova_senha'),
+        ('Nova senha (mínimo 4 caracteres)','nova_senha'),
         ('Confirmar nova senha','confirmar_senha')))
     return _page(handler,session,'Alterar minha senha',
         '<h2>Segurança da conta</h2><p>Você só pode alterar a senha da própria conta. '
