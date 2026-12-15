@@ -960,6 +960,13 @@ body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:hover { color: v
 body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
 .pub-confirm-dialog .pub-confirm-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
+/* Logged-in storefront: center content in the space beside the sidebar, not in a capped 1600px main. */
+body.ui-app:not(.ui-login):has(.public-site) main { max-width: none; }
+body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer { margin-left: 264px; width: calc(100% - 264px); }
+@media (max-width: 980px) {
+  body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer { margin-left: 0; width: 100%; }
+}
+
 </style>'''
 
 
