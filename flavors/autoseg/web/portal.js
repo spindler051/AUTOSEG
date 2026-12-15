@@ -2410,6 +2410,36 @@ body.ui-app .finance-item .good{color:#d9ffe9;background:rgba(124,199,162,.14);b
     }
   }
 
+  document.querySelectorAll('button[data-remover-foto]').forEach(botao => {
+    botao.addEventListener('click', async () => {
+      const card = botao.closest('.foto-rascunho');
+      const form = botao.closest('form');
+      if (!card || !form) return;
+      if (botao.dataset.confirm && !window.confirm(botao.dataset.confirm)) return;
+      const corpo = new FormData();
+      const csrf = form.querySelector('input[name="csrf"]')?.value || '';
+      if (csrf) corpo.append('csrf', csrf);
+      botao.disabled = true;
+      try {
+        const resposta = await fetch(botao.dataset.removerFoto, {
+          method: 'POST', body: corpo, credentials: 'same-origin',
+          headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+        });
+        let dados = {};
+        try { dados = await resposta.json(); } catch (_erro) {}
+        if (!resposta.ok || !dados.ok) {
+          throw new Error(dados.error || 'Não foi possível remover a foto.');
+        }
+        card.remove();
+        const statusFotos = document.getElementById('fotos-auto-status');
+        if (statusFotos) statusFotos.textContent = 'Foto removida.';
+      } catch (erro) {
+        botao.disabled = false;
+        window.alert(erro.message || 'Não foi possível remover a foto.');
+      }
+    });
+  });
+
   document.querySelectorAll('button[data-mover]').forEach(botao => {
     botao.addEventListener('click', async () => {
       const card = botao.closest('.foto-rascunho');

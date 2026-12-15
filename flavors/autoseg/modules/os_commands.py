@@ -341,6 +341,9 @@ def _write_remove_attachment(banco, principal, os_id, data, *, ui, session, path
             outbox.restore_quarantine(ext.ANEXOS,key)
     if key: outbox.publish_file(banco,key)
     elif removed_path.parent==Path(ext.ANEXOS).resolve(): removed_path.unlink(missing_ok=True)
+    if quer_json:
+        return ui.send_bytes(json.dumps({'ok':True,'anexo_id':aid}).encode(),
+                             'application/json; charset=utf-8')
     return ui.redir(url_os(banco,os_id))
 
 

@@ -2870,7 +2870,7 @@ class PortalPrestador:
                                     +f'<button class="secondary" type="button" data-mover="{url_os(banco, oid)}/anexo/{a["id"]}/mover" data-direcao="up" title="Mover para cima">↑</button>'
                                     +f'<button class="secondary" type="button" data-mover="{url_os(banco, oid)}/anexo/{a["id"]}/mover" data-direcao="down" title="Mover para baixo">↓</button>'
                                     +f'<button class="secondary" type="button" data-girar="{url_os(banco, oid)}/anexo/{a["id"]}/girar" title="Girar 90°">Girar 90°</button>'
-                                    +f'<button class="danger" type="submit" formaction="{url_os(banco, oid)}/anexo/{a["id"]}/remover" formnovalidate data-confirm="Remover esta foto da OS?">Remover foto</button>')
+                                    +f'<button class="danger" type="button" data-remover-foto="{url_os(banco, oid)}/anexo/{a["id"]}/remover" data-confirm="Remover esta foto da OS?">Remover foto</button>')
                             else:
                                 corpo+='<p><b>Legenda:</b> '+(legenda or 'Sem legenda')+'</p>'
                             corpo+='</div></div>'
