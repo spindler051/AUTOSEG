@@ -962,6 +962,7 @@ body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:focus-visible { 
 
 /* Logged-in storefront: keep content centered in the viewport instead of shifting right by the sidebar. */
 body.ui-app:not(.ui-login):has(.public-site) main { max-width: none; }
+body.ui-app:not(.ui-login):has(.public-site) main > h1 { display: none; }
 body.ui-app:not(.ui-login):has(.public-site) .public-site {
   margin-left: max(0px, calc(50vw - 884px));
   margin-right: 0;
