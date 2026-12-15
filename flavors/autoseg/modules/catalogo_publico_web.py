@@ -960,25 +960,31 @@ body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:hover { color: v
 body.ui-app .public-site .pub-confirm-dialog .pub-confirm-close:focus-visible { outline: 2px solid var(--u-accent); outline-offset: 1px; }
 .pub-confirm-dialog .pub-confirm-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-/* Logged-in storefront: keep content centered in the viewport instead of shifting right by the sidebar. */
-body.ui-app:not(.ui-login):has(.public-site) main { max-width: none; }
+/* Logged-in storefront: same top spacing as the public site, centered against the viewport, full-bleed footer. */
+body.ui-app:not(.ui-login):has(.public-site) main {
+  --loja-pad: 40px;
+  max-width: none;
+  padding: 0 var(--loja-pad);
+}
 body.ui-app:not(.ui-login):has(.public-site) main > h1 { display: none; }
 body.ui-app:not(.ui-login):has(.public-site) .public-site {
-  margin-left: max(0px, calc(50vw - 884px));
+  margin-left: max(0px, calc(50vw - 844px - var(--loja-pad)));
   margin-right: 0;
 }
 body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer {
-  margin-left: 0;
-  width: 100%;
+  width: calc(100% + 2 * var(--loja-pad));
+  margin: 64px calc(-1 * var(--loja-pad)) 0;
 }
 body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer .pub-footer-wrap {
-  width: min(1160px, 100%);
-  margin-left: max(0px, calc(50vw - 884px));
+  width: min(1160px, calc(100% - 2 * var(--loja-pad)));
+  margin-left: max(var(--loja-pad), calc(50vw - 844px));
   margin-right: 0;
 }
 @media (max-width: 980px) {
-  body.ui-app:not(.ui-login):has(.public-site) .public-site { margin-left: 0; margin-right: auto; }
-  body.ui-app:not(.ui-login):has(.public-site) footer.pub-footer .pub-footer-wrap { margin-inline: auto; }
+  body.ui-app:not(.ui-login):has(.public-site) main { --loja-pad: 20px; }
+}
+@media (max-width: 620px) {
+  body.ui-app:not(.ui-login):has(.public-site) main { --loja-pad: 14px; }
 }
 
 </style>'''
