@@ -39,7 +39,11 @@ def _flat(im: Image.Image, size: int, target: Path) -> None:
     canvas.convert('RGB').save(target, 'PNG', optimize=True)
 
 
-def _maskable(im: Image.Image, size: int, target: Path) -> None:
+def _maskable(im: Image.Image, size: int, target: Path, *,
+              full_bleed: bool = False) -> None:
+    if full_bleed:
+        _flat(im, size, target)
+        return
     pad = size // 8
     inner = im.convert('RGBA').resize((size - pad * 2, size - pad * 2),
                                       Image.Resampling.LANCZOS)
@@ -48,12 +52,13 @@ def _maskable(im: Image.Image, size: int, target: Path) -> None:
     canvas.convert('RGB').save(target, 'PNG', optimize=True)
 
 
-def _pwa(im: Image.Image, output: Path) -> None:
+def _pwa(im: Image.Image, output: Path, *, full_bleed_maskable: bool = False) -> None:
     _save(im, 192, output / 'icon-192.png')
     _save(im, 512, output / 'icon-512.png')
     _flat(im, 180, output / 'apple-touch-icon.png')
     _save(im, 32, output / 'favicon-32x32.png')
-    _maskable(im, 512, output / 'icon-maskable-512.png')
+    _maskable(im, 512, output / 'icon-maskable-512.png',
+              full_bleed=full_bleed_maskable)
     im.convert('RGBA').save(output / 'favicon.ico', format='ICO',
                             sizes=[(16, 16), (32, 32), (48, 48)])
 
@@ -73,8 +78,13 @@ def build(source: Path, output: Path) -> None:
             canonical = 'icone.png' if prefix == 'autoseg' else 'icone_devel.png'
             _save(im, 256, output / canonical)
 
-    with Image.open(source / 'autoseg.png') as im:
-        _pwa(im, output)
+    banner = source / 'autoseg-banner.png'
+    if banner.is_file():
+        with Image.open(banner) as im:
+            _pwa(im, output, full_bleed_maskable=True)
+    else:
+        with Image.open(source / 'autoseg.png') as im:
+            _pwa(im, output)
 
     logo_candidates = (source / 'logo.png', output / 'logo.png')
     logo = next((path for path in logo_candidates if path.is_file()), None)

@@ -6,8 +6,8 @@
 | `icone_devel.png` | same, for DEV (`AUTOSEG_DEV=1`) |
 | `logo.png` | horizontal logo, used in PDFs and the portal header |
 | `icone-readme.png` | 256×256 optimized icon for the README; not used by the app |
-| `icon-192.png` / `icon-512.png` | Android/PWA manifest icons |
-| `icon-maskable-512.png` | Android adaptive/maskable icon |
+| `icon-192.png` / `icon-512.png` | Android/PWA manifest icons (from `autoseg-banner.png`, full-bleed) |
+| `icon-maskable-512.png` | Android adaptive/maskable icon (full-bleed banner, no extra zoom-out padding) |
 | `apple-touch-icon.png` | iOS home-screen icon (180×180, opaque) |
 | `favicon-32x32.png` / `favicon.ico` | browser tab favicons |
 
@@ -25,9 +25,13 @@ The current icon is **hand-made in Blender**, re-exported as
 2048×2048 PNG on 2026-11-15. It replaces the previous hand-made render and the
 earlier AI-generated icon, which were rejected on visual grounds.
 
-The square banners exported in the same session are design assets, not this
-horizontal `logo.png`; they stay outside the repository until a layout uses
-them.
+The square banner (`autoseg-banner.png`) is used for the PWA/Android home-screen
+assets (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`,
+`apple-touch-icon.png`, `favicon-32x32.png`, `favicon.ico`). It is full-bleed so
+Android's adaptive/circular icon masks crop it cleanly without shrinking the
+logo further. The banner source stays outside the repository; only the
+generated bounded PNG/ICO assets are committed. The canonical `icone.png` /
+`logo.png` art used by the portal and PDFs remains separate.
 
 The Blender source is **intentionally not versioned**: `.blend`/`.blend1` are in
 `.gitignore` because the file is large and binary. Keep the project with the
