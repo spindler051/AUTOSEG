@@ -624,7 +624,7 @@ def remover_anexo(banco, os_id, anexo_id, pid=None, ator='Prestador', *, connect
 
 def thumb_imagem(caminho):
     """Gera/retorna um JPEG pequeno para a listagem do portal."""
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageOps, ImageFile
     p=Path(caminho)
     if not p.is_file():
         raise ValueError('Arquivo da foto não encontrado.')
@@ -633,10 +633,15 @@ def thumb_imagem(caminho):
     pasta.mkdir(parents=True,exist_ok=True)
     destino=pasta/f'{chave}.jpg'
     if not destino.is_file():
-        with Image.open(p) as original:
-            imagem=ImageOps.exif_transpose(original)
-            imagem.thumbnail((560,560))
-            imagem.convert('RGB').save(destino,'JPEG',quality=78,optimize=True)
+        old_truncated = ImageFile.LOAD_TRUNCATED_IMAGES
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
+        try:
+            with Image.open(p) as original:
+                imagem=ImageOps.exif_transpose(original)
+                imagem.thumbnail((560,560))
+                imagem.convert('RGB').save(destino,'JPEG',quality=78,optimize=True)
+        finally:
+            ImageFile.LOAD_TRUNCATED_IMAGES = old_truncated
     return destino.read_bytes()
 
 
