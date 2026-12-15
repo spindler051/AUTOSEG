@@ -674,11 +674,30 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             'telefone': '51988887777',
             **ADDRESS,
         }
-        status, headers, body = self.request('/pedido/novo', method='POST', data=data)
+        opener, _cookies = self._opener()
+        status, _url, body = self._post(opener, '/pedido/novo', data)
         self.assertEqual(200, status)
         protocol = re.search(r'OS-[0-9A-Za-z-]+', body).group(0)
-        status, _headers, body = self.request(f'/acompanhar?os={protocol}')
-        self.assertEqual(200, status)
+        # Unsigned OS cookie / public OS number is never an authorization token.
+        forged = urllib.request.Request(
+            self.base + f'/acompanhar?os={protocol}',
+            headers={'Cookie': f'autoseg_public_os={protocol}'})
+        try:
+            urllib.request.urlopen(forged, timeout=20)
+            self.fail('forged OS cookie must not read tracking details')
+        except urllib.error.HTTPError as error:
+            self.assertEqual(404, error.code)
+            forged_body = error.read().decode('utf-8', 'replace')
+        self.assertIn('Chamado não encontrado.', forged_body)
+        self.assertNotIn('Cerca elétrica com estouro de tensão.', forged_body)
+        receipt_forged = urllib.request.Request(
+            self.base + f'/pedido/recebido?os={protocol}',
+            headers={'Cookie': f'autoseg_public_os={protocol}'})
+        with urllib.request.urlopen(receipt_forged, timeout=20) as response:
+            set_cookies = response.headers.get_all('Set-Cookie') or []
+        self.assertFalse(any('autoseg_public_account=' in value for value in set_cookies))
+        with opener.open(self.base + f'/acompanhar?os={protocol}', timeout=20) as response:
+            body = response.read().decode('utf-8', 'replace')
         self.assertIn(protocol, body)
         self.assertIn('Aberta', body)
         self.assertRegex(body, r'OS-[0-9A-Za-z-]+')
@@ -699,8 +718,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                    (os_id, situacao, motivo, relatorio, ator, prestador_id, encerrado_em)
                    VALUES (?, 'Pendente', '', 'Diagnóstico técnico: cabo rompido.', 'Prestador', 1, '2026-12-14')""",
                 (os_row['id'],))
-        status, _headers, body = self.request(f'/acompanhar?os={protocol}')
-        self.assertEqual(200, status)
+        with opener.open(self.base + f'/acompanhar?os={protocol}', timeout=20) as response:
+            body = response.read().decode('utf-8', 'replace')
         self.assertIn('Atendimento', body)
         self.assertIn('Relatório técnico', body)
         self.assertIn('Diagnóstico técnico: cabo rompido.', body)

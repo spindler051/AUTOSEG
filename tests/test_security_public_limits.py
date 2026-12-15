@@ -52,6 +52,12 @@ class PublicRequestBudgetTest(unittest.TestCase):
             with urllib.request.urlopen(url, timeout=5) as response:
                 self.assertEqual(response.status, 200)
 
+    def test_tracking_report_and_photo_subroutes_use_public_read_budget(self):
+        from officina.application.public_limits import category
+        self.assertEqual(category('GET', '/acompanhar/relatorio?os=OS-0001'), 'read')
+        self.assertEqual(category('GET', '/acompanhar/foto/7?os=OS-0001&thumb=1'), 'read')
+        self.assertEqual(category('GET', '/acompanhar?os=OS-0001'), 'read')
+
     def test_invalid_ip_cannot_bypass_default_budget(self):
         now=[0.]
         budget=PublicBudget(clock=lambda: now[0], limits={'public': 1})

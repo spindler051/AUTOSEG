@@ -1123,34 +1123,39 @@ def _frame(content: str, active: str, authenticated: bool,
     return _STYLE + '<div class="public-site">' + nav + content + '</div>' + footer + _script()
 
 
+def _session_client_id(banco: str, session) -> int | None:
+    if session is None or isinstance(session, dict):
+        return None
+    for obj in (getattr(session, 'identity', None),
+                getattr(session, 'membership', None),
+                getattr(session, 'principal', None)):
+        cid = getattr(obj, 'client_id', None)
+        if cid:
+            return int(cid)
+    account_id = getattr(session, 'account_id', None)
+    if account_id is not None:
+        try:
+            from flavors.autoseg.modules import accounts
+            ident = accounts.identity_for_account(banco, int(account_id))
+            if ident is not None and ident.client_id:
+                return int(ident.client_id)
+        except Exception:
+            pass
+    return None
+
+
 def _public_request_statuses(handler, banco: str, semi: dict | None) -> list[dict[str, str]]:
+    if semi is None:
+        return []
     try:
         with ext.db(banco) as connection:
-            if semi is not None:
-                rows = connection.execute(
-                    """SELECT os.numero_os, os.status, r.contact_name
-                         FROM public_service_request_links l
-                         JOIN public_service_requests r ON r.id=l.request_id
-                         JOIN ordens_servico os ON os.id=l.os_id
-                        WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
-                    (int(semi['client_id']),)).fetchall()
-            else:
-                cookie = handler.headers.get('Cookie', '')
-                os_number = ''
-                for part in cookie.split(';'):
-                    key, _, value = part.strip().partition('=')
-                    if key == 'autoseg_public_os' and value.strip():
-                        os_number = value.strip()[:40]
-                        break
-                if not os_number:
-                    return []
-                rows = connection.execute(
-                    """SELECT os.numero_os, os.status, r.contact_name
-                         FROM ordens_servico os
-                         JOIN public_service_request_links l ON l.os_id=os.id
-                         JOIN public_service_requests r ON r.id=l.request_id
-                        WHERE os.numero_os=? LIMIT 1""",
-                    (os_number,)).fetchall()
+            rows = connection.execute(
+                """SELECT os.numero_os, os.status, r.contact_name
+                     FROM public_service_request_links l
+                     JOIN public_service_requests r ON r.id=l.request_id
+                     JOIN ordens_servico os ON os.id=l.os_id
+                    WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
+                (int(semi['client_id']),)).fetchall()
         return [{'number': str(row['numero_os']), 'status': str(row['status'] or ''),
                  'contact_name': str(row['contact_name'] or '')}
                 for row in rows if row['numero_os']]
@@ -2766,25 +2771,6 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                     WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
         if row is None:
             return handler.erro('Solicitação não encontrada.', 404, session)
-        if semi is None and not authenticated:
-            request_cookie_value = None
-            for part in handler.headers.get('Cookie', '').split(';'):
-                key, _, value = part.strip().partition('=')
-                if key == 'autoseg_public_os':
-                    request_cookie_value = value.strip()
-                    break
-            if request_cookie_value == numero_os:
-                try:
-                    _account, account_token = public_accounts.resume_semi(
-                        banco, client_id=int(row['client_id']))
-                except ValueError:
-                    pass
-                else:
-                    return handler.redir(
-                        '/pedido/recebido?os=' + quote(numero_os),
-                        public_accounts.set_cookie(
-                            account_token,
-                            public_accounts.secure_request(handler.headers)))
         return handler.pagina('Solicitação recebida', _receipt_page(
             str(row['numero_os']), str(row['status']), authenticated, semi), session)
     if path == '/acompanhar':
@@ -2794,70 +2780,61 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                 _status_page(authenticated=authenticated,
                              error='Chamado não encontrado.', semi=semi),
                 session, status=404)
-        if semi is not None:
+        query = track_query
+        wanted_os = str(query.get('os', [''])[0])[:40]
+        owner_client_id = (int(semi['client_id']) if semi is not None
+                           else _session_client_id(banco, session))
+        if owner_client_id is not None:
             with ext.db(banco) as connection:
                 rows = connection.execute(
                     """SELECT os.numero_os, os.status
                          FROM public_service_request_links l
                          JOIN ordens_servico os ON os.id=l.os_id
                         WHERE l.client_id=? ORDER BY os.id DESC LIMIT 20""",
-                    (int(semi['client_id']),)).fetchall()
+                    (owner_client_id,)).fetchall()
             os_list = [{'numero_os': str(row['numero_os']), 'status': str(row['status'] or '')}
                        for row in rows]
             if not os_list:
+                if wanted_os:
+                    return handler.pagina('Acompanhar chamado',
+                        _status_page(authenticated=authenticated,
+                                     error='Chamado não encontrado.', semi=semi),
+                        session, status=404)
                 return handler.pagina('Acompanhar chamado',
                     _status_page(authenticated=authenticated, semi=semi), session)
-            wanted_os = str(track_query.get('os', [''])[0])[:40]
             selected = next((row for row in os_list if row['numero_os'] == wanted_os),
-                            os_list[0])
+                            None)
+            if selected is None:
+                if wanted_os:
+                    return handler.pagina('Acompanhar chamado',
+                        _status_page(authenticated=authenticated,
+                                     error='Chamado não encontrado.', semi=semi),
+                        session, status=404)
+                selected = os_list[0]
             numero_os = selected['numero_os']
             return handler.pagina('Acompanhar chamado', _status_page(
                 numero_os=numero_os, status=selected['status'],
                 authenticated=authenticated, semi=semi,
                 details=_public_os_details(banco, numero_os), os_list=os_list), session)
-        query = track_query
-        numero_os = str(query.get('os', [''])[0])[:40]
-        if not numero_os:
-            cookie = handler.headers.get('Cookie', '')
-            for part in cookie.split(';'):
-                key, _, value = part.strip().partition('=')
-                if key == 'autoseg_public_os':
-                    numero_os = value[:40]
-                    break
-        if not numero_os:
-            return handler.pagina('Acompanhar chamado',
-                _status_page(authenticated=authenticated, semi=semi), session)
-        with ext.db(banco) as connection:
-            row = connection.execute(
-                """SELECT os.numero_os, os.status
-                     FROM ordens_servico os
-                     JOIN public_service_request_links l ON l.os_id=os.id
-                    WHERE os.numero_os=? LIMIT 1""", (numero_os,)).fetchone()
-        if row is None:
+        if wanted_os:
             return handler.pagina('Acompanhar chamado',
                 _status_page(authenticated=authenticated,
                              error='Chamado não encontrado.', semi=semi),
                 session, status=404)
-        numero_os = str(row['numero_os'])
-        return handler.pagina('Acompanhar chamado', _status_page(
-            numero_os=numero_os, status=str(row['status']),
-            authenticated=authenticated, semi=semi,
-            details=_public_os_details(banco, numero_os)), session)
+        return handler.pagina('Acompanhar chamado',
+            _status_page(authenticated=authenticated, semi=semi), session)
     def _public_os_allowed(numero_os: str) -> bool:
-        if semi is not None:
-            with ext.db(banco) as connection:
-                row = connection.execute(
-                    """SELECT 1 FROM public_service_request_links l
-                         JOIN ordens_servico os ON os.id=l.os_id
-                        WHERE l.client_id=? AND os.numero_os=? LIMIT 1""",
-                    (int(semi['client_id']), numero_os)).fetchone()
-            return row is not None
-        cookie = handler.headers.get('Cookie', '')
-        for part in cookie.split(';'):
-            key, _, value = part.strip().partition('=')
-            if key == 'autoseg_public_os':
-                return value.strip() == numero_os
-        return False
+        owner_client_id = (int(semi['client_id']) if semi is not None
+                           else _session_client_id(banco, session))
+        if owner_client_id is None:
+            return False
+        with ext.db(banco) as connection:
+            row = connection.execute(
+                """SELECT 1 FROM public_service_request_links l
+                     JOIN ordens_servico os ON os.id=l.os_id
+                    WHERE l.client_id=? AND os.numero_os=? LIMIT 1""",
+                (owner_client_id, numero_os)).fetchone()
+        return row is not None
 
     if path == '/acompanhar/relatorio':
         os_number = parse_qs(urlsplit(handler.path).query).get('os', [''])[0][:40]

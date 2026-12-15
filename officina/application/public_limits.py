@@ -56,7 +56,8 @@ def category(method: str, path: str) -> str | None:
         return 'login' if clean != '/solicitar' else 'public'
     if (clean.startswith('/api/v1/') or clean == '/api/v1'
             or clean.startswith('/api/cep/') or clean.startswith('/api/localizacao/')
-            or clean in ('/pj-publicas', '/solicitar', '/login', '/', '/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar', '/conta', '/criar-conta')):
+            or clean in ('/pj-publicas', '/solicitar', '/login', '/', '/loja', '/pedido/novo', '/pedido/recebido', '/acompanhar', '/acompanhar/relatorio', '/conta', '/criar-conta')
+            or clean.startswith('/acompanhar/foto/')):
         return 'read' if method in ('GET', 'HEAD', 'OPTIONS') else 'public'
     return None
 
