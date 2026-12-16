@@ -345,6 +345,31 @@ body.ui-app .option-row-form:has(>.tag):focus-within,body.ui-app .option-row-for
   body.ui-app .option-row-form>button,body.ui-app .option-row-form>.tag{grid-column:span 3}
   body.ui-app #opcoes-variantes>form>button,body.ui-app .option-group>summary+form>button{grid-column:1/-1!important}
 }
+
+@container (min-width:861px){
+  body.ui-app #opcoes-variantes{gap:12px}
+  body.ui-app #opcoes-variantes>form,body.ui-app .option-group>summary+form{grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) auto auto 76px auto auto;gap:0 12px;padding:12px 16px;align-items:end}
+  body.ui-app #opcoes-variantes>form{padding:12px 16px}
+  body.ui-app .option-group>summary+form{margin:12px 16px 0;padding:0 0 12px}
+  body.ui-app #opcoes-variantes>form>*,body.ui-app .option-group>summary+form>*{grid-column:auto!important;grid-row:1/3!important}
+  body.ui-app #opcoes-variantes>form>label[for],body.ui-app .option-group>summary+form>label[for]{grid-column:2!important;grid-row:1!important;margin-block-end:4px}
+  body.ui-app #opcoes-variantes>form>select,body.ui-app .option-group>summary+form>select{grid-column:2!important;grid-row:2!important}
+  body.ui-app #opcoes-variantes>form>label:has(>input[type=checkbox]),body.ui-app .option-group>summary+form>label:has(>input[type=checkbox]){white-space:nowrap}
+  body.ui-app #opcoes-variantes :is(input,select){min-height:36px;padding-block:4px}
+  body.ui-app #opcoes-variantes button{min-height:36px;padding-inline:14px;white-space:nowrap}
+  body.ui-app #opcoes-variantes label:has(>input[type=checkbox]){min-height:36px}
+  body.ui-app .option-group>summary+form{grid-template-columns:minmax(0,2fr) minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.3fr) 76px auto auto}
+  body.ui-app .option-group>summary+form>label:has(>input[type=checkbox]){white-space:normal;line-height:1.25}
+  body.ui-app .option-group>summary{min-height:40px;padding-block:8px}
+  body.ui-app .option-group>.option-list{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 84px auto auto;gap:6px 10px;margin:12px 16px 0}
+  body.ui-app .option-list>.option-row-form{grid-column:1/-1;grid-template-columns:subgrid;padding:0;border:0;border-radius:0;background:none}
+  body.ui-app .option-list>.option-row-form:not(:first-child)>label{font-size:0;gap:0}
+  body.ui-app .option-list>.option-row-form:not(:first-child)>label>input:not([type=checkbox]){font-size:14px}
+  body.ui-app .option-list>.option-row-form:not(:first-child)>label:has(>input[type=checkbox]){font-size:0}
+  body.ui-app .option-group>form.option-row-form{margin:10px 16px 12px;padding:8px 10px;grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 84px auto}
+  body.ui-app .option-row-form button,body.ui-app .option-row-form .tag{min-height:36px}
+}
+@media (pointer:coarse){body.ui-app #opcoes-variantes :is(input,select,button){min-height:48px}}
 body.ui-app .composicao-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:8px 0 0;color:var(--u-muted);font:400 12px/1.5 var(--u-mono)}
 body.ui-app .composicao-preview span{min-width:0}
 body.ui-app .composicao-preview b{color:var(--u-text-2);font-weight:400}
