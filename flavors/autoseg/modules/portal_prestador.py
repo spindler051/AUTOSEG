@@ -286,6 +286,65 @@ body.ui-app .material-row label{margin:0 0 4px}
 body.ui-app .material-row input{min-height:36px}
 body.ui-app .material-row button{min-height:36px;padding:0 12px}
 body.ui-app .material-row select{min-height:36px}
+/* service options and variants */
+body.ui-app #opcoes-variantes{container-type:inline-size;display:flex;flex-direction:column;gap:16px}
+body.ui-app #opcoes-variantes label{margin:0}
+body.ui-app #opcoes-variantes label:not(:has(>input[type=checkbox])):not([for]){display:grid;align-content:end;gap:4px}
+body.ui-app #opcoes-variantes label:has(>input[type=checkbox]){align-self:end;min-height:40px;gap:8px;color:var(--u-text);font-size:13px}
+body.ui-app #opcoes-variantes label[for]{align-self:end;margin-block-end:-8px}
+body.ui-app #opcoes-variantes button{min-width:0;white-space:normal;text-align:center}
+@media (pointer:coarse){body.ui-app #opcoes-variantes :is(input,select,button){min-height:48px;font-size:16px}body.ui-app #opcoes-variantes label:has(>input[type=checkbox]){min-height:48px}}
+
+body.ui-app #opcoes-variantes>form,body.ui-app .option-group>summary+form{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:end}
+body.ui-app #opcoes-variantes>form{padding:16px;border:1px dashed var(--u-line-2);border-radius:14px}
+body.ui-app #opcoes-variantes>form>label:not([for]):not(:has(>input[type=checkbox])):first-of-type{grid-column:1/7;grid-row:1/3}
+body.ui-app #opcoes-variantes>form>label[for],body.ui-app .option-group>summary+form>label[for]{grid-column:7/-1;grid-row:1}
+body.ui-app #opcoes-variantes>form>select,body.ui-app .option-group>summary+form>select{grid-column:7/-1;grid-row:2}
+body.ui-app .option-group>summary+form>label:first-of-type{grid-column:1/7;grid-row:1/3}
+body.ui-app #opcoes-variantes>form>label:has(>input[name=required]),body.ui-app .option-group>summary+form>label:has(>input[name=required]){grid-column:span 4}
+body.ui-app #opcoes-variantes>form>label:has(>input[name=force_quote]),body.ui-app .option-group>summary+form>label:has(>input[name=force_quote]){grid-column:span 5}
+body.ui-app #opcoes-variantes>form>label:has(>input[name=sort_order]),body.ui-app .option-group>summary+form>label:has(>input[name=sort_order]){grid-column:span 3}
+body.ui-app #opcoes-variantes>form>button,body.ui-app .option-group>summary+form>button{grid-column:span 3}
+
+body.ui-app .option-group{border:1px solid var(--u-line);border-radius:14px;background:var(--u-card-2);overflow:clip}
+body.ui-app .option-group>summary{display:flex;align-items:center;gap:.6ch;min-height:48px;padding:12px 16px;list-style:none;color:var(--u-text);font:500 14px/1.35 var(--u-font);cursor:pointer}
+body.ui-app .option-group>summary::-webkit-details-marker{display:none}
+body.ui-app .option-group>summary::before{content:"";flex:0 0 1em;inline-size:1em;block-size:1em;background:currentColor;rotate:-90deg;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center/contain}
+body.ui-app .option-group>summary:dir(rtl)::before{rotate:90deg}
+body.ui-app .option-group[open]>summary::before{rotate:0deg}
+body.ui-app .option-group>summary:hover{background:var(--u-raised)}
+body.ui-app .option-group>summary:focus-visible{outline:2px solid var(--u-accent);outline-offset:-2px}
+body.ui-app .option-group[open]>summary{border-block-end:1px solid var(--u-line)}
+@media (prefers-reduced-motion:no-preference){body.ui-app .option-group>summary::before{transition:rotate .2s var(--u-ease)}}
+body.ui-app .option-group>summary+form{margin:16px 16px 0;padding-block-end:16px;border-block-end:1px solid var(--u-line)}
+body.ui-app .option-group>.option-list{display:flex;flex-direction:column;gap:8px;margin:16px 16px 0}
+body.ui-app .option-group>form.option-row-form{margin:12px 16px 16px;border-style:dashed}
+
+body.ui-app .option-row-form{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 88px auto auto;gap:10px;align-items:end;padding:12px;border:1px solid var(--u-line);border-radius:10px;background:var(--u-card)}
+body.ui-app .option-row-form button,body.ui-app .option-row-form .tag{min-height:40px}
+body.ui-app .option-row-form .tag{align-self:end;padding-inline:4px}
+body.ui-app .option-row-form:has(>.tag){opacity:.65}
+body.ui-app .option-row-form:has(>.tag):focus-within,body.ui-app .option-row-form:has(>.tag):hover{opacity:1}
+
+@container (max-width:760px){
+  body.ui-app #opcoes-variantes>form,body.ui-app .option-group>summary+form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.ui-app #opcoes-variantes>form>*,body.ui-app .option-group>summary+form>*{grid-column:1/-1!important;grid-row:auto!important}
+  body.ui-app #opcoes-variantes>form>label:has(>input[name=sort_order]),body.ui-app .option-group>summary+form>label:has(>input[name=sort_order]){grid-column:1/2!important}
+  body.ui-app #opcoes-variantes>form>button,body.ui-app .option-group>summary+form>button{grid-column:auto!important}
+}
+@container (max-width:900px){
+  body.ui-app .option-row-form{grid-template-columns:repeat(6,minmax(0,1fr))}
+  body.ui-app .option-row-form>label:not(:has(>input[type=checkbox])):first-of-type{grid-column:1/-1}
+  body.ui-app .option-row-form>label:not(:has(>input[type=checkbox])):nth-of-type(2){grid-column:span 3}
+  body.ui-app .option-row-form>label:has(>input[type=checkbox]){grid-column:span 3}
+  body.ui-app .option-row-form>label:has(>input[name=sort_order]){grid-column:span 2}
+  body.ui-app .option-row-form>button,body.ui-app .option-row-form>.tag{grid-column:span 2}
+}
+@container (max-width:480px){
+  body.ui-app .option-row-form>label:has(>input[name=sort_order]){grid-column:1/-1}
+  body.ui-app .option-row-form>button,body.ui-app .option-row-form>.tag{grid-column:span 3}
+  body.ui-app #opcoes-variantes>form>button,body.ui-app .option-group>summary+form>button{grid-column:1/-1!important}
+}
 body.ui-app .composicao-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:8px 0 0;color:var(--u-muted);font:400 12px/1.5 var(--u-mono)}
 body.ui-app .composicao-preview span{min-width:0}
 body.ui-app .composicao-preview b{color:var(--u-text-2);font-weight:400}
@@ -744,9 +803,10 @@ def textarea(caption,name,value='',rows=4,required=False):
     return f'<label for="c_{esc(name)}">{esc(caption)}</label><textarea id="c_{esc(name)}" name="{esc(name)}" rows="{int(rows)}" {"required" if required else ""}>{esc(value)}</textarea>'
 
 
-def select(caption,name,items,value='',required=False):
+def select(caption,name,items,value='',required=False,uid=''):
+    sid=esc(uid) if uid else f'c_{esc(name)}'
     opts=''.join(f'<option value="{esc(k)}" {"selected" if str(value)==str(k) else ""}>{esc(v)}</option>' for k,v in items)
-    return f'<label for="c_{esc(name)}">{esc(caption)}</label><select id="c_{esc(name)}" name="{esc(name)}" {"required" if required else ""}>{opts}</select>'
+    return f'<label for="{sid}">{esc(caption)}</label><select id="{sid}" name="{esc(name)}" {"required" if required else ""}>{opts}</select>'
 
 
 def botao(txt,href,kind=''):
@@ -1714,7 +1774,7 @@ class PortalPrestador:
                             f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/salvar">'
                             + self.hidden(s)
                             + f'<label>Nome do grupo<input name="label" maxlength="120" required value="{esc(grupo["label"])}"></label>'
-                            + select('Tipo do grupo', 'kind', kind_opcoes, str(grupo['kind'] or 'unica'))
+                            + select('Tipo do grupo', 'kind', kind_opcoes, str(grupo['kind'] or 'unica'), uid=f'c_kind_{gid}')
                             + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto"'
                             + (' checked' if grupo['required'] else '')
                             + '> Seleção obrigatória</label>'
@@ -1764,7 +1824,7 @@ class PortalPrestador:
                         f'<form method="post" action="/servicos/{identificador}/opcoes/nova">'
                         + self.hidden(s)
                         + '<label>Novo grupo de opções<input name="label" maxlength="120" required placeholder="Ex.: Modelo da caixa"></label>'
-                        + select('Tipo do grupo', 'kind', kind_opcoes, 'unica')
+                        + select('Tipo do grupo', 'kind', kind_opcoes, 'unica', uid='c_kind_novo')
                         + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto" checked> Seleção obrigatória</label>'
                         + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="force_quote" value="1" style="width:auto"> Forçar orçamento</label>'
                         + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
