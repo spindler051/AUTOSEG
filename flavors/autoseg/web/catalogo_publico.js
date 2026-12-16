@@ -772,6 +772,33 @@
   }
 
 
+  function updateRequestPrices(form) {
+    for (const card of form.querySelectorAll('[data-selected-id]')) {
+      const target = card.querySelector('[data-request-price]');
+      if (!target || card.hidden) continue;
+      if ((card.dataset.requestMode || 'orcamento') !== 'fixo') {
+        target.textContent = 'Sob orçamento';
+        continue;
+      }
+      let extra = 0;
+      let quote = false;
+      for (const field of card.querySelectorAll('[data-request-option]')) {
+        if (field.dataset.forceQuote === '1') quote = true;
+        if (field.tagName === 'SELECT') {
+          for (const option of field.selectedOptions) {
+            extra += Number(option.dataset.additionalCents || 0);
+            if (option.dataset.requiresQuote === '1') quote = true;
+          }
+        } else if (field.matches('input[type="radio"]:checked,input[type="checkbox"]:checked')) {
+          extra += Number(field.dataset.additionalCents || 0);
+          if (field.dataset.requiresQuote === '1') quote = true;
+        }
+      }
+      const base = Number(card.dataset.requestBaseCents || 0);
+      target.textContent = quote ? 'Sob orçamento' : money(base + extra);
+    }
+  }
+
   function initRequestSelection() {
     const form = document.getElementById('request-form');
     if (!form) return;
@@ -830,8 +857,15 @@
           textarea.readOnly = false;
         }
       }
+      updateRequestPrices(form);
     };
     for (const pick of picks) pick.addEventListener('change', sync);
+    form.addEventListener('change', (evento) => {
+      if (evento.target.closest?.('[data-selected-id]')) updateRequestPrices(form);
+    });
+    form.addEventListener('input', (evento) => {
+      if (evento.target.closest?.('[data-selected-id]')) updateRequestPrices(form);
+    });
     for (const remove of document.querySelectorAll('[data-remove-selected]')) {
       remove.addEventListener('click', () => {
         const pick = form.querySelector(`[data-pick-id="${remove.dataset.removeSelected}"]`);
@@ -1402,7 +1436,6 @@
     initPaymentHint();
     initRequestSelection();
     initRequestSteps();
-    initCondoFields();
     initRequestDraft();
     initServiceSuggestionFilter();
     initCatalogSearch();

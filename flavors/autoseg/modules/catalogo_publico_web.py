@@ -1238,7 +1238,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=37" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=38" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -2228,11 +2228,6 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
         return ' checked' if str(values.get(key) or '').lower() in ('1', 'on', 'true', 'sim') else ''
     disabled = '' if unlocked else ' disabled'
     hidden = '' if unlocked else ' hidden'
-    condo_type = str(values.get('condo_type') or values.get('location_type') or 'Condomínio')
-    type_options = ''.join(
-        f'<option value="{_e(option)}"{" selected" if option == condo_type else ""}>{_e(option)}</option>'
-        for option in ('Condomínio', 'Empresa'))
-    condo_hidden = '' if checked('is_condominium') else ' hidden'
     return (
         '<div class="pub-request-fields pub-address-grid">'
         f'<label>CEP<input name="cep" inputmode="numeric" maxlength="9" autocomplete="postal-code" data-cep-input required value="{val("cep")}"></label>'
@@ -2246,18 +2241,6 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
         '<label class="pub-request-condo-check">'
         f'<input type="checkbox" name="is_condominium" value="1" data-condo-toggle{checked("is_condominium")}>'
         '<span>Este endereço é um condomínio ou empresa</span></label>'
-        '<p class="pub-request-help" data-condo-payment-hint hidden>O serviço é para um condomínio? '
-        'Marque o endereço como condomínio para agilizar o cadastro.</p>'
-        f'<div class="pub-condo-fields" data-condo-fields{condo_hidden}>'
-        '<p class="pub-request-help">Opcional. Você pode deixar em branco — a AUTOSEG completa depois se precisar.</p>'
-        '<div class="pub-request-fields">'
-        f'<label>Tipo<select name="condo_type">{type_options}</select></label>'
-        f'<label>Nome do condomínio ou empresa<input name="condo_name" maxlength="160" value="{val("condo_name")}"></label>'
-        f'<label>CNPJ (opcional)<input name="condo_cnpj" maxlength="18" inputmode="numeric" value="{val("condo_cnpj")}"></label>'
-        f'<label>E-mail da administradora/imobiliária (opcional)<input name="condo_email" type="email" maxlength="180" value="{val("condo_email")}"></label>'
-        f'<label>Contato do síndico/zelador (opcional)<input name="condo_contact_name" maxlength="120" value="{val("condo_contact_name")}"></label>'
-        f'<label>Telefone do contato (opcional)<input name="condo_contact_phone" maxlength="20" inputmode="tel" value="{val("condo_contact_phone")}"></label>'
-        '</div></div>'
     )
 
 
@@ -2275,54 +2258,63 @@ def _request_option_inputs(service: dict[str, Any], data: dict,
         raw = [str(value) for value in raw if str(value).strip()]
         kind = str(group['type'])
         required_attr = ' required' if group['required'] else ''
+        force_quote = '1' if group.get('force_quote') else '0'
         if kind in ('unica', 'multipla'):
-            input_type = 'radio' if kind == 'unica' else 'checkbox'
-            controls = []
+            options_html = []
+            option_ids = [str(int(option['id'])) for option in group['options']]
+            selected_ids = [value for value in raw if value in option_ids]
+            if kind == 'unica':
+                if not selected_ids and group['required'] and option_ids:
+                    selected_ids = [option_ids[0]]
+                if not group['required']:
+                    options_html.append(
+                        f'<option value=""{" selected" if not selected_ids else ""}>'
+                        'Selecione (opcional)</option>')
             for option in group['options']:
                 oid = str(int(option['id']))
+                suffix = ''
                 if option['additional_cents']:
-                    price_text = f'+ {_e(_money(int(option["additional_cents"])))}'
+                    suffix = f' — + {_money(int(option["additional_cents"]))}'
                 elif option['requires_quote']:
-                    price_text = 'Sob orçamento'
-                else:
-                    price_text = 'Sem acréscimo'
-                required = required_attr if input_type == 'radio' else ''
-                controls.append(
-                    '<label class="pub-option">'
-                    f'<input type="{input_type}" name="{name}" value="{oid}"'
-                    f'{" checked" if oid in raw else ""}{required}{disabled_attr}>'
-                    f'<span class="pub-option-label">{_e(option["label"])}</span>'
-                    f'<small class="pub-option-price">{price_text}</small></label>')
-            body = ('<p class="pub-group-required">'
-                    + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.')
-                    + '</p>' + (''.join(controls)
-                                or '<p class="pub-help">Nenhuma opção ativa.</p>'))
+                    suffix = ' — Sob orçamento'
+                options_html.append(
+                    f'<option value="{oid}" '
+                    f'data-additional-cents="{int(option["additional_cents"])}" '
+                    f'data-requires-quote="{1 if option["requires_quote"] else 0}"'
+                    f'{" selected" if oid in selected_ids else ""}>'
+                    f'{_e(option["label"])}{_e(suffix)}</option>')
+            multiple_attr = ''
+            if kind == 'multipla':
+                size = max(2, min(len(group['options']), 4))
+                multiple_attr = f' multiple size="{size}"'
+            select_required = '' if kind == 'multipla' else required_attr
+            blocks.append(
+                f'<label>{_e(group["label"])}'
+                f'<select name="{name}" data-request-option '
+                f'data-force-quote="{force_quote}"{select_required}{multiple_attr}{disabled_attr}>'
+                + ''.join(options_html) + '</select></label>')
         elif kind == 'texto':
             value = raw[0] if raw else ''
             maximum = max(1, min(int(group['max_characters'] or 120), 500))
-            body = ('<p class="pub-group-required">'
-                    + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.')
-                    + '</p>'
-                    + f'<input type="text" name="{name}" maxlength="{maximum}" '
-                    + f'value="{_e(value)}" aria-label="{_e(group["label"])}" '
-                    + f'autocomplete="off"{required_attr}{disabled_attr}>')
+            blocks.append(
+                f'<label>{_e(group["label"])}'
+                f'<input type="text" name="{name}" data-request-option '
+                f'data-force-quote="{force_quote}" maxlength="{maximum}" '
+                f'value="{_e(value)}" autocomplete="off"'
+                f'{required_attr}{disabled_attr}></label>')
         else:
             value = raw[0] if raw else ''
             min_value = group['min_integer']
             max_value = group['max_integer']
             min_attr = f' min="{int(min_value)}"' if min_value is not None else ''
             max_attr = f' max="{int(max_value)}"' if max_value is not None else ''
-            body = ('<p class="pub-group-required">'
-                    + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.')
-                    + '</p>'
-                    + f'<input type="number" step="1"{min_attr}{max_attr} name="{name}" '
-                    + f'value="{_e(value)}" aria-label="{_e(group["label"])}"'
-                    + f'{required_attr}{disabled_attr}>')
-        blocks.append(
-            f'<fieldset class="pub-group request-option-group" data-request-option-group="{gid}">'
-            f'<legend>{_e(group["label"])}</legend>{body}</fieldset>')
-    return ('<div class="request-selected-options">' + ''.join(blocks) + '</div>'
-            if blocks else '')
+            blocks.append(
+                f'<label>{_e(group["label"])}'
+                f'<input type="number" step="1"{min_attr}{max_attr} name="{name}" '
+                f'data-request-option data-force-quote="{force_quote}" '
+                f'value="{_e(value)}"{required_attr}{disabled_attr}></label>')
+    return ('<div class="pub-request-fields request-option-selects">'
+            + ''.join(blocks) + '</div>' if blocks else '')
 
 
 def _request_service_card(service: dict[str, Any], index: int, checked: bool) -> str:
@@ -2356,13 +2348,16 @@ def _request_selected_card(service: dict[str, Any], hidden: bool,
     hidden_attr = ' hidden' if hidden else ''
     options = _request_option_inputs(service, data or {}, disabled=hidden)
     return (
-        f'<article class="request-selected-card" data-selected-id="{int(service["id"])}"{hidden_attr}>'
+        f'<article class="request-selected-card" data-selected-id="{int(service["id"])}" '
+        f'data-request-mode="{_e(service["mode"])}" '
+        f'data-request-base-cents="{service["price_cents"] if service["mode"] == "fixo" and service["price_cents"] is not None else ""}"'
+        f'{hidden_attr}>'
         '<div class="request-selected-main">'
         f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="request-selected-copy"><span class="pub-category">'
         + _e(service['category'] or 'Serviço') + '</span>'
         f'<strong>{_e(service["name"])}</strong>'
-        f'<span class="pub-price">{_e(label)}</span></div>'
+        f'<span class="pub-price" data-request-price>{_e(label)}</span></div>'
         f'<button class="request-selected-remove" type="button" '
         f'data-remove-selected="{int(service["id"])}" '
         f'aria-label="Remover {_e(service["name"])}" title="Remover">'

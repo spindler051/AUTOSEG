@@ -589,6 +589,40 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Acompanhar chamado', home)
         self.assertIn('<span>Prestador</span>', home)
 
+    def test_condo_checkbox_has_no_extra_fields_for_anonymous_or_client(self):
+        for token, path in ((None, f'/pedido/novo?item={self.fixed_id}'),
+                            (self.client_token, '/pedido/novo')):
+            status, _headers, body = self.request(path, token=token)
+            self.assertEqual(200, status)
+            self.assertIn('name="is_condominium"', body)
+            self.assertIn('Este endereço é um condomínio ou empresa', body)
+            self.assertIn('data-condo-toggle', body)
+            self.assertNotIn('data-condo-fields', body)
+            for field in ('condo_type', 'condo_name', 'condo_cnpj', 'condo_email',
+                          'condo_contact_name', 'condo_contact_phone'):
+                self.assertNotIn(f'name="{field}"', body)
+        opener, _cookies = self._opener()
+        payload = {
+            'request_key': 'X' * 43,
+            'descricao': 'Portão do condomínio com defeito.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Morador Condomínio',
+            'telefone': '51911113333',
+            'is_condominium': '1',
+            **ADDRESS,
+        }
+        status, _url, body = self._post(opener, '/pedido/novo', payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            location = connection.execute('SELECT * FROM service_locations').fetchone()
+        self.assertEqual(location['is_condominium'], 1)
+        self.assertEqual(location['location_type'], 'Condomínio')
+        self.assertEqual(location['condominium_name'], '')
+
     def test_condominium_address_checkbox_dedup_and_provider_category(self):
         condo_address = {**ADDRESS, 'numero': '250', 'complemento': ''}
         opener, _cookies = self._opener()
@@ -1742,8 +1776,12 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         field = f'option_{self.fixed_id}_{gid}'
         status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
-        self.assertIn(f'name="{field}"', body)
-        self.assertIn('Cabo reforçado', body)
+        self.assertIn(f'<select name="{field}"', body)
+        self.assertIn('data-request-option', body)
+        self.assertIn('data-request-price', body)
+        self.assertIn('Cabo reforçado — + R$ 25,00', body)
+        self.assertIn('data-additional-cents="2500"', body)
+        self.assertIn('updateRequestPrices', self.request('/static/catalogo_publico.js')[2])
         base = {
             'descricao': 'Troca de interfone com acabamento reforçado.',
             'item[]': str(self.fixed_id),
