@@ -1874,6 +1874,15 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual((item['price_mode_snapshot'], item['unit_price_cents'],
                           item['total_cents']), ('orcamento', None, None))
 
+    def test_admin_opens_service_without_option_groups(self):
+        # Regression: service editor must render even when the service has no groups yet.
+        status, _headers, form = self.request(
+            f'/servicos/{self.unpublished_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Opções e variantes no site', form)
+        self.assertIn('Adicionar grupo', form)
+        self.assertIn('Novo grupo de opções', form)
+
     def test_admin_creates_option_group_and_choices_with_additions(self):
         status, _headers, form = self.request(
             f'/servicos/{self.fixed_id}/editar', token=self.provider_token)

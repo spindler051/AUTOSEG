@@ -1703,13 +1703,13 @@ class PortalPrestador:
                 if identificador:
                     grupos = catalogo.listar_grupos(banco, identificador, incluir_inativos=True)
                     grupos_html = []
+                    kind_opcoes = [('unica', 'Escolha única (variantes)'),
+                                   ('multipla', 'Múltipla escolha'),
+                                   ('texto', 'Texto livre'),
+                                   ('inteiro', 'Número inteiro')]
                     for grupo in grupos:
                         gid = int(grupo['id'])
                         gativo = bool(grupo['active'])
-                        kind_opcoes = [('unica', 'Escolha única (variantes)'),
-                                       ('multipla', 'Múltipla escolha'),
-                                       ('texto', 'Texto livre'),
-                                       ('inteiro', 'Número inteiro')]
                         grupo_form = (
                             f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/salvar">'
                             + self.hidden(s)
