@@ -1299,7 +1299,8 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
         service.get('category') or '', service.get('name') or '')
     details_button = (f'<a class="pub-button secondary" href="/servicos/{_e(service["slug"])}">'
                       'Ver detalhes</a>')
-    request_button = (f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
+    request_key = service.get('slug') or str(int(service['id']))
+    request_button = (f'<a class="pub-button" href="/pedido/novo?item={_e(request_key)}">'
                       'Pedir <span aria-hidden="true">→</span></a>')
     actions = ('<div class="pub-card-actions">'
                + details_button + request_button + '</div>')
@@ -1723,7 +1724,7 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         f'min="{quantity_min}" max="{quantity_max}" value="{quantity_min}" '
         'inputmode="numeric"></div></div>'
         '<div class="pub-detail-actions">'
-        f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
+        f'<a class="pub-button" href="/pedido/novo?item={_e(service.get("slug") or str(int(service["id"])))}">'
         'Pedir <span aria-hidden="true">→</span></a>'
         '<button class="pub-button secondary" type="button" data-public-add>'
         'Adicionar ao carrinho</button>'
@@ -3446,7 +3447,15 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
                     continue_href=_provider_continue_url(handler.path),
                     authenticated=authenticated, semi=semi),
                 session)
-        selected = [value for value in query.get('item', []) if str(value).isdigit()]
+        request_services = public_services(banco)
+        by_slug = {item['slug']: str(int(item['id'])) for item in request_services}
+        selected = []
+        for raw_value in query.get('item', []):
+            value = str(raw_value).strip()[:120]
+            if value in by_slug:
+                selected.append(by_slug[value])
+            elif value.isdigit():
+                selected.append(int(value))
         preselect = {'item[]': selected} if selected else None
         if provider_session and str(query.get('provider_confirmed', [''])[0]) == '1':
             preselect = dict(preselect or {})
@@ -3454,7 +3463,7 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         actor = _request_actor(banco, session, semi)
         saved_addresses = _saved_addresses(banco, actor['client_id']) if actor is not None else []
         return handler.pagina('Abrir chamado',
-            _request_page(public_services(banco), authenticated=authenticated,
+            _request_page(request_services, authenticated=authenticated,
                           semi=semi, actor=actor, data=preselect,
                           saved_addresses=saved_addresses,
                           provider_session=provider_session),

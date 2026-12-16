@@ -247,12 +247,15 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         featured = body.split('Serviços publicados', 1)[1].split('</section>', 1)[0]
         self.assertIn('Pedir', featured)
         self.assertIn('Ver detalhes', featured)
-        self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', featured)
+        service_slug = self._service_detail_href(self.fixed_id).rsplit('/', 1)[-1]
+        request_href = f'href="/pedido/novo?item={service_slug}"'
+        self.assertIn(request_href, featured)
         detail_path = self._service_detail_href(self.fixed_id)
         self.assertIn(f'href="{detail_path}"', featured)
         self.assertLess(featured.index(f'href="{detail_path}"'),
-                        featured.index(f'href="/pedido/novo?item={self.fixed_id}"'))
+                        featured.index(request_href))
         self.assertNotIn(f'href="/servicos/{self.fixed_id}"', featured)
+        self.assertNotIn(f'href="/pedido/novo?item={self.fixed_id}"', featured)
         status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
         self.assertRegex(
@@ -275,7 +278,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
 
     def test_service_cards_offer_details_then_request_on_all_pages(self):
         detail_href = f'href="{self._service_detail_href(self.fixed_id)}"'
-        request_href = f'href="/pedido/novo?item={self.fixed_id}"'
+        service_slug = self._service_detail_href(self.fixed_id).rsplit('/', 1)[-1]
+        request_href = f'href="/pedido/novo?item={service_slug}"'
         for path in ('/', '/servicos', '/servicos?q=interfone',
                      '/categorias/interfones'):
             status, _headers, body = self.request(path)
@@ -1742,7 +1746,14 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertLess(detail.index('Pedir'), detail.index('Adicionar ao carrinho'))
         self.assertLess(detail.index('Adicionar ao carrinho'), detail.index('Ver carrinho'))
         self.assertIn('Pedir <span aria-hidden="true">→</span>', detail)
-        self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', detail)
+        service_slug = detail_path.rsplit('/', 1)[-1]
+        self.assertIn(f'href="/pedido/novo?item={service_slug}"', detail)
+        status, _headers, request_page = self.request(f'/pedido/novo?item={service_slug}')
+        self.assertEqual(200, status)
+        self.assertRegex(
+            request_page,
+            rf'<input type="checkbox" form="request-form" name="item\[\]" value="{self.fixed_id}" '
+            rf'data-pick-id="{self.fixed_id}"[^>]* checked>')
         # Legacy numeric URLs keep working by redirecting to the readable slug.
         opener = urllib.request.build_opener()
         class NoRedirect(urllib.request.HTTPRedirectHandler):
