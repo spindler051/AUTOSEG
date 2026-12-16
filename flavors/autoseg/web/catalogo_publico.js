@@ -765,7 +765,13 @@
     const sync = () => {
       const chosen = checked();
       const ids = new Set(chosen.map((item) => item.dataset.pickId));
-      for (const card of cards) card.hidden = !ids.has(card.dataset.selectedId);
+      for (const card of cards) {
+        const visible = ids.has(card.dataset.selectedId);
+        card.hidden = !visible;
+        for (const field of card.querySelectorAll('input,select,textarea')) {
+          field.disabled = !visible;
+        }
+      }
       if (list) list.hidden = chosen.length === 0;
       const has = chosen.length > 0;
       if (!has && alter) alter.checked = false;

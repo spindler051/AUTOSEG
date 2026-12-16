@@ -258,6 +258,183 @@ def salvar(banco,d,identificador=None):
         return int(identificador)
 
 
+def _chave_unica(c, tabela, coluna_pai, pai_id, texto, prefixo):
+    base = taxonomia.normalize_text_key(texto).replace(' ', '-')[:50].strip('-') or prefixo
+    chave = base
+    numero = 2
+    while c.execute(f'SELECT 1 FROM {tabela} WHERE {coluna_pai}=? AND key=?',
+                    (int(pai_id), chave)).fetchone():
+        sufixo = f'-{numero}'
+        chave = base[:50 - len(sufixo)] + sufixo
+        numero += 1
+    return chave
+
+
+def _inteiro_opcao(valor, padrao, minimo=0, maximo=999999, mensagem='Valor inválido.'):
+    bruto = str(valor if valor not in (None, '') else padrao).strip()
+    try:
+        numero = int(bruto)
+    except (TypeError, ValueError):
+        raise ValueError(mensagem) from None
+    if not minimo <= numero <= maximo:
+        raise ValueError(mensagem)
+    return numero
+
+
+def _booleano_opcao(valor):
+    return str(valor if valor is not None else '').strip().casefold() in (
+        '1', 'on', 'true', 'sim')
+
+
+def listar_grupos(banco, service_id, *, incluir_inativos=False):
+    with ext.db(banco) as c:
+        grupos = c.execute(
+            'SELECT * FROM service_option_groups WHERE service_id=? '
+            + ('' if incluir_inativos else 'AND active=1 ')
+            + 'ORDER BY sort_order,id', (int(service_id),)).fetchall()
+        saida = []
+        for grupo in grupos:
+            item = dict(grupo)
+            opcoes = c.execute(
+                'SELECT * FROM service_options WHERE group_id=? '
+                + ('' if incluir_inativos else 'AND active=1 ')
+                + 'ORDER BY sort_order,id', (int(grupo['id']),)).fetchall()
+            item['options'] = [dict(opcao) for opcao in opcoes]
+            saida.append(item)
+        return saida
+
+
+def salvar_grupo(banco, service_id, dados, group_id=None):
+    if not obter(banco, int(service_id)):
+        raise ValueError('Serviço não encontrado.')
+    label = re.sub(r'\s+', ' ', str(dados.get('label') or dados.get('nome') or '')).strip()
+    if not 2 <= len(label) <= 120:
+        raise ValueError('Informe o nome do grupo de opções (2–120 caracteres).')
+    kind = str(dados.get('kind') or dados.get('tipo') or 'unica').strip()
+    if kind not in ('unica', 'multipla', 'texto', 'inteiro'):
+        raise ValueError('Tipo do grupo de opções inválido.')
+    required = _booleano_opcao(dados.get('required'))
+    force_quote = _booleano_opcao(dados.get('force_quote'))
+    sort_order = _inteiro_opcao(dados.get('sort_order'), 100, 0, 999999,
+                                'Ordem do grupo inválida.')
+    max_characters = _inteiro_opcao(dados.get('max_characters'), 120, 1, 500,
+                                    'Limite de caracteres inválido.')
+    minimo_inteiro = None
+    maximo_inteiro = None
+    if kind == 'inteiro':
+        if str(dados.get('min_integer', '') or '').strip():
+            minimo_inteiro = _inteiro_opcao(dados.get('min_integer'), 0, -999999, 999999,
+                                            'Valor mínimo inválido.')
+        if str(dados.get('max_integer', '') or '').strip():
+            maximo_inteiro = _inteiro_opcao(dados.get('max_integer'), 0, -999999, 999999,
+                                            'Valor máximo inválido.')
+        if (minimo_inteiro is not None and maximo_inteiro is not None
+                and minimo_inteiro > maximo_inteiro):
+            raise ValueError('O valor mínimo não pode ser maior que o máximo.')
+    if kind == 'unica':
+        min_choices, max_choices = (1 if required else 0), 1
+    elif kind == 'multipla':
+        min_choices = _inteiro_opcao(dados.get('min_choices'), 1 if required else 0,
+                                     0, 1000, 'Mínimo de escolhas inválido.')
+        maximo_bruto = str(dados.get('max_choices', '') or '').strip()
+        max_choices = _inteiro_opcao(maximo_bruto, 1000, 1, 1000,
+                                     'Máximo de escolhas inválido.') if maximo_bruto else 1000
+        if required and min_choices < 1:
+            min_choices = 1
+        if max_choices < min_choices:
+            raise ValueError('O máximo de escolhas deve ser maior ou igual ao mínimo.')
+    else:
+        min_choices, max_choices = 0, 1
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        if group_id is None:
+            chave = _chave_unica(c, 'service_option_groups', 'service_id',
+                                 service_id, label, 'grupo')
+            cur = c.execute(
+                '''INSERT INTO service_option_groups
+                   (service_id,key,label,kind,required,min_choices,max_choices,
+                    max_characters,min_integer,max_integer,force_quote,active,
+                    sort_order,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)''',
+                (int(service_id), chave, label, kind, 1 if required else 0,
+                 min_choices, max_choices, max_characters, minimo_inteiro,
+                 maximo_inteiro, 1 if force_quote else 0, sort_order,
+                 ext.agora(), ext.agora()))
+            return int(cur.lastrowid)
+        if not c.execute('SELECT 1 FROM service_option_groups WHERE id=? AND service_id=?',
+                         (int(group_id), int(service_id))).fetchone():
+            raise ValueError('Grupo de opções não encontrado.')
+        c.execute(
+            '''UPDATE service_option_groups SET label=?,kind=?,required=?,min_choices=?,
+               max_choices=?,max_characters=?,min_integer=?,max_integer=?,force_quote=?,
+               active=1,sort_order=?,updated_at=? WHERE id=? AND service_id=?''',
+            (label, kind, 1 if required else 0, min_choices, max_choices,
+             max_characters, minimo_inteiro, maximo_inteiro, 1 if force_quote else 0,
+             sort_order, ext.agora(), int(group_id), int(service_id)))
+        return int(group_id)
+
+
+def desativar_grupo(banco, service_id, group_id):
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        cur = c.execute(
+            'UPDATE service_option_groups SET active=0,atualizado_em=? '
+            'WHERE id=? AND service_id=?', (ext.agora(), int(group_id), int(service_id)))
+        if cur.rowcount != 1:
+            raise ValueError('Grupo de opções não encontrado.')
+
+
+def salvar_opcao(banco, service_id, group_id, dados, option_id=None):
+    with ext.db(banco) as c:
+        grupo = c.execute(
+            'SELECT id FROM service_option_groups WHERE id=? AND service_id=?',
+            (int(group_id), int(service_id))).fetchone()
+    if not grupo:
+        raise ValueError('Grupo de opções não encontrado.')
+    label = re.sub(r'\s+', ' ', str(dados.get('label') or dados.get('nome') or '')).strip()
+    if not 2 <= len(label) <= 140:
+        raise ValueError('Informe o nome da opção (2–140 caracteres).')
+    adicional_bruto = dados.get('additional', dados.get('additional_cents', '0'))
+    additional_cents = _centavos(adicional_bruto, 'Valor adicional')
+    requires_quote = _booleano_opcao(dados.get('requires_quote'))
+    sort_order = _inteiro_opcao(dados.get('sort_order'), 100, 0, 999999,
+                                'Ordem da opção inválida.')
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        if option_id is None:
+            chave = _chave_unica(c, 'service_options', 'group_id',
+                                 group_id, label, 'opcao')
+            cur = c.execute(
+                '''INSERT INTO service_options
+                   (group_id,key,label,additional_cents,requires_quote,active,sort_order)
+                   VALUES(?,?,?,?,?,1,?)''',
+                (int(group_id), chave, label, additional_cents,
+                 1 if requires_quote else 0, sort_order))
+            return int(cur.lastrowid)
+        if not c.execute('SELECT 1 FROM service_options WHERE id=? AND group_id=?',
+                         (int(option_id), int(group_id))).fetchone():
+            raise ValueError('Opção não encontrada.')
+        c.execute(
+            '''UPDATE service_options SET label=?,additional_cents=?,requires_quote=?,
+               active=1,sort_order=? WHERE id=? AND group_id=?''',
+            (label, additional_cents, 1 if requires_quote else 0, sort_order,
+             int(option_id), int(group_id)))
+        return int(option_id)
+
+
+def desativar_opcao(banco, service_id, group_id, option_id):
+    with ext.db(banco) as c:
+        c.execute('BEGIN IMMEDIATE')
+        if not c.execute('SELECT 1 FROM service_option_groups WHERE id=? AND service_id=?',
+                         (int(group_id), int(service_id))).fetchone():
+            raise ValueError('Grupo de opções não encontrado.')
+        cur = c.execute(
+            'UPDATE service_options SET active=0 WHERE id=? AND group_id=?',
+            (int(option_id), int(group_id)))
+        if cur.rowcount != 1:
+            raise ValueError('Opção não encontrada.')
+
+
 def listar(banco,ativos=False):
     with ext.db(banco) as c:
         return [dict(x) for x in c.execute('SELECT * FROM catalogo_servicos '+('WHERE ativo=1 ' if ativos else '')+'ORDER BY nome LIMIT 500')]

@@ -1210,7 +1210,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=35" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=36" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -1618,7 +1618,8 @@ def _option_group(group: dict[str, Any]) -> str:
                 f'data-requires-quote="{1 if option["requires_quote"] else 0}">'
                 f'<span>{_e(option["label"])}'
                 + (f' <small>(+{_e(_money(option["additional_cents"]))})</small>'
-                   if option['additional_cents'] else '')
+                   if option['additional_cents'] else
+                   (' <small>(sob orçamento)</small>' if option['requires_quote'] else ''))
                 + '</span></label>')
         body = ('<p class="pub-group-required">' + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.') + '</p>' + (''.join(controls) or '<p class="pub-help">Nenhuma opção ativa.</p>'))
     elif kind == 'texto':
@@ -2110,11 +2111,15 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .pub-request .pub-request-suggestions { margin: 30px 0 0; padding: 0; border: 0; background: transparent; }
 .pub-request .request-selected { padding: 18px 20px; }
 .request-selected-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.request-selected-card { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 10px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); }
-.request-selected-card img { width: 62px; height: 62px; flex: 0 0 62px; object-fit: cover; border-radius: 8px; }
-.request-selected-card > div { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
+.request-selected-card { display: block; padding: 10px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); }
+.request-selected-main { display: flex; align-items: center; gap: 12px; }
+.request-selected-main img { width: 62px; height: 62px; flex: 0 0 62px; object-fit: cover; border-radius: 8px; }
+.request-selected-copy { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
 .request-selected-card .pub-price { font-size: 13px; }
+.request-selected-options { display: grid; gap: 8px; margin-top: 12px; }
+.request-selected-options .pub-group { margin: 0; padding: 12px 14px; background: var(--pub-surface); }
+.request-selected-options .pub-group legend { font-size: 13px; }
 body.ui-app .public-site .request-selected-remove { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; align-self: center; width: 28px; height: 28px; min-height: 0; margin: 0 10px 0 0; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--pub-muted); opacity: .65; cursor: pointer; transition: opacity .15s ease, color .15s ease, background .15s ease, border-color .15s ease; }
 body.ui-app .public-site .request-selected-remove:hover { opacity: 1; border-color: rgba(163, 60, 53, .25); background: rgba(163, 60, 53, .08); color: var(--pub-danger); transform: none; }
 body.ui-app .public-site .request-selected-remove:focus-visible { opacity: 1; outline: 2px solid var(--pub-danger); outline-offset: 2px; }
@@ -2220,6 +2225,68 @@ def _request_address_fields(values: dict, *, unlocked: bool) -> str:
     )
 
 
+def _request_option_inputs(service: dict[str, Any], data: dict,
+                           *, disabled: bool = False) -> str:
+    sid = int(service['id'])
+    disabled_attr = ' disabled' if disabled else ''
+    blocks = []
+    for group in service.get('groups') or []:
+        gid = int(group['id'])
+        name = f'option_{sid}_{gid}'
+        raw = data.get(name, []) if data else []
+        if isinstance(raw, str):
+            raw = [raw]
+        raw = [str(value) for value in raw if str(value).strip()]
+        kind = str(group['type'])
+        required_attr = ' required' if group['required'] else ''
+        if kind in ('unica', 'multipla'):
+            input_type = 'radio' if kind == 'unica' else 'checkbox'
+            controls = []
+            for option in group['options']:
+                oid = str(int(option['id']))
+                extra = ''
+                if option['additional_cents']:
+                    extra = f' <small>(+{_e(_money(int(option["additional_cents"])))})</small>'
+                elif option['requires_quote']:
+                    extra = ' <small>(sob orçamento)</small>'
+                required = required_attr if input_type == 'radio' else ''
+                controls.append(
+                    '<label class="pub-option">'
+                    f'<input type="{input_type}" name="{name}" value="{oid}"'
+                    f'{" checked" if oid in raw else ""}{required}{disabled_attr}>'
+                    f'<span>{_e(option["label"])}{extra}</span></label>')
+            body = ('<p class="pub-group-required">'
+                    + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.')
+                    + '</p>' + (''.join(controls)
+                                or '<p class="pub-help">Nenhuma opção ativa.</p>'))
+        elif kind == 'texto':
+            value = raw[0] if raw else ''
+            maximum = max(1, min(int(group['max_characters'] or 120), 500))
+            body = ('<p class="pub-group-required">'
+                    + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.')
+                    + '</p>'
+                    + f'<input type="text" name="{name}" maxlength="{maximum}" '
+                    + f'value="{_e(value)}" aria-label="{_e(group["label"])}" '
+                    + f'autocomplete="off"{required_attr}{disabled_attr}>')
+        else:
+            value = raw[0] if raw else ''
+            min_value = group['min_integer']
+            max_value = group['max_integer']
+            min_attr = f' min="{int(min_value)}"' if min_value is not None else ''
+            max_attr = f' max="{int(max_value)}"' if max_value is not None else ''
+            body = ('<p class="pub-group-required">'
+                    + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.')
+                    + '</p>'
+                    + f'<input type="number" step="1"{min_attr}{max_attr} name="{name}" '
+                    + f'value="{_e(value)}" aria-label="{_e(group["label"])}"'
+                    + f'{required_attr}{disabled_attr}>')
+        blocks.append(
+            f'<fieldset class="pub-group request-option-group" data-request-option-group="{gid}">'
+            f'<legend>{_e(group["label"])}</legend>{body}</fieldset>')
+    return ('<div class="request-selected-options">' + ''.join(blocks) + '</div>'
+            if blocks else '')
+
+
 def _request_service_card(service: dict[str, Any], index: int, checked: bool) -> str:
     label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
     image = service.get('image_url') or _category_image_url(
@@ -2243,22 +2310,27 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
     )
 
 
-def _request_selected_card(service: dict[str, Any], hidden: bool) -> str:
+def _request_selected_card(service: dict[str, Any], hidden: bool,
+                           data: dict | None = None) -> str:
     label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
     hidden_attr = ' hidden' if hidden else ''
+    options = _request_option_inputs(service, data or {}, disabled=hidden)
     return (
         f'<article class="request-selected-card" data-selected-id="{int(service["id"])}"{hidden_attr}>'
+        '<div class="request-selected-main">'
         f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
-        '<div><span class="pub-category">' + _e(service['category'] or 'Serviço') + '</span>'
+        '<div class="request-selected-copy"><span class="pub-category">'
+        + _e(service['category'] or 'Serviço') + '</span>'
         f'<strong>{_e(service["name"])}</strong>'
         f'<span class="pub-price">{_e(label)}</span></div>'
         f'<button class="request-selected-remove" type="button" '
         f'data-remove-selected="{int(service["id"])}" '
         f'aria-label="Remover {_e(service["name"])}" title="Remover">'
         '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-        '<path d="M6 6l12 12M18 6 6 18"/></svg></button></article>'
+        '<path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
+        + options + '</article>'
     )
 
 
@@ -2388,7 +2460,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         cards = ('<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
                  '<p>Descreva o que você precisa no campo acima.</p></div>')
     selected_cards = ''.join(
-        _request_selected_card(service, int(service['id']) not in checked)
+        _request_selected_card(service, int(service['id']) not in checked, data)
         for service in services
     )
     urgency_options = ''.join(
@@ -2572,7 +2644,7 @@ def _public_os_details(banco: str, numero_os: str) -> dict | None:
             (int(os_row['request_id']),)).fetchone()
         items = c.execute(
             """SELECT name_snapshot, quantity, unit_snapshot, price_mode_snapshot,
-                      total_cents FROM public_service_request_items
+                      total_cents, options_snapshot_json FROM public_service_request_items
                 WHERE request_id=? ORDER BY id""",
             (int(os_row['request_id']),)).fetchall() if request else []
         payment = c.execute(
@@ -2623,8 +2695,32 @@ def _tracking_detail_sections(numero_os: str, status_text: str, info: dict) -> s
             price = _money(int(item['total_cents']))
         else:
             price = 'Sob orçamento'
+        option_lines = []
+        try:
+            snapshot = json.loads(item.get('options_snapshot_json') or '[]')
+        except (TypeError, ValueError):
+            snapshot = []
+        for entry in snapshot if isinstance(snapshot, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            values = []
+            for value in entry.get('values') or []:
+                if isinstance(value, dict):
+                    label = str(value.get('label') or '').strip()
+                else:
+                    label = str(value or '').strip()
+                if label:
+                    values.append(label)
+            group_label = str(entry.get('group_label') or '').strip()
+            if values:
+                option_lines.append(f'{group_label}: {", ".join(values)}'
+                                    if group_label else ', '.join(values))
+        options_html = ('<small class="muted" style="display:block">'
+                        + ' · '.join(_e(line) for line in option_lines) + '</small>'
+                        if option_lines else '')
         item_rows.append(
-            f'<li><span>{qty} {_e(unit)} · {_e(name)}</span><strong>{_e(price)}</strong></li>')
+            f'<li><span>{qty} {_e(unit)} · {_e(name)}{options_html}</span>'
+            f'<strong>{_e(price)}</strong></li>')
     request_items = (f'<ul class="request-items-list">{"".join(item_rows)}</ul>'
                      if item_rows else '')
     address_parts = []
@@ -2788,6 +2884,97 @@ def _digitos(value: Any) -> str:
     return re.sub(r'\D', '', str(value or ''))
 
 
+def _request_options_for_service(service: dict[str, Any], data: dict):
+    """Validate selected options from DB definitions and compute add-ons."""
+    sid = int(service['id'])
+    choices = []
+    additional_cents = 0
+    force_quote = service.get('mode') != 'fixo'
+    detail_parts = []
+    for group in service.get('groups') or []:
+        gid = int(group['id'])
+        kind = str(group['type'])
+        label = str(group['label'] or '')
+        field_name = f'option_{sid}_{gid}'
+        raw = data.get(field_name, [])
+        if isinstance(raw, str):
+            raw = [raw]
+        raw = [str(value).strip() for value in (raw if isinstance(raw, list) else [])
+               if str(value).strip()]
+        if group.get('force_quote'):
+            force_quote = True
+        if kind in ('unica', 'multipla'):
+            options_by_id = {str(int(option['id'])): option
+                             for option in group.get('options') or []}
+            selected_ids = []
+            for value in raw:
+                if value in options_by_id and value not in selected_ids:
+                    selected_ids.append(value)
+            if len(selected_ids) != len(set(raw)):
+                raise ValueError(f'Opção inválida em: {label}.')
+            if group.get('required') and not selected_ids:
+                raise ValueError(f'Selecione uma opção em: {label}.')
+            minimum = int(group.get('min_choices') or 0)
+            maximum = int(group.get('max_choices') or 0)
+            if selected_ids and minimum > 0 and len(selected_ids) < minimum:
+                raise ValueError(f'Selecione ao menos {minimum} opção(ões) em: {label}.')
+            if selected_ids and maximum > 0 and len(selected_ids) > maximum:
+                raise ValueError(f'Selecione no máximo {maximum} opção(ões) em: {label}.')
+            if selected_ids:
+                values = []
+                for oid in selected_ids:
+                    option = options_by_id[oid]
+                    extra = int(option.get('additional_cents') or 0)
+                    additional_cents += extra
+                    needs_quote = bool(option.get('requires_quote'))
+                    if needs_quote:
+                        force_quote = True
+                    values.append({
+                        'option_id': int(option['id']),
+                        'key': str(option.get('key') or ''),
+                        'label': str(option.get('label') or ''),
+                        'additional_cents': extra,
+                        'requires_quote': needs_quote,
+                    })
+                choices.append({
+                    'group_id': gid, 'group_key': str(group.get('key') or ''),
+                    'group_label': label, 'type': kind, 'values': values,
+                })
+                detail_parts.append(label + ': ' + ', '.join(v['label'] for v in values))
+        elif kind == 'texto':
+            maximum = max(1, min(int(group.get('max_characters') or 120), 500))
+            value = ' '.join((raw[0] if raw else '').split())[:maximum]
+            if group.get('required') and not value:
+                raise ValueError(f'Preencha: {label}.')
+            if value:
+                choices.append({
+                    'group_id': gid, 'group_key': str(group.get('key') or ''),
+                    'group_label': label, 'type': kind, 'values': [value],
+                })
+                detail_parts.append(f'{label}: {value}')
+        else:
+            value = raw[0] if raw else ''
+            if not value and group.get('required'):
+                raise ValueError(f'Preencha: {label}.')
+            if value:
+                try:
+                    number = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError(f'Informe um número válido para: {label}.') from None
+                minimum = group.get('min_integer')
+                maximum = group.get('max_integer')
+                if minimum is not None and number < int(minimum):
+                    raise ValueError(f'Valor mínimo de {label}: {int(minimum)}.')
+                if maximum is not None and number > int(maximum):
+                    raise ValueError(f'Valor máximo de {label}: {int(maximum)}.')
+                choices.append({
+                    'group_id': gid, 'group_key': str(group.get('key') or ''),
+                    'group_label': label, 'type': kind, 'values': [str(number)],
+                })
+                detail_parts.append(f'{label}: {number}')
+    return choices, additional_cents, force_quote, '; '.join(detail_parts)
+
+
 def _create_request(banco: str, data: dict, customer: dict | None = None) -> dict:
     """Create one public request, provisional client and open OS atomically."""
     descricao = _normalizar_texto(data.get('descricao'), 2000)
@@ -2827,15 +3014,21 @@ def _create_request(banco: str, data: dict, customer: dict | None = None) -> dic
         service = catalog.get(service_id)
         if service is None:
             raise ValueError('Um dos serviços selecionados não está mais disponível.')
+        choices, additional_cents, force_quote, option_details = (
+            _request_options_for_service(service, data))
         mode = service['mode']
-        unit_cents = int(service['price_cents']) if mode == 'fixo' and service['price_cents'] else None
-        total_cents = None
-        if mode == 'fixo':
-            if not unit_cents or unit_cents <= 0:
+        if mode == 'fixo' and not force_quote:
+            base_cents = int(service['price_cents'] or 0)
+            if base_cents <= 0:
                 raise ValueError('Um dos serviços selecionados precisa de orçamento.')
+            unit_cents = base_cents + int(additional_cents)
             total_cents = unit_cents
             subtotal += total_cents
+            price_mode = 'fixo'
         else:
+            unit_cents = None
+            total_cents = None
+            price_mode = 'orcamento'
             has_quote = True
         items.append({
             'service_id': service_id,
@@ -2843,11 +3036,11 @@ def _create_request(banco: str, data: dict, customer: dict | None = None) -> dic
             'description_snapshot': service['category'],
             'unit_snapshot': service['unit'],
             'quantity': 1,
-            'price_mode_snapshot': mode,
+            'price_mode_snapshot': price_mode,
             'unit_price_cents': unit_cents,
             'total_cents': total_cents,
-            'options_snapshot_json': '[]',
-            'details': '',
+            'options_snapshot_json': json.dumps(choices, ensure_ascii=False),
+            'details': option_details,
         })
 
     normalized = {

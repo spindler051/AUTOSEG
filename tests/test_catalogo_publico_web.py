@@ -80,7 +80,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 '''INSERT INTO service_option_groups
                    (service_id, key, label, kind, required, min_choices,
                     max_choices, force_quote, active, sort_order, created_at, updated_at)
-                   VALUES (?, 'acabamento', 'Acabamento', 'unica', 1, 1, 1,
+                   VALUES (?, 'acabamento', 'Acabamento', 'unica', 0, 0, 1,
                            0, 1, 1, '2026-12-10', '2026-12-10')''',
                 (self.fixed_id,)).lastrowid
             connection.execute(
@@ -1681,6 +1681,153 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         status, _headers, page = self.request('/categorias')
         self.assertEqual(200, status)
         self.assertIn('Outros serviços publicados', page)
+
+    def test_request_requires_and_persists_option_with_additional_price(self):
+        with ext.db(self.database) as connection:
+            group = connection.execute(
+                'SELECT id FROM service_option_groups WHERE service_id=? AND key=?',
+                (self.fixed_id, 'acabamento')).fetchone()
+            gid = int(group['id'])
+            connection.execute(
+                'UPDATE service_option_groups SET required=1,min_choices=1 WHERE id=?',
+                (gid,))
+            option = connection.execute(
+                'SELECT id FROM service_options WHERE group_id=?', (gid,)).fetchone()
+            option_id = int(option['id'])
+        field = f'option_{self.fixed_id}_{gid}'
+        status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertIn(f'name="{field}"', body)
+        self.assertIn('Cabo reforçado', body)
+        base = {
+            'descricao': 'Troca de interfone com acabamento reforçado.',
+            'item[]': str(self.fixed_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Cliente Opções',
+            'telefone': '51999998888',
+            **ADDRESS,
+        }
+        missing = dict(base, request_key='M' * 43)
+        status, _headers, body = self.request(
+            '/pedido/novo', method='POST', data=missing)
+        self.assertEqual(400, status)
+        self.assertIn('Selecione uma opção em: Acabamento.', body)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute(
+                'SELECT COUNT(*) FROM public_service_requests').fetchone()[0], 0)
+
+        payload = dict(base, request_key='N' * 43, **{field: str(option_id)})
+        status, _headers, body = self.request(
+            '/pedido/novo', method='POST', data=payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            request = connection.execute(
+                'SELECT known_subtotal_cents,has_quote_item '
+                'FROM public_service_requests').fetchone()
+            item = connection.execute(
+                'SELECT price_mode_snapshot,unit_price_cents,total_cents,'
+                'options_snapshot_json,details FROM public_service_request_items').fetchone()
+        self.assertEqual((request['known_subtotal_cents'], request['has_quote_item']),
+                         (102499, 0))
+        self.assertEqual((item['price_mode_snapshot'], item['unit_price_cents'],
+                          item['total_cents']), ('fixo', 102499, 102499))
+        self.assertIn('Cabo reforçado', item['options_snapshot_json'])
+        self.assertIn('Acabamento: Cabo reforçado', item['details'])
+
+    def test_request_option_requiring_quote_marks_item_as_quote(self):
+        with ext.db(self.database) as connection:
+            group = connection.execute(
+                'SELECT id FROM service_option_groups WHERE service_id=? AND key=?',
+                (self.fixed_id, 'acabamento')).fetchone()
+            gid = int(group['id'])
+            connection.execute(
+                'UPDATE service_option_groups SET required=1,min_choices=1 WHERE id=?',
+                (gid,))
+            option = connection.execute(
+                'SELECT id FROM service_options WHERE group_id=?', (gid,)).fetchone()
+            connection.execute(
+                'UPDATE service_options SET requires_quote=1 WHERE id=?', (option['id'],))
+            option_id = int(option['id'])
+        field = f'option_{self.fixed_id}_{gid}'
+        payload = {
+            'request_key': 'Q' * 43,
+            'descricao': 'Interfone com opção sob orçamento.',
+            'item[]': str(self.fixed_id),
+            field: str(option_id),
+            'urgencia': 'Normal',
+            'payment_method': 'PIX',
+            'nome': 'Cliente Orçamento',
+            'telefone': '51999997777',
+            **ADDRESS,
+        }
+        status, _headers, body = self.request(
+            '/pedido/novo', method='POST', data=payload)
+        self.assertEqual(200, status)
+        self.assertIn('Recebemos seu chamado', body)
+        with sqlite3.connect(self.database) as connection:
+            connection.row_factory = sqlite3.Row
+            request = connection.execute(
+                'SELECT known_subtotal_cents,has_quote_item '
+                'FROM public_service_requests').fetchone()
+            item = connection.execute(
+                'SELECT price_mode_snapshot,unit_price_cents,total_cents '
+                'FROM public_service_request_items').fetchone()
+        self.assertEqual((request['known_subtotal_cents'], request['has_quote_item']),
+                         (0, 1))
+        self.assertEqual((item['price_mode_snapshot'], item['unit_price_cents'],
+                          item['total_cents']), ('orcamento', None, None))
+
+    def test_admin_creates_option_group_and_choices_with_additions(self):
+        status, _headers, form = self.request(
+            f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('Opções e variantes no site', form)
+        self.assertIn('Adicionar grupo', form)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', form).group(1)
+        status, _headers, _body = self.request(
+            f'/servicos/{self.fixed_id}/opcoes/nova', token=self.provider_token,
+            method='POST', data={
+                'csrf': csrf, 'label': 'Modelo da caixa', 'kind': 'unica',
+                'required': '1', 'sort_order': '10'})
+        self.assertEqual(200, status)
+        with ext.db(self.database) as connection:
+            group = connection.execute(
+                'SELECT * FROM service_option_groups WHERE service_id=? AND label=?',
+                (self.fixed_id, 'Modelo da caixa')).fetchone()
+        self.assertIsNotNone(group)
+        gid = int(group['id'])
+        self.assertEqual((group['kind'], group['required'], group['min_choices'],
+                          group['max_choices']), ('unica', 1, 1, 1))
+        for label, additional, quote, order in (
+                ('Caixa padrão', '0,00', '', '10'),
+                ('Solda', '10,00', '', '20'),
+                ('Caixa IP68', '0,00', '1', '30')):
+            status, _headers, _body = self.request(
+                f'/servicos/{self.fixed_id}/opcoes/{gid}/opcoes/nova',
+                token=self.provider_token, method='POST', data={
+                    'csrf': csrf, 'label': label, 'additional': additional,
+                    'requires_quote': quote, 'sort_order': order})
+            self.assertEqual(200, status)
+        with ext.db(self.database) as connection:
+            rows = connection.execute(
+                'SELECT label,additional_cents,requires_quote FROM service_options '
+                'WHERE group_id=? ORDER BY sort_order,id', (gid,)).fetchall()
+        self.assertEqual(
+            [(r['label'], r['additional_cents'], r['requires_quote']) for r in rows],
+            [('Caixa padrão', 0, 0), ('Solda', 1000, 0), ('Caixa IP68', 0, 1)])
+        status, _headers, detail = self.request(f'/servicos/{self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertIn('Modelo da caixa', detail)
+        self.assertIn('Solda', detail)
+        self.assertIn('+R$ 10,00', detail)
+        self.assertIn('sob orçamento', detail)
+        status, _headers, request_page = self.request(
+            f'/pedido/novo?item={self.fixed_id}')
+        self.assertEqual(200, status)
+        self.assertIn(f'name="option_{self.fixed_id}_{gid}"', request_page)
 
     def test_read_paths_do_not_start_a_writer_transaction(self):
         statements = []

@@ -1699,6 +1699,85 @@ class PortalPrestador:
                     form+=(f'<form method="post" action="/servicos/{identificador}/arquivar" '
                            'data-confirm="Arquivar este serviço do catálogo?">'+self.hidden(s)
                            +'<button type="submit" class="danger">Arquivar serviço</button></form>')
+                opcoes_html = ''
+                if identificador:
+                    grupos = catalogo.listar_grupos(banco, identificador, incluir_inativos=True)
+                    grupos_html = []
+                    for grupo in grupos:
+                        gid = int(grupo['id'])
+                        gativo = bool(grupo['active'])
+                        kind_opcoes = [('unica', 'Escolha única (variantes)'),
+                                       ('multipla', 'Múltipla escolha'),
+                                       ('texto', 'Texto livre'),
+                                       ('inteiro', 'Número inteiro')]
+                        grupo_form = (
+                            f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/salvar">'
+                            + self.hidden(s)
+                            + f'<label>Nome do grupo<input name="label" maxlength="120" required value="{esc(grupo["label"])}"></label>'
+                            + select('Tipo do grupo', 'kind', kind_opcoes, str(grupo['kind'] or 'unica'))
+                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto"'
+                            + (' checked' if grupo['required'] else '')
+                            + '> Seleção obrigatória</label>'
+                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="force_quote" value="1" style="width:auto"'
+                            + (' checked' if grupo['force_quote'] else '')
+                            + '> Forçar orçamento ao escolher este grupo</label>'
+                            + f'<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="{int(grupo["sort_order"] or 100)}"></label>'
+                            + '<button type="submit" class="secondary">Salvar grupo</button>'
+                            + (f'<button type="submit" class="danger" formaction="/servicos/{identificador}/opcoes/{gid}/desativar" formnovalidate>Desativar grupo</button>' if gativo else '')
+                            + '</form>')
+                        opcoes_form = []
+                        for opcao in grupo['options']:
+                            oid = int(opcao['id'])
+                            oat = bool(opcao['active'])
+                            valor_extra = str((int(opcao['additional_cents'] or 0)) / 100).replace('.', ',')
+                            opcoes_form.append(
+                                f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/salvar" class="option-row-form">'
+                                + self.hidden(s)
+                                + f'<label>Opção<input name="label" maxlength="140" required value="{esc(opcao["label"])}"></label>'
+                                + f'<label>Valor adicional (R$)<input name="additional" value="{esc(valor_extra)}" placeholder="0,00"></label>'
+                                + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="requires_quote" value="1" style="width:auto"'
+                                + (' checked' if opcao['requires_quote'] else '')
+                                + '> Sob orçamento</label>'
+                                + f'<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="{int(opcao["sort_order"] or 100)}"></label>'
+                                + '<button type="submit" class="secondary">Salvar opção</button>'
+                                + (f'<button type="submit" class="danger" formaction="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/desativar" formnovalidate>Desativar</button>' if oat else '<span class="tag">Inativa</span>')
+                                + '</form>')
+                        nova_opcao = (
+                            f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/opcoes/nova" class="option-row-form">'
+                            + self.hidden(s)
+                            + '<label>Nova opção<input name="label" maxlength="140" required placeholder="Ex.: Metal IP68"></label>'
+                            + '<label>Valor adicional (R$)<input name="additional" value="0,00" placeholder="0,00"></label>'
+                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="requires_quote" value="1" style="width:auto"> Sob orçamento</label>'
+                            + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
+                            + '<button type="submit">Adicionar opção</button></form>')
+                        grupos_html.append(
+                            '<details class="option-group" open><summary>'
+                            + esc(str(grupo['label'] or 'Grupo'))
+                            + f' · {esc(str(grupo["kind"] or ""))}'
+                            + (' · obrigatório' if grupo['required'] else ' · opcional')
+                            + (' · inativo' if not gativo else '')
+                            + '</summary>'
+                            + grupo_form
+                            + '<div class="option-list">' + ''.join(opcoes_form) + '</div>'
+                            + nova_opcao + '</details>')
+                    novo_grupo = (
+                        f'<form method="post" action="/servicos/{identificador}/opcoes/nova">'
+                        + self.hidden(s)
+                        + '<label>Novo grupo de opções<input name="label" maxlength="120" required placeholder="Ex.: Modelo da caixa"></label>'
+                        + select('Tipo do grupo', 'kind', kind_opcoes, 'unica')
+                        + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto" checked> Seleção obrigatória</label>'
+                        + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="force_quote" value="1" style="width:auto"> Forçar orçamento</label>'
+                        + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
+                        + '<button type="submit">Adicionar grupo</button></form>')
+                    opcoes_html = card(
+                        'Opções e variantes no site',
+                        '<p class="muted">Use grupos para variantes e adicionais. '
+                        'Cada escolha pode somar um valor fixo ao serviço ou marcar o item como '
+                        '“Sob orçamento”. Ex.: <strong>Modelo da caixa</strong> (escolha única) e '
+                        '<strong>Tipo de emenda</strong> (Emenda padrão R$ 0, Solda +R$ 10, '
+                        'Conector Wago +R$ 20). A mão de obra já está incluída no preço do serviço.</p>'
+                        + '<div id="opcoes-variantes">' + novo_grupo
+                        + ''.join(grupos_html) + '</div>')
                 importar=(f'<form method="post" enctype="multipart/form-data" action="/servicos/yaml" data-no-ajax>{self.hidden(s)}'
                            '<label for="yaml-servico">Preencher serviço a partir de YAML (até 64 KB)</label>'
                            '<input type="file" id="yaml-servico" name="yaml" accept=".yaml,.yml" required>'
@@ -1706,7 +1785,7 @@ class PortalPrestador:
                            '<p class="muted"><a href="/modelos/servico.yaml">Baixar modelo YAML oficial</a> · Apenas pré-preenche; confira antes de salvar.</p>')
                 aviso=card('Verifique os dados',f'<p class="bad">{esc(erro)}</p>') if erro else ''
                 return self.pagina('Editar serviço' if identificador else 'Novo serviço',
-                    botao('← Catálogo','/servicos','secondary')+aviso+card('Importação rápida',importar)+card('Valores e relatório padrão',form),s,400 if erro else 200)
+                    botao('← Catálogo','/servicos','secondary')+aviso+card('Importação rápida',importar)+card('Valores e relatório padrão',form)+opcoes_html,s,400 if erro else 200)
 
             def clientes_lista(self,s):
                 """Busca, categoria e paginação: uma página para pessoas e condomínios."""
@@ -4924,6 +5003,36 @@ class PortalPrestador:
                                 catalogo.salvar_imagem_publica(banco,service_id,upload)
                         except ValueError as e:return self.servico_form(s,int(sid) if sid else None,preenchimento=d,erro=str(e))
                         return self.redir('/servicos')
+                    if (len(partes)>=4 and partes[0]=='servicos' and partes[1].isdigit()
+                            and partes[2]=='opcoes'):
+                        if not s.get('admin'):
+                            raise PermissionError('Somente administradores podem alterar o catálogo.')
+                        sid_opcao = int(partes[1])
+                        try:
+                            if len(partes)==4 and partes[3]=='nova':
+                                catalogo.salvar_grupo(banco, sid_opcao, d)
+                            elif len(partes)==5 and partes[3].isdigit() and partes[4]=='salvar':
+                                catalogo.salvar_grupo(banco, sid_opcao, d, int(partes[3]))
+                            elif len(partes)==5 and partes[3].isdigit() and partes[4]=='desativar':
+                                catalogo.desativar_grupo(banco, sid_opcao, int(partes[3]))
+                            elif (len(partes)==6 and partes[3].isdigit()
+                                  and partes[4]=='opcoes' and partes[5]=='nova'):
+                                catalogo.salvar_opcao(banco, sid_opcao, int(partes[3]), d)
+                            elif (len(partes)==7 and partes[3].isdigit()
+                                  and partes[4]=='opcoes' and partes[5].isdigit()
+                                  and partes[6]=='salvar'):
+                                catalogo.salvar_opcao(banco, sid_opcao, int(partes[3]), d,
+                                                      int(partes[5]))
+                            elif (len(partes)==7 and partes[3].isdigit()
+                                  and partes[4]=='opcoes' and partes[5].isdigit()
+                                  and partes[6]=='desativar'):
+                                catalogo.desativar_opcao(banco, sid_opcao, int(partes[3]),
+                                                         int(partes[5]))
+                            else:
+                                raise ValueError('Operação de opção inválida.')
+                        except ValueError as e:
+                            return self.servico_form(s, sid_opcao, erro=str(e))
+                        return self.redir(f'/servicos/{sid_opcao}/editar')
                     if len(partes)==3 and partes[0]=='servicos' and partes[1].isdigit() and partes[2]=='arquivar':
                         if not s.get('admin'): raise PermissionError('Somente administradores podem alterar o catálogo.')
                         catalogo.arquivar(banco,int(partes[1]))
