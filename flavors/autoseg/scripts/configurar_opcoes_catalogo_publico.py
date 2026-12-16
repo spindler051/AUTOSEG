@@ -12,11 +12,11 @@ CAIXA = [
         'required': True,
         'sort_order': 10,
         'options': [
-            ('caixa-padrao', 'Caixa de passagem padrão', '0,00', False),
-            ('caixa-ip68', 'Caixa de passagem IP68', '0,00', True),
-            ('caixa-ip68-plastica', 'Caixa de passagem IP68 plástica', '0,00', True),
-            ('caixa-ip68-metalica', 'Caixa de passagem IP68 metálica', '0,00', True),
+            ('caixa-padrao', 'Caixa de passagem padrão', '0,00', False, 10),
+            ('caixa-ip68', 'Caixa de passagem IP68', '30,00', False, 20),
+            ('caixa-ip68-metalica', 'Caixa de passagem IP68 metálica', '70,00', False, 30),
         ],
+        'remover': ['Caixa de passagem IP68 plástica'],
     },
     {
         'key': 'tipo-emenda',
@@ -25,9 +25,9 @@ CAIXA = [
         'required': True,
         'sort_order': 20,
         'options': [
-            ('emenda-padrao', 'Emenda padrão', '0,00', False),
-            ('solda', 'Solda', '10,00', False),
-            ('wago', 'Conector Wago', '20,00', False),
+            ('emenda-padrao', 'Emenda padrão', '0,00', False, 10),
+            ('solda', 'Solda', '10,00', False, 20),
+            ('wago', 'Conector Wago', '20,00', False, 30),
         ],
     },
 ]
@@ -40,10 +40,10 @@ INTERFONE = [
         'required': True,
         'sort_order': 10,
         'options': [
-            ('intelbras', 'Intelbras', '0,00', True),
-            ('hdl', 'HDL', '0,00', True),
-            ('agl', 'AGL', '0,00', True),
-            ('outro', 'Outro modelo', '0,00', True),
+            ('intelbras', 'Intelbras', '0,00', True, 10),
+            ('hdl', 'HDL', '0,00', True, 20),
+            ('agl', 'AGL', '0,00', True, 30),
+            ('outro', 'Outro modelo', '0,00', True, 40),
         ],
     },
 ]
@@ -61,52 +61,85 @@ def _servico_por_nome(banco, trecho):
 
 def _aplicar(banco, servico, definicoes):
     sid = int(servico['id'])
-    criados = []
+    alterados = []
     lista_grupos = catalogo.listar_grupos(banco, sid, incluir_inativos=True)
     grupos = {str(g['key']): g for g in lista_grupos}
     grupos_por_label = {taxonomia.normalize_text_key(g['label']): g for g in lista_grupos}
     for definicao in definicoes:
         grupo = (grupos.get(definicao['key'])
                  or grupos_por_label.get(taxonomia.normalize_text_key(definicao['label'])))
+        dados_grupo = {
+            'label': definicao['label'],
+            'kind': definicao['kind'],
+            'required': '1' if definicao['required'] else '',
+            'sort_order': str(definicao['sort_order']),
+        }
         if grupo is None:
-            gid = catalogo.salvar_grupo(banco, sid, {
-                'label': definicao['label'],
-                'kind': definicao['kind'],
-                'required': '1' if definicao['required'] else '',
-                'sort_order': str(definicao['sort_order']),
-            })
-            criados.append(('grupo', servico['nome'], definicao['label']))
-            grupo = next((g for g in catalogo.listar_grupos(banco, sid, incluir_inativos=True)
-                          if int(g['id']) == int(gid)), None)
+            gid = catalogo.salvar_grupo(banco, sid, dados_grupo)
+            alterados.append(('grupo', servico['nome'], definicao['label']))
+        else:
+            gid = int(grupo['id'])
+            catalogo.salvar_grupo(banco, sid, dados_grupo, gid)
+        grupo = next((g for g in catalogo.listar_grupos(banco, sid, incluir_inativos=True)
+                      if int(g['id']) == int(gid)), None)
         if grupo is None:
             continue
         existentes = {str(o['key']): o for o in grupo.get('options', [])}
         existentes_nomes = {taxonomia.normalize_text_key(o['label']): o
                             for o in grupo.get('options', [])}
-        for chave, label, adicional, sob_orcamento in definicao['options']:
-            if chave in existentes or taxonomia.normalize_text_key(label) in existentes_nomes:
-                continue
-            catalogo.salvar_opcao(banco, sid, int(grupo['id']), {
+        desejados = set()
+        for chave, label, adicional, sob_orcamento, ordem in definicao['options']:
+            desejados.add(taxonomia.normalize_text_key(label))
+            atual = existentes.get(chave) or existentes_nomes.get(
+                taxonomia.normalize_text_key(label))
+            dados_opcao = {
                 'label': label,
                 'additional': adicional,
                 'requires_quote': '1' if sob_orcamento else '',
-                'sort_order': str(100 + len(existentes)),
-            })
-            existentes[chave] = {}
-            existentes_nomes[taxonomia.normalize_text_key(label)] = {}
-            criados.append(('opcao', servico['nome'], label))
-    return criados
+                'sort_order': str(ordem),
+            }
+            if atual is None:
+                catalogo.salvar_opcao(banco, sid, gid, dados_opcao)
+                alterados.append(('opcao', servico['nome'], label))
+            else:
+                catalogo.salvar_opcao(banco, sid, gid, dados_opcao, int(atual['id']))
+        for remover in definicao.get('remover', []):
+            chave = taxonomia.normalize_text_key(remover)
+            alvo = existentes_nomes.get(chave)
+            if alvo and bool(alvo.get('active', 1)):
+                catalogo.desativar_opcao(banco, sid, gid, int(alvo['id']))
+                alterados.append(('removida', servico['nome'], remover))
+        for opcao in grupo.get('options', []):
+            chave_label = taxonomia.normalize_text_key(opcao['label'])
+            if chave_label not in desejados and bool(opcao.get('active', 1)):
+                if chave_label in {taxonomia.normalize_text_key(x)
+                                   for x in definicao.get('remover', [])}:
+                    continue
+                catalogo.desativar_opcao(banco, sid, gid, int(opcao['id']))
+                alterados.append(('removida', servico['nome'], opcao['label']))
+    return alterados
 
 
 def configurar(banco):
-    criados = []
+    alterados = []
     caixa = _servico_por_nome(banco, 'Instalação de caixa de passagem')
     if caixa is not None:
-        criados.extend(_aplicar(banco, caixa, CAIXA))
+        catalogo.salvar(banco, {
+            'nome': caixa['nome'],
+            'descricao': ('Instalação de caixa de passagem com mão de obra inclusa, '
+                          'fixação, passagem de cabos, acabamento e teste. Escolha o '
+                          'modelo da caixa e o tipo de emenda.'),
+            'preco_servico': '50,00',
+            'materiais': '',
+            'relatorio_padrao': caixa.get('relatorio_padrao') or '',
+            'tempo_horas': str(caixa.get('tempo_horas') or 0).replace('.', ','),
+        }, int(caixa['id']))
+        caixa = catalogo.obter(banco, int(caixa['id']))
+        alterados.extend(_aplicar(banco, caixa, CAIXA))
     interfone = _servico_por_nome(banco, 'Instalação de interfone')
     if interfone is not None:
-        criados.extend(_aplicar(banco, interfone, INTERFONE))
-    return criados
+        alterados.extend(_aplicar(banco, interfone, INTERFONE))
+    return alterados
 
 
 if __name__ == '__main__':

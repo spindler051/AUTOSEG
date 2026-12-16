@@ -59,7 +59,9 @@ def _whatsapp_icon() -> str:
         'gradientUnits="userSpaceOnUse"><stop stop-color="#5BD066"/>'
         '<stop offset="1" stop-color="#27B43E"/></linearGradient></defs></svg>'
     )
-_DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
+_DETAIL_PATH = re.compile(r'^/servicos/([a-z0-9-]{1,120})$')
+_LEGACY_DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
+_RESERVED_SERVICE_SLUGS = frozenset({'novo'})
 _CATEGORY_PATH = re.compile(r'^/categorias/([a-z0-9-]{1,60})$')
 _PUBLIC_UPLOAD_PATH = re.compile(
     r'^/catalogo-publico/servico-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
@@ -79,7 +81,12 @@ _PUBLIC_IMAGES = {
 
 
 def is_detail_path(path: str) -> bool:
-    return _DETAIL_PATH.fullmatch(path) is not None
+    match = _DETAIL_PATH.fullmatch(path)
+    return match is not None and match.group(1) not in _RESERVED_SERVICE_SLUGS
+
+
+def is_legacy_detail_path(path: str) -> bool:
+    return _LEGACY_DETAIL_PATH.fullmatch(path) is not None
 
 
 def is_category_path(path: str) -> bool:
@@ -92,6 +99,7 @@ def is_public_asset(path: str) -> bool:
 
 def is_public_path(path: str) -> bool:
     return (path in PUBLIC_PATHS or is_detail_path(path)
+            or is_legacy_detail_path(path)
             or is_category_path(path)
             or path == '/acompanhar/relatorio'
             or bool(re.fullmatch(r'/acompanhar/foto/[0-9]{1,19}', path))
@@ -243,6 +251,19 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
             except (KeyError, TypeError, ValueError, ArithmeticError):
                 # Malformed catalogue rows are not exposed as public content.
                 continue
+        used_slugs = set()
+        for item in services:
+            base = taxonomia.normalize_text_key(item['name']).replace(' ', '-')[:80].strip('-')
+            if not base or base in _RESERVED_SERVICE_SLUGS:
+                base = f'servico-{item["id"]}'
+            slug = base
+            suffix = 2
+            while slug in used_slugs:
+                extra = f'-{suffix}'
+                slug = base[:80 - len(extra)].rstrip('-') + extra
+                suffix += 1
+            used_slugs.add(slug)
+            item['slug'] = slug
         return services
     except Exception:
         # Step 2 owns the schema.  An absent/unreadable contract exposes no data.
@@ -760,48 +781,55 @@ body.ui-app .public-site .pub-help { margin: 22px 0 0; color: var(--pub-muted); 
 .pub-page-kpi { display: flex; align-items: center; gap: 9px; padding: 8px 11px; border: 1px solid var(--pub-line); border-radius: 5px; color: var(--pub-muted); font-size: 12px; white-space: nowrap; }
 .pub-page-kpi strong { color: var(--pub-ink); font-variant-numeric: tabular-nums; }
 
-.pub-detail { max-width: 900px; margin: 0 auto; }
+.pub-detail { max-width: 980px; margin: 0 auto; }
 body.ui-app .public-site .pub-breadcrumb { margin: 0 0 18px; color: var(--pub-muted); font-size: 12px; }
 body.ui-app .public-site .pub-breadcrumb a { color: var(--pub-ink); text-decoration: underline; text-decoration-color: var(--pub-accent); text-underline-offset: 4px; }
-.pub-detail-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, .62fr); gap: 26px; align-items: start; }
-.pub-detail-copy { min-width: 0; padding: 26px 0; }
+.pub-detail-shell { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(290px, .75fr); gap: 28px; align-items: start; }
+.pub-detail-copy { min-width: 0; padding: 8px 0; }
 body.ui-app .public-site .pub-detail-copy h1,
 body.ui-app .public-site .pub-detail-copy h2 { max-width: 19ch; margin: 10px 0 15px; font-size: clamp(31px, 4vw, 46px); line-height: 1.05; }
+.pub-detail-description { max-width: 64ch; margin: 0 0 16px; color: var(--u-text-2, var(--pub-muted)); font-size: 14px; line-height: 1.7; }
 .pub-detail-meta { display: flex; gap: 8px; flex-wrap: wrap; color: var(--pub-muted); font-size: 12px; }
-.pub-detail-meta span { display: inline-flex; align-items: center; min-height: 27px; padding: 4px 8px; border: 1px solid var(--pub-line); border-radius: 4px; }
-.pub-detail-summary { position: sticky; top: 20px; padding: 21px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
+.pub-detail-meta span { display: inline-flex; align-items: center; min-height: 27px; padding: 4px 8px; border: 1px solid var(--pub-line); border-radius: 999px; }
+.pub-detail-summary { position: sticky; top: 20px; display: grid; gap: 14px; padding: 20px; border: 1px solid var(--pub-line); border-radius: 14px; background: var(--pub-surface); box-shadow: 0 10px 30px rgba(25,22,13,.06); }
+.pub-buybox-head { display: grid; gap: 4px; }
 .pub-detail-summary-label { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
-body.ui-app .public-site .pub-price-large { margin: 8px 0 17px; color: var(--pub-accent); font-size: 26px; font-weight: 850; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.pub-summary-divider { height: 1px; margin: 16px 0; background: var(--pub-line); }
+body.ui-app .public-site .pub-price-large { margin: 0; color: var(--pub-accent); font-size: 32px; font-weight: 850; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pub-detail-summary .pub-note { margin: 8px 0 0; padding: 10px 12px; font-size: 11px; }
+.pub-options-inline { display: grid; gap: 14px; }
+.pub-group { min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.pub-group legend { padding: 0; margin: 0 0 8px; color: var(--pub-ink); font: 700 12px/1.35 var(--u-font, "Segoe UI", system-ui, sans-serif); }
+body.ui-app .public-site .pub-group-required { margin: 0 0 8px; color: var(--pub-muted); font-size: 11px; }
+.pub-option-list { display: grid; gap: 7px; }
+body.ui-app .public-site .pub-option { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 13px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface-raised); color: var(--pub-ink); font-size: 13px; line-height: 1.35; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+body.ui-app .public-site .pub-option:hover { border-color: var(--pub-accent); }
+body.ui-app .public-site .pub-option:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-note); box-shadow: inset 0 0 0 1px var(--pub-accent); }
+body.ui-app .public-site .pub-option input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--pub-accent); }
+body.ui-app .public-site .pub-option-label { min-width: 0; flex: 1 1 auto; color: var(--pub-ink); font-weight: 600; }
+body.ui-app .public-site .pub-option-price { flex: 0 0 auto; color: var(--pub-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+body.ui-app .public-site .pub-option:has(input:checked) .pub-option-price { color: var(--pub-ink); }
+.pub-buybox-quantity { padding-top: 2px; }
+.pub-buybox-quantity label { display: block; margin-bottom: 7px; color: var(--pub-muted); font-size: 12px; font-weight: 700; }
 .pub-quantity-row { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; margin: 0; }
 .pub-quantity-row label { display: block; margin-bottom: 7px; color: var(--pub-muted); font-size: 12px; font-weight: 700; }
 body.ui-app .public-site .pub-quantity,
 body.ui-app .public-site .pub-group input[type="text"],
 body.ui-app .public-site .pub-group input[type="number"] {
   width: 100%;
-  min-height: 45px;
+  min-height: 44px;
   padding: 10px 12px;
   border: 1px solid var(--pub-line);
-  border-radius: 5px;
+  border-radius: 9px;
   background: var(--pub-input);
   color: var(--pub-ink);
   font: 500 14px/1.2 var(--u-font, "Segoe UI", system-ui, sans-serif);
 }
-.pub-quantity-row .pub-quantity { max-width: 125px; }
-.pub-detail-actions { display: grid; gap: 9px; margin-top: 16px; }
+body.ui-app .public-site .pub-quantity { max-width: 120px; }
+body.ui-app .public-site .pub-quantity:focus { border-color: var(--pub-accent); outline: 2px solid var(--pub-accent); outline-offset: 1px; }
+.pub-detail-actions { display: grid; gap: 8px; margin-top: 0; }
 body.ui-app .public-site .pub-detail-actions .pub-button { width: 100%; }
 body.ui-app .public-site .pub-detail-actions .pub-button.secondary { border-color: var(--pub-line); color: var(--pub-ink); }
-.pub-options { margin-top: 26px; }
-.pub-options-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
-.pub-options-heading p { font-size: 12px; }
-.pub-group { min-width: 0; margin: 0 0 12px; padding: 17px 18px; border: 1px solid var(--pub-line); border-radius: 7px; background: var(--pub-surface); }
-.pub-group legend { padding: 0 7px; color: var(--pub-ink); font: 700 14px/1.35 var(--u-font, "Segoe UI", system-ui, sans-serif); }
-body.ui-app .public-site .pub-group-required { margin: -1px 0 10px; color: var(--pub-muted); font-size: 11px; }
-.pub-option { display: flex; align-items: flex-start; gap: 11px; margin: 10px 0 0; padding: 10px 11px; border: 1px solid var(--pub-line); border-radius: 5px; color: var(--pub-ink); font-size: 13px; line-height: 1.5; cursor: pointer; }
-.pub-option:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-note); }
-.pub-option input { width: 17px; height: 17px; flex: 0 0 17px; margin: 1px 0 0; accent-color: var(--pub-accent); }
-.pub-option span { min-width: 0; color: var(--pub-ink); }
-.pub-option small { color: var(--pub-muted); font-size: 11px; }
+body.ui-app .public-site .pub-detail-actions .pub-button.secondary:hover { border-color: var(--pub-accent); background: var(--pub-surface-raised); color: var(--pub-ink); }
 .pub-group input[type="text"], .pub-group input[type="number"] { max-width: 400px; }
 
 .pub-cart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -1210,7 +1238,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=36" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=37" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -1269,7 +1297,7 @@ def _service_card(service: dict[str, Any], index: int = 0, *,
                   and 'referência dev' in service['name'].casefold() else '')
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
-    details_button = (f'<a class="pub-button secondary" href="/servicos/{int(service["id"])}">'
+    details_button = (f'<a class="pub-button secondary" href="/servicos/{_e(service["slug"])}">'
                       'Ver detalhes</a>')
     request_button = (f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
                       'Pedir <span aria-hidden="true">→</span></a>')
@@ -1456,7 +1484,7 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         '</span><span><strong>Catálogo público</strong><small>Serviços e opções</small></span></article>'
         '<article class="pub-benefit"><span class="pub-benefit-icon" aria-hidden="true">'
         '<svg viewBox="0 0 24 24"><path d="M5 5h14v11H8l-3 3zM9 9h6M9 12h6"/></svg>'
-        '</span><span><strong>Lista de interesse</strong><small>Organize sua seleção</small></span></article>'
+        '</span><span><strong>Carrinho</strong><small>Organize sua seleção</small></span></article>'
         '</section>'
         '<section class="pub-section" aria-labelledby="pub-families-title">'
         '<div class="pub-section-head"><div class="pub-section-head-copy">'
@@ -1471,8 +1499,8 @@ def _home(services: list[dict[str, Any]], authenticated: bool = False,
         '<p>Consulte detalhes, opções e valores disponíveis.</p></div>'
         '<a href="/servicos">Ver catálogo completo →</a></div>'
         f'<div class="pub-grid">{cards}</div></section>'
-        '<p class="pub-help">Adicionar itens ao carrinho apenas organiza uma lista local '
-        'de interesse. Nenhuma solicitação é enviada e valores sob orçamento serão '
+        '<p class="pub-help">Adicionar itens ao carrinho mantém uma seleção local '
+        'neste navegador. Nenhuma solicitação é enviada e valores sob orçamento serão '
         'confirmados posteriormente.</p>'
     )
     return _frame(content, 'home', authenticated, semi,
@@ -1508,7 +1536,7 @@ def _services_page(services: list[dict[str, Any]], authenticated: bool = False,
         '<h3>Nenhum serviço encontrado</h3>'
         '<p>Tente outro termo ou descreva o serviço ao abrir um chamado.</p></div>'
         '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
-        'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
+        'O carrinho permanece apenas nesta aba do navegador.</p>'
     )
     return _frame(content, 'services', authenticated, semi, search_query=search_query,
                   storefront_chrome=storefront_chrome,
@@ -1568,7 +1596,7 @@ def _category_page(category: dict[str, Any], services: list[dict[str, Any]],
             '<h3>Nenhum serviço encontrado</h3>'
             '<p>Tente outro termo ou descreva o serviço ao abrir um chamado.</p></div>'
             '<p class="pub-help">Serviços sob orçamento não exibem preço estimado. '
-            'A lista do carrinho permanece apenas nesta aba do navegador.</p>'
+            'O carrinho permanece apenas nesta aba do navegador.</p>'
         )
     else:
         listing = (
@@ -1609,19 +1637,26 @@ def _option_group(group: dict[str, Any]) -> str:
     if kind in ('unica', 'multipla'):
         input_type = 'radio' if kind == 'unica' else 'checkbox'
         controls = []
-        for option in group['options']:
+        for index, option in enumerate(group['options']):
+            checked = (' checked' if kind == 'unica' and group['required']
+                       and index == 0 else '')
+            if option['additional_cents']:
+                price_text = f'+ {_e(_money(option["additional_cents"]))}'
+            elif option['requires_quote']:
+                price_text = 'Sob orçamento'
+            else:
+                price_text = 'Sem acréscimo'
             controls.append(
                 '<label class="pub-option">'
                 f'<input type="{input_type}" name="pub-group-{group_id}" '
                 f'data-public-option="{int(option["id"])}" '
                 f'data-additional-cents="{int(option["additional_cents"])}" '
-                f'data-requires-quote="{1 if option["requires_quote"] else 0}">'
-                f'<span>{_e(option["label"])}'
-                + (f' <small>(+{_e(_money(option["additional_cents"]))})</small>'
-                   if option['additional_cents'] else
-                   (' <small>(sob orçamento)</small>' if option['requires_quote'] else ''))
-                + '</span></label>')
-        body = ('<p class="pub-group-required">' + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.') + '</p>' + (''.join(controls) or '<p class="pub-help">Nenhuma opção ativa.</p>'))
+                f'data-requires-quote="{1 if option["requires_quote"] else 0}"{checked}>'
+                f'<span class="pub-option-label">{_e(option["label"])}</span>'
+                f'<small class="pub-option-price">{price_text}</small></label>')
+        body = ('<div class="pub-option-list">'
+                + (''.join(controls) or '<p class="pub-help">Nenhuma opção ativa.</p>')
+                + '</div>')
     elif kind == 'texto':
         maximum = max(1, min(int(group['max_characters'] or 120), 500))
         body = ('<p class="pub-group-required">' + ('Preenchimento obrigatório.' if group['required'] else 'Preenchimento opcional.') + '</p>'
@@ -1651,12 +1686,11 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
     groups = ''.join(_option_group(group) for group in service['groups'])
     options = ''
     if groups:
-        options = (
-            '<section class="pub-options" aria-label="Opções do serviço">'
-            '<div class="pub-options-heading"><h2>Configuração</h2>'
-            '<p>Selecione as opções aplicáveis.</p></div>'
-            + groups + '</section>'
-        )
+        options = ('<div class="pub-options-inline" aria-label="Opções do serviço">'
+                   + groups + '</div>')
+    description = str(service.get('description') or '').strip()
+    description_html = (f'<p class="pub-detail-description">{_e(description)}</p>'
+                        if description else '')
     quantity_min = int(service['min_quantity'])
     quantity_max = int(service['max_quantity'])
     category_slug = service.get('category_slug') or ''
@@ -1675,25 +1709,27 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         f'<img class="pub-detail-image" src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" alt="" decoding="async">'
         f'<p class="pub-kicker">{_e(service["category"] or "Serviço")}</p>'
         f'<h1>{_e(service["name"])}</h1>'
-        f'<div class="pub-detail-meta"><span>Quantidade: {quantity_min}–{quantity_max} '
-        f'{_e(service["unit"])}</span></div>'
-        '<p class="pub-help">Confira as informações e escolha as opções disponíveis '
-        'para montar sua lista de interesse.</p></div>'
+        + description_html +
+        '<div class="pub-detail-meta">'
+        f'<span>Quantidade: {quantity_min}–{quantity_max} {_e(service["unit"])}</span></div>'
+        '<p class="pub-help">Escolha as opções e adicione ao carrinho ou peça o serviço.</p></div>'
         '<aside class="pub-detail-summary" aria-label="Resumo do serviço">'
-        '<p class="pub-detail-summary-label">Valor informado</p>'
-        f'<p class="pub-price-large">{_e(price_label)}</p>{warning}'
-        '<div class="pub-summary-divider"></div>'
-        f'<div class="pub-quantity-row"><div><label for="pub-quantity">'
+        '<div class="pub-buybox-head"><p class="pub-detail-summary-label">Valor</p>'
+        f'<p class="pub-price-large" data-public-price>{_e(price_label)}</p>{warning}</div>'
+        + options +
+        f'<div class="pub-buybox-quantity"><div><label for="pub-quantity">'
         f'Quantidade ({_e(service["unit"])})</label>'
         f'<input class="pub-quantity" id="pub-quantity" type="number" step="1" '
         f'min="{quantity_min}" max="{quantity_max}" value="{quantity_min}" '
         'inputmode="numeric"></div></div>'
-        '<div class="pub-detail-actions"><button class="pub-button" type="button" '
-        'data-public-add>Adicionar à lista <span aria-hidden="true">→</span></button>'
+        '<div class="pub-detail-actions">'
+        f'<a class="pub-button" href="/pedido/novo?item={int(service["id"])}">'
+        'Pedir <span aria-hidden="true">→</span></a>'
+        '<button class="pub-button secondary" type="button" data-public-add>'
+        'Adicionar ao carrinho</button>'
         '<a class="pub-button secondary" href="/carrinho">Ver carrinho</a></div>'
         '</aside></div>'
-        + options
-        + '<p class="pub-help">A lista fica armazenada nesta aba do navegador. '
+        '<p class="pub-help">O carrinho fica armazenado nesta aba do navegador. '
         'Nenhuma solicitação ou dado pessoal é enviado à AUTOSEG.</p></div>'
     )
     return _frame(content, 'services', authenticated, semi,
@@ -1706,13 +1742,13 @@ def _cart(authenticated: bool = False, semi: dict | None = None,
           provider_session: bool = False) -> str:
     content = (
         '<div class="pub-page-heading"><div class="pub-page-heading-copy">'
-        '<p class="pub-kicker">Sua seleção</p><h1>Lista de interesse</h1>'
-        '<p>Revise os serviços que você selecionou nesta aba do navegador.</p>'
+        '<p class="pub-kicker">Sua seleção</p><h1>Carrinho</h1>'
+        '<p>Revise os serviços que você adicionou ao carrinho nesta aba do navegador.</p>'
         '</div><a class="pub-button secondary" href="/servicos">'
         'Continuar escolhendo</a></div>'
         '<div class="pub-cart" data-public-cart aria-live="polite">'
-        '<div class="pub-cart-empty">Carregando lista…</div></div>'
-        '<p class="pub-help">Esta lista é apenas uma referência local. Nenhuma solicitação '
+        '<div class="pub-cart-empty">Carregando carrinho…</div></div>'
+        '<p class="pub-help">Este carrinho é apenas uma referência local. Nenhuma solicitação '
         'é enviada, não há reserva de atendimento e nenhum dado pessoal é coletado.</p>'
     )
     return _frame(content, 'cart', authenticated, semi,
@@ -1997,7 +2033,7 @@ def _footer(semi: dict | None = None, *, show_cta: bool = False,
         '<a href="/pedido/novo">Abrir chamado</a>'
         '<a href="/acompanhar">Acompanhar chamado</a>'
         + account_link +
-        '<a href="/carrinho">Lista de interesse</a></section>'
+        '<a href="/carrinho">Carrinho</a></section>'
         '<section class="pub-footer-col"><h3>Empresa</h3>'
         '<a href="/sobre">Sobre</a>'
         f'<a href="{_whatsapp_url()}" target="_blank" rel="noopener noreferrer">Contato</a>'
@@ -2118,8 +2154,8 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
 .request-selected-card .pub-price { font-size: 13px; }
 .request-selected-options { display: grid; gap: 8px; margin-top: 12px; }
-.request-selected-options .pub-group { margin: 0; padding: 12px 14px; background: var(--pub-surface); }
-.request-selected-options .pub-group legend { font-size: 13px; }
+.request-selected-options .pub-group { margin: 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface); }
+.request-selected-options .pub-group legend { margin: 0 0 8px; font-size: 13px; }
 body.ui-app .public-site .request-selected-remove { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 28px; align-self: center; width: 28px; height: 28px; min-height: 0; margin: 0 10px 0 0; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--pub-muted); opacity: .65; cursor: pointer; transition: opacity .15s ease, color .15s ease, background .15s ease, border-color .15s ease; }
 body.ui-app .public-site .request-selected-remove:hover { opacity: 1; border-color: rgba(163, 60, 53, .25); background: rgba(163, 60, 53, .08); color: var(--pub-danger); transform: none; }
 body.ui-app .public-site .request-selected-remove:focus-visible { opacity: 1; outline: 2px solid var(--pub-danger); outline-offset: 2px; }
@@ -2244,17 +2280,19 @@ def _request_option_inputs(service: dict[str, Any], data: dict,
             controls = []
             for option in group['options']:
                 oid = str(int(option['id']))
-                extra = ''
                 if option['additional_cents']:
-                    extra = f' <small>(+{_e(_money(int(option["additional_cents"])))})</small>'
+                    price_text = f'+ {_e(_money(int(option["additional_cents"])))}'
                 elif option['requires_quote']:
-                    extra = ' <small>(sob orçamento)</small>'
+                    price_text = 'Sob orçamento'
+                else:
+                    price_text = 'Sem acréscimo'
                 required = required_attr if input_type == 'radio' else ''
                 controls.append(
                     '<label class="pub-option">'
                     f'<input type="{input_type}" name="{name}" value="{oid}"'
                     f'{" checked" if oid in raw else ""}{required}{disabled_attr}>'
-                    f'<span>{_e(option["label"])}{extra}</span></label>')
+                    f'<span class="pub-option-label">{_e(option["label"])}</span>'
+                    f'<small class="pub-option-price">{price_text}</small></label>')
             body = ('<p class="pub-group-required">'
                     + ('Seleção obrigatória.' if group['required'] else 'Seleção opcional.')
                     + '</p>' + (''.join(controls)
@@ -3579,11 +3617,22 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
         return handler.pagina('Carrinho',
             _cart(authenticated, semi, storefront_chrome=True,
                   provider_session=provider_session), session)
+    legacy_match = _LEGACY_DETAIL_PATH.fullmatch(path)
+    if legacy_match:
+        services = public_services(banco, int(legacy_match.group(1)))
+        if not services:
+            return handler.pagina(
+                'Serviço não encontrado',
+                _STYLE + '<div class="public-site"><section class="pub-cart-empty">'
+                '<h2>Serviço não encontrado</h2><p>Este serviço não está disponível no catálogo público.</p>'
+                '<a href="/servicos">Voltar ao catálogo</a></section></div>',
+                session, status=404)
+        return handler.redir('/servicos/' + quote(services[0]['slug'], safe='-'))
     match = _DETAIL_PATH.fullmatch(path)
-    if match:
-        identifier = int(match.group(1))
-        services = public_services(banco, identifier)
-        service = services[0] if services else None
+    if match and is_detail_path(path):
+        services = public_services(banco)
+        service = next((item for item in services
+                        if item.get('slug') == match.group(1)), None)
         if service is None:
             return handler.pagina(
                 'Serviço não encontrado',

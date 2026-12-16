@@ -79,7 +79,7 @@
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_LINES)));
       return true;
     } catch (_error) {
-      window.alert('Não foi possível guardar a lista nesta aba do navegador.');
+      window.alert('Não foi possível guardar o carrinho nesta aba do navegador.');
       return false;
     }
   }
@@ -141,7 +141,8 @@
       }
       if (selected.length) {
         const values = selected.map((input) => ({
-          label: input.parentElement?.querySelector('span')?.textContent?.trim() || '',
+          label: input.parentElement?.querySelector('.pub-option-label')?.textContent?.trim()
+            || input.parentElement?.querySelector('span')?.textContent?.trim() || '',
           additionalCents: Number(input.dataset.additionalCents || 0),
           requiresQuote: input.dataset.requiresQuote === '1'
         }));
@@ -161,6 +162,35 @@
     for (const element of document.querySelectorAll('.pub-cart-count')) {
       element.textContent = count ? `(${count})` : '';
     }
+  }
+
+  function selectedExtras(root) {
+    let extra = 0;
+    let forceQuote = false;
+    for (const group of root.querySelectorAll('[data-public-group]')) {
+      if (group.dataset.forceQuote === '1') forceQuote = true;
+      for (const input of group.querySelectorAll('[data-public-option]:checked')) {
+        extra += Number(input.dataset.additionalCents || 0);
+        if (input.dataset.requiresQuote === '1') forceQuote = true;
+      }
+    }
+    return { extra, forceQuote };
+  }
+
+  function updatePublicPrice(root) {
+    const target = root.querySelector('[data-public-price]');
+    if (!target) return;
+    if (root.dataset.priceMode !== 'fixo') {
+      target.textContent = 'Sob orçamento';
+      return;
+    }
+    const selected = selectedExtras(root);
+    if (selected.forceQuote) {
+      target.textContent = 'Sob orçamento';
+      return;
+    }
+    const base = Number(root.dataset.basePriceCents || 0);
+    target.textContent = money(base + selected.extra);
   }
 
   function addCurrentService(root) {
@@ -221,7 +251,7 @@
     if (!items.length) {
       const empty = node('div', 'pub-cart-empty');
       empty.append(node('h3', '', 'Seu carrinho está vazio'));
-      empty.append(node('p', '', 'Escolha um serviço para montar sua lista de interesse.'));
+      empty.append(node('p', '', 'Escolha um serviço para adicionar ao carrinho.'));
       const link = node('a', 'pub-button', 'Ver serviços');
       link.href = '/servicos';
       empty.append(link);
@@ -1386,8 +1416,13 @@
     initThemeColor();
     const service = document.querySelector('[data-public-service-form]');
     const addButton = document.querySelector('[data-public-add]');
-    if (service && addButton) {
-      addButton.addEventListener('click', () => addCurrentService(service));
+    if (service) {
+      updatePublicPrice(service);
+      service.addEventListener('change', () => updatePublicPrice(service));
+      service.addEventListener('input', () => updatePublicPrice(service));
+      if (addButton) {
+        addButton.addEventListener('click', () => addCurrentService(service));
+      }
     }
     const cartRoot = document.querySelector('[data-public-cart]');
     if (cartRoot) renderCart(cartRoot);

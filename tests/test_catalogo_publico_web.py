@@ -130,6 +130,12 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
             result.principal, credential, result.source)
         return token
 
+    def _service_detail_href(self, service_id):
+        from flavors.autoseg.modules import catalogo_publico_web
+        rows = catalogo_publico_web.public_services(self.database, service_id)
+        self.assertTrue(rows)
+        return f'/servicos/{rows[0]["slug"]}'
+
     def request(self, path, *, token=None, method='GET', data=None):
         headers = {}
         if token:
@@ -242,9 +248,11 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Pedir', featured)
         self.assertIn('Ver detalhes', featured)
         self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', featured)
-        self.assertIn(f'href="/servicos/{self.fixed_id}"', featured)
-        self.assertLess(featured.index(f'href="/servicos/{self.fixed_id}"'),
+        detail_path = self._service_detail_href(self.fixed_id)
+        self.assertIn(f'href="{detail_path}"', featured)
+        self.assertLess(featured.index(f'href="{detail_path}"'),
                         featured.index(f'href="/pedido/novo?item={self.fixed_id}"'))
+        self.assertNotIn(f'href="/servicos/{self.fixed_id}"', featured)
         status, _headers, body = self.request(f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
         self.assertRegex(
@@ -266,7 +274,7 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('initRequestSelection', self.request('/static/catalogo_publico.js')[2])
 
     def test_service_cards_offer_details_then_request_on_all_pages(self):
-        detail_href = f'href="/servicos/{self.fixed_id}"'
+        detail_href = f'href="{self._service_detail_href(self.fixed_id)}"'
         request_href = f'href="/pedido/novo?item={self.fixed_id}"'
         for path in ('/', '/servicos', '/servicos?q=interfone',
                      '/categorias/interfones'):
@@ -290,7 +298,9 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertNotIn('R$ 0,00', body)
 
     def test_detail_is_published_only_and_dev_fixed_price_has_warning(self):
-        status, _headers, body = self.request(f'/servicos/{self.fixed_id}')
+        detail_path = self._service_detail_href(self.fixed_id)
+        self.assertEqual(detail_path, '/servicos/troca-de-interfone-referencia-dev')
+        status, _headers, body = self.request(detail_path)
         self.assertEqual(200, status)
         self.assertIn('R$ 999,99', body)
         self.assertIn('valor é fictício e não é comercial', body)
@@ -1682,6 +1692,41 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('Outros serviços publicados', page)
 
+    def test_readable_service_url_and_buy_box_actions(self):
+        detail_path = self._service_detail_href(self.fixed_id)
+        status, _headers, listing = self.request('/servicos')
+        self.assertEqual(200, status)
+        self.assertIn(f'href="{detail_path}"', listing)
+        self.assertNotIn(f'href="/servicos/{self.fixed_id}"', listing)
+        status, _headers, detail = self.request(detail_path)
+        self.assertEqual(200, status)
+        self.assertIn('data-public-price', detail)
+        self.assertNotIn('>Configuração<', detail)
+        self.assertNotIn('Adicionar à lista', detail)
+        self.assertIn('Adicionar ao carrinho', detail)
+        self.assertLess(detail.index('data-public-price'), detail.index('Pedir'))
+        self.assertLess(detail.index('Pedir'), detail.index('Adicionar ao carrinho'))
+        self.assertLess(detail.index('Adicionar ao carrinho'), detail.index('Ver carrinho'))
+        self.assertIn('Pedir <span aria-hidden="true">→</span>', detail)
+        self.assertIn(f'href="/pedido/novo?item={self.fixed_id}"', detail)
+        # Legacy numeric URLs keep working by redirecting to the readable slug.
+        opener = urllib.request.build_opener()
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+        no_redirect = urllib.request.build_opener(NoRedirect)
+        try:
+            no_redirect.open(self.base + f'/servicos/{self.fixed_id}', timeout=20)
+            self.fail('numeric service URL should redirect')
+        except urllib.error.HTTPError as error:
+            self.assertIn(error.code, (301, 302, 303, 307, 308))
+            self.assertEqual(error.headers.get('Location'), detail_path)
+        status, _headers, cart = self.request('/carrinho')
+        self.assertEqual(200, status)
+        self.assertIn('<h1>Carrinho</h1>', cart)
+        self.assertNotIn('Lista de interesse', cart)
+        self.assertIn('updatePublicPrice', self.request('/static/catalogo_publico.js')[2])
+
     def test_request_requires_and_persists_option_with_additional_price(self):
         with ext.db(self.database) as connection:
             group = connection.execute(
@@ -1822,8 +1867,8 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('Modelo da caixa', detail)
         self.assertIn('Solda', detail)
-        self.assertIn('+R$ 10,00', detail)
-        self.assertIn('sob orçamento', detail)
+        self.assertIn('+ R$ 10,00', detail)
+        self.assertIn('Sob orçamento', detail)
         status, _headers, request_page = self.request(
             f'/pedido/novo?item={self.fixed_id}')
         self.assertEqual(200, status)
