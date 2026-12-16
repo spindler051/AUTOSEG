@@ -278,6 +278,21 @@ def carregar():
         return validar(yaml.safe_load(handle))
 
 
+def taxa_minima_visita(config=None):
+    """Valor configurado da taxa mínima de visita, em centavos (0 se ausente/inativa)."""
+    try:
+        cfg = validar(config or carregar())
+    except Exception:
+        return 0
+    for componente in cfg.get("componentes") or []:
+        nome = str(componente.get("nome") or "").strip().casefold()
+        if componente.get("id") == "visita" or nome == "taxa mínima de visita":
+            if not componente.get("ativo") or componente.get("modo") != "fixo":
+                return 0
+            return max(0, int(componente.get("valor") or 0))
+    return 0
+
+
 def salvar(config):
     config = validar(config)
     destino = _arquivo()

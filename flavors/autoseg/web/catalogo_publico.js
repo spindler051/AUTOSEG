@@ -775,9 +775,11 @@
   function updateRequestPrices(form) {
     for (const card of form.querySelectorAll('[data-selected-id]')) {
       const target = card.querySelector('[data-request-price]');
+      const totalTarget = card.querySelector('[data-request-total]');
       if (!target || card.hidden) continue;
       if ((card.dataset.requestMode || 'orcamento') !== 'fixo') {
         target.textContent = 'Sob orçamento';
+        if (totalTarget) totalTarget.textContent = 'Sob orçamento';
         continue;
       }
       let extra = 0;
@@ -795,7 +797,11 @@
         }
       }
       const base = Number(card.dataset.requestBaseCents || 0);
+      const fee = Number(card.dataset.requestVisitFee || 0);
       target.textContent = quote ? 'Sob orçamento' : money(base + extra);
+      if (totalTarget) {
+        totalTarget.textContent = quote ? 'Sob orçamento' : money(base + extra + fee);
+      }
     }
   }
 

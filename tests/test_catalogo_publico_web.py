@@ -593,6 +593,32 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertIn('Acompanhar chamado', home)
         self.assertIn('<span>Prestador</span>', home)
 
+    def test_request_total_adds_configured_visit_fee_dynamically(self):
+        from officina.core import composicao
+        with tempfile.TemporaryDirectory(prefix='autoseg_visita_') as base:
+            with patch.dict(os.environ, {'AUTOSEG_BASE': base}):
+                config = composicao.carregar()
+                visita = next(item for item in config['componentes'] if item['id'] == 'visita')
+                visita['valor'] = 27500
+                composicao.salvar(config)
+                service_slug = self._service_detail_href(self.fixed_id).rsplit('/', 1)[-1]
+                status, _headers, body = self.request(f'/pedido/novo?item={service_slug}')
+                self.assertEqual(200, status)
+                card = body.split(f'data-selected-id="{self.fixed_id}"', 1)[1].split('</article>', 1)[0]
+                self.assertIn('data-request-visit-fee="27500"', card)
+                self.assertIn('R$ 275,00 taxa mínima de visita', card)
+                self.assertIn('data-request-total>R$ 1.274,99', card)
+                self.assertNotIn('data-request-total>R$ 1.249,99', card)
+                self.assertIn('data-request-price', card)
+                # Fee is read from runtime config, not hardcoded in the page.
+                visita['valor'] = 30000
+                composicao.salvar(config)
+                status, _headers, body = self.request(f'/pedido/novo?item={service_slug}')
+                self.assertEqual(200, status)
+                card = body.split(f'data-selected-id="{self.fixed_id}"', 1)[1].split('</article>', 1)[0]
+                self.assertIn('data-request-visit-fee="30000"', card)
+                self.assertIn('data-request-total>R$ 1.299,99', card)
+
     def test_condo_checkbox_has_no_extra_fields_for_anonymous_or_client(self):
         for token, path in ((None, f'/pedido/novo?item={self.fixed_id}'),
                             (self.client_token, '/pedido/novo')):

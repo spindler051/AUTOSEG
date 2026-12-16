@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import catalogo_publico_taxonomia as taxonomia
+from officina.core import composicao
 from officina.core import prestadores_ext as ext
 from flavors.autoseg.modules import public_accounts, service_locations, web_cookie
 
@@ -1238,7 +1239,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=38" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=39" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -2153,7 +2154,11 @@ body.ui-app .public-site .pub-link-button:hover { color: var(--pub-ink); backgro
 .request-selected-main img { width: 62px; height: 62px; flex: 0 0 62px; object-fit: cover; border-radius: 8px; }
 .request-selected-copy { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
 .request-selected-card strong { color: var(--pub-ink); font-size: 14px; line-height: 1.3; }
-.request-selected-card .pub-price { font-size: 13px; }
+body.ui-app .public-site .request-selected-card .pub-price { color: var(--pub-muted); font-size: 12px; font-weight: 500; }
+body.ui-app .public-site .request-selected-card .request-fee-note { color: var(--pub-muted); font-size: 11px; font-weight: 400; line-height: 1.35; }
+.request-selected-total { display: grid; justify-items: end; gap: 2px; flex: 0 0 auto; padding-left: 8px; }
+.request-selected-total small { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+body.ui-app .public-site .request-selected-total strong { color: var(--u-good, #1f6d4a); font-size: 18px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .request-selected-options { display: grid; gap: 8px; margin-top: 12px; }
 .request-selected-options .pub-group { margin: 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface); }
 .request-selected-options .pub-group legend { margin: 0 0 8px; font-size: 13px; }
@@ -2342,8 +2347,18 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
 
 
 def _request_selected_card(service: dict[str, Any], hidden: bool,
-                           data: dict | None = None) -> str:
-    label = _money(service['price_cents']) if service['mode'] == 'fixo' else 'Sob orçamento'
+                           data: dict | None = None, *,
+                           visit_fee_cents: int = 0) -> str:
+    fixed = service['mode'] == 'fixo' and service['price_cents'] is not None
+    base_cents = int(service['price_cents'] or 0) if fixed else None
+    label = _money(base_cents) if fixed else 'Sob orçamento'
+    total_label = (_money(base_cents + int(visit_fee_cents or 0))
+                   if fixed else 'Sob orçamento')
+    fee_note = ''
+    if visit_fee_cents:
+        fee_note = ('<span class="request-fee-note">+ '
+                    + _e(_money(int(visit_fee_cents)))
+                    + ' taxa mínima de visita</span>')
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
     hidden_attr = ' hidden' if hidden else ''
@@ -2351,14 +2366,18 @@ def _request_selected_card(service: dict[str, Any], hidden: bool,
     return (
         f'<article class="request-selected-card" data-selected-id="{int(service["id"])}" '
         f'data-request-mode="{_e(service["mode"])}" '
-        f'data-request-base-cents="{service["price_cents"] if service["mode"] == "fixo" and service["price_cents"] is not None else ""}"'
+        f'data-request-base-cents="{base_cents if base_cents is not None else ""}" '
+        f'data-request-visit-fee="{int(visit_fee_cents or 0)}"'
         f'{hidden_attr}>'
         '<div class="request-selected-main">'
         f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="request-selected-copy"><span class="pub-category">'
         + _e(service['category'] or 'Serviço') + '</span>'
         f'<strong>{_e(service["name"])}</strong>'
-        f'<span class="pub-price" data-request-price>{_e(label)}</span></div>'
+        f'<span class="pub-price" data-request-price>{_e(label)}</span>'
+        + fee_note + '</div>'
+        '<div class="request-selected-total"><small>Total</small>'
+        f'<strong data-request-total>{_e(total_label)}</strong></div>'
         f'<button class="request-selected-remove" type="button" '
         f'data-remove-selected="{int(service["id"])}" '
         f'aria-label="Remover {_e(service["name"])}" title="Remover">'
@@ -2475,6 +2494,7 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
                                 ('condo_contact_phone', 'contact_phone')):
                 if data.get(key) in (None, '') and chosen.get(column) not in (None, ''):
                     defaults[key] = chosen.get(column)
+    visit_fee_cents = composicao.taxa_minima_visita()
     checked = _checked_items(data)
     selected_services = [s for s in services if int(s['id']) in checked]
     alter_checked = str(data.get('alterar_texto') or '').lower() in ('1', 'on', 'true')
@@ -2494,7 +2514,8 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
         cards = ('<div class="pub-empty-state"><h3>Nenhum serviço publicado</h3>'
                  '<p>Descreva o que você precisa no campo acima.</p></div>')
     selected_cards = ''.join(
-        _request_selected_card(service, int(service['id']) not in checked, data)
+        _request_selected_card(service, int(service['id']) not in checked, data,
+                               visit_fee_cents=visit_fee_cents)
         for service in services
     )
     urgency_options = ''.join(
