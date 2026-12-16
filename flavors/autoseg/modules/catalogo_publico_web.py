@@ -2158,7 +2158,7 @@ body.ui-app .public-site .request-selected-card .pub-price { color: var(--pub-mu
 body.ui-app .public-site .request-selected-card .request-fee-note { color: var(--pub-muted); font-size: 11px; font-weight: 400; line-height: 1.35; }
 .request-selected-total { display: grid; justify-items: end; gap: 2px; flex: 0 0 auto; padding-left: 8px; }
 .request-selected-total small { color: var(--pub-muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-body.ui-app .public-site .request-selected-total strong { color: var(--u-good, #1f6d4a); font-size: 18px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+body.ui-app .public-site .request-selected-total strong { color: var(--u-text); color: color-mix(in srgb, var(--u-text) 80%, var(--u-muted)); font-size: 18px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .request-selected-options { display: grid; gap: 8px; margin-top: 12px; }
 .request-selected-options .pub-group { margin: 0; padding: 12px 14px; border: 1px solid var(--pub-line); border-radius: 10px; background: var(--pub-surface); }
 .request-selected-options .pub-group legend { margin: 0 0 8px; font-size: 13px; }
