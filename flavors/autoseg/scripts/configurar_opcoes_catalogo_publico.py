@@ -12,9 +12,9 @@ CAIXA = [
         'required': True,
         'sort_order': 10,
         'options': [
-            ('caixa-padrao', 'Caixa de passagem padrão', '0,00', False, 10),
-            ('caixa-ip68', 'Caixa de passagem IP68', '30,00', False, 20),
-            ('caixa-ip68-metalica', 'Caixa de passagem IP68 metálica', '70,00', False, 30),
+            ('caixa-de-passagem-padrao', 'Caixa de passagem plástica padrão', '0,00', False, 10),
+            ('caixa-de-passagem-ip68', 'Caixa de passagem plástica IP68', '30,00', False, 20),
+            ('caixa-de-passagem-ip68-metalica', 'Caixa de passagem metálica IP68', '70,00', False, 30),
         ],
         'remover': ['Caixa de passagem IP68 plástica'],
     },
@@ -120,6 +120,35 @@ def _aplicar(banco, servico, definicoes):
     return alterados
 
 
+PRECOS_FIXOS = (
+    ('Manutenção de portão eletrônico', '100,00', 110),
+    ('Troca de cabo de aço de portão', '400,00', 120),
+)
+
+ARQUIVAR = (
+    'Revisão de programação 3 portões automáticos',
+)
+
+
+def _salvar_preco_fixo(banco, servico, preco, ordem=None):
+    dados = {
+        'nome': servico['nome'],
+        'descricao': servico.get('descricao') or '',
+        'preco_servico': preco,
+        'materiais': '',
+        'relatorio_padrao': servico.get('relatorio_padrao') or '',
+        'tempo_horas': str(servico.get('tempo_horas') or 0).replace('.', ','),
+        'published': '1' if bool(servico.get('published', 1)) else '',
+        'public_category': servico.get('public_category') or '',
+        'public_price_mode': 'fixo',
+        'quantity_unit': servico.get('quantity_unit') or 'un',
+        'min_quantity': str(servico.get('min_quantity') or 1),
+        'max_quantity': str(servico.get('max_quantity') or 10),
+        'public_order': str(ordem if ordem is not None else (servico.get('public_order') or 100)),
+    }
+    catalogo.salvar(banco, dados, int(servico['id']))
+
+
 def configurar(banco):
     alterados = []
     caixa = _servico_por_nome(banco, 'Instalação de caixa de passagem')
@@ -133,9 +162,46 @@ def configurar(banco):
             'materiais': '',
             'relatorio_padrao': caixa.get('relatorio_padrao') or '',
             'tempo_horas': str(caixa.get('tempo_horas') or 0).replace('.', ','),
+            'published': '1',
+            'public_category': caixa.get('public_category') or 'CFTV',
+            'public_price_mode': 'fixo',
+            'quantity_unit': caixa.get('quantity_unit') or 'un',
+            'min_quantity': str(caixa.get('min_quantity') or 1),
+            'max_quantity': str(caixa.get('max_quantity') or 10),
+            'public_order': str(caixa.get('public_order') or 10),
         }, int(caixa['id']))
         caixa = catalogo.obter(banco, int(caixa['id']))
         alterados.extend(_aplicar(banco, caixa, CAIXA))
+    for nome, preco, ordem in PRECOS_FIXOS:
+        servico = _servico_por_nome(banco, nome)
+        if servico is not None:
+            _salvar_preco_fixo(banco, servico, preco, ordem)
+            alterados.append(('preco', servico['nome'], preco))
+    for nome in ARQUIVAR:
+        servico = _servico_por_nome(banco, nome)
+        if servico is not None and bool(servico.get('ativo', 1)):
+            dados = {
+                'nome': servico['nome'],
+                'descricao': servico.get('descricao') or '',
+                'preco_servico': '{},{:02d}'.format(
+                    int(servico.get('preco_servico_centavos') or 0) // 100,
+                    int(servico.get('preco_servico_centavos') or 0) % 100),
+                'materiais': '',
+                'relatorio_padrao': servico.get('relatorio_padrao') or '',
+                'tempo_horas': str(servico.get('tempo_horas') or 0).replace('.', ','),
+                'published': '',
+                'public_category': servico.get('public_category') or '',
+                'public_price_mode': servico.get('public_price_mode') or 'orcamento',
+                'quantity_unit': servico.get('quantity_unit') or 'un',
+                'min_quantity': str(servico.get('min_quantity') or 1),
+                'max_quantity': str(servico.get('max_quantity') or 10),
+                'public_order': str(servico.get('public_order') or 100),
+            }
+            if dados['public_price_mode'] == 'fixo' and int(servico.get('preco_servico_centavos') or 0) <= 0:
+                dados['public_price_mode'] = 'orcamento'
+            catalogo.salvar(banco, dados, int(servico['id']))
+            catalogo.arquivar(banco, int(servico['id']))
+            alterados.append(('arquivado', servico['nome']))
     interfone = _servico_por_nome(banco, 'Instalação de interfone')
     if interfone is not None:
         alterados.extend(_aplicar(banco, interfone, INTERFONE))
