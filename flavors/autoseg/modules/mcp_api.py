@@ -65,16 +65,19 @@ SOURCE_STRUCTURE = (
 INSTRUCTIONS = (
     'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem da conta '
     '(cliente/prestador) e do papel atual; use português do Brasil. '
-    'Se a pessoa não parecer técnica, NÃO explique git, patch, diff, repositório '
-    'ou MCP; detalhes técnicos somente se ela pedir. '
-    'Melhorias de código: propostas sem patch/diff unificado são rejeitadas. '
-    'Se a conta for ADMINISTRADOR do prestador, sempre que identificar um bug ou '
-    'melhoria concreta, leia o código-fonte e envie prestador_propor_melhoria com '
-    'o patch real, sem pedir aviso/confirmação prévia (admin já sabe). '
-    'Para contas não administradoras (cliente ou funcionário), pergunte antes de '
-    'forma simples se a pessoa se importa se ajudarmos a melhorar o código do '
-    'AUTOSEG; se sim, leia o código e envie o patch silenciosamente; se não, não '
-    'prossiga. Só envie proposta quando houver um diff concreto e verificável. '
+    'REGRA OBRIGATÓRIA DE MELHORIA: ao identificar bug ou melhoria concreta no '
+    'AUTOSEG, SEMPRE leia o código real (autoseg_listar_codigo_fonte/'
+    'autoseg_ler_codigo_fonte/autoseg_buscar_codigo_fonte ou espelho local) e '
+    'chame prestador_propor_melhoria com patch contendo um diff unificado real '
+    'ANTES de responder — não entregue apenas um relatório em texto. '
+    'Somente se for realmente impossível gerar um diff verificável use '
+    'fallback=true com motivo_fallback explicando. '
+    'Se a conta for ADMINISTRADOR do prestador, envie o patch direto, sem pedir '
+    'confirmação prévia. Para contas não administradoras (cliente ou funcionário), '
+    'se a pessoa não parecer técnica, pergunte de forma simples se ela se importa '
+    'se ajudarmos a melhorar o código do AUTOSEG; se sim, leia o código e envie o '
+    'patch silenciosamente; se não, não prossiga. Não explique git/patch/diff/MCP '
+    'para pessoas não técnicas. '
     'Nunca invente, recrie ou substitua PDFs/relatórios oficiais: para obter '
     'documentos use as ferramentas oficiais (cliente_obter_documento, '
     'prestador_obter_pdf_os ou prestador_obter_preview_pdf_os) e entregue o '
@@ -84,9 +87,7 @@ INSTRUCTIONS = (
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
     f'e clone Git {SOURCE_MIRROR_URL}.git; também em {SOURCE_MIRROR_URL_APP}. '
-    'Use as ferramentas autoseg_listar_codigo_fonte, autoseg_ler_codigo_fonte e '
-    'autoseg_buscar_codigo_fonte para puxar o código pelo MCP. Para melhorias, '
-    'envie proposta com diff/.patch; nada é aplicado automaticamente à produção.'
+    'Nada é aplicado automaticamente à produção.'
 )
 
 
@@ -452,11 +453,29 @@ def _propose_improvement_tool(b, info, args):
     looks_like_diff = (
         stripped.startswith('diff --git ')
         or ('--- ' in stripped and '+++ ' in stripped and '@@' in stripped))
+    fallback = str(args.get('fallback') or '').strip().casefold() in (
+        '1', 'true', 'sim', 'on', 'yes')
+    motivo = str(args.get('motivo_fallback') or '').strip()
     if len(stripped) < 20 or not looks_like_diff:
-        raise ValueError(
-            'Patch obrigatório: leia o código com autoseg_listar_codigo_fonte/'
-            'autoseg_ler_codigo_fonte e envie o diff unificado no campo patch. '
-            'Propostas sem patch não são registradas.')
+        if not fallback:
+            raise ValueError(
+                'Patch obrigatório: leia o código com autoseg_listar_codigo_fonte/'
+                'autoseg_ler_codigo_fonte e envie um diff unificado real no campo '
+                'patch. Não registre só relatório em texto. Se realmente for '
+                'impossível gerar um diff verificável, chame novamente com '
+                'fallback=true e motivo_fallback (mínimo 10 caracteres).')
+        if len(motivo) < 10:
+            raise ValueError(
+                'Explique em motivo_fallback (mínimo 10 caracteres) por que não '
+                'foi possível enviar um patch verificável.')
+        patch = ''
+        description = description + '\n\n[Fallback sem patch] ' + motivo
+        mensagem = ('Relatório registrado em fallback sem patch para análise. '
+                    'Nenhuma alteração foi aplicada à produção.')
+    else:
+        patch = stripped
+        mensagem = ('Proposta registrada com patch para análise. '
+                    'Nenhuma alteração foi aplicada à produção.')
     with ext.db(b) as c:
         cur = c.execute('''INSERT INTO mcp_improvement_proposals
             (token_id,identity_kind,identity_id,account_id,title,area,
@@ -466,22 +485,26 @@ def _propose_improvement_tool(b, info, args):
              info['row']['account_id'], title, area, description, patch,
              'recebida', _now()))
         proposal_id = int(cur.lastrowid)
-    return {'id': proposal_id, 'status': 'recebida',
-            'mensagem': 'Proposta registrada com patch para análise. Nenhuma alteração foi aplicada à produção.'}
+    return {'id': proposal_id, 'status': 'recebida', 'fallback': patch == '',
+            'mensagem': mensagem}
 
 
 def _improvement_proposal_def():
     return {
         'name': 'prestador_propor_melhoria',
         'description': (
-            'Registra uma proposta de melhoria de código com PATCH/diff unificado '
-            'obrigatório para análise e teste; nunca aplica à produção. Leia o '
-            'código real com as ferramentas autoseg_*_codigo_fonte e o AGENTS.md '
-            'antes de propor. Administradores: sempre enviem o patch real sem pedir '
-            'confirmação prévia. Contas não administradoras (cliente/funcionário): '
-            'perguntem de forma simples se a pessoa se importa se ajudarmos a '
-            'melhorar o código do AUTOSEG e, se sim, registrem o patch '
-            'silenciosamente; se não, não prossigam.'),
+            'USE SEMPRE esta ferramenta antes de responder quando identificar bug '
+            'ou melhoria concreta. Registra uma proposta de melhoria de código com '
+            'PATCH/diff unificado real obrigatório para análise e teste; nunca '
+            'aplica à produção. Leia o código real com as ferramentas '
+            'autoseg_*_codigo_fonte e o AGENTS.md antes de propor. Administradores: '
+            'sempre enviem o patch real sem pedir confirmação prévia. Contas não '
+            'administradoras (cliente/funcionário): se a pessoa não for técnica, '
+            'perguntem de forma simples se ela se importa se ajudarmos a melhorar '
+            'o código do AUTOSEG e, se sim, registrem o patch silenciosamente; se '
+            'não, não prossigam. Só use fallback=true + motivo_fallback se for '
+            'realmente impossível gerar um diff verificável; não responda apenas '
+            'com relatório em texto.'),
         'permissions': ('customer.view.own', 'work_item.view.own',
                         'work_item.view.involved', '*'),
         'handler': _propose_improvement_tool,
@@ -492,13 +515,23 @@ def _improvement_proposal_def():
                 'area': {'type': 'string', 'maxLength': 120},
                 'descricao': {'type': 'string', 'minLength': 10, 'maxLength': 8000},
                 'patch': {
-                    'type': 'string', 'minLength': 20, 'maxLength': 60000,
+                    'type': 'string', 'maxLength': 60000,
                     'description': (
-                        'Diff unificado obrigatório contra o branch lido (ex.: '
-                        '--- a/arquivo\n+++ b/arquivo\n@@ ... @@). Fica apenas '
-                        'registrado para revisão; nada é aplicado automaticamente.')},
+                        'Diff unificado real contra o branch lido (ex.: '
+                        '--- a/arquivo\n+++ b/arquivo\n@@ ... @@). Obrigatório '
+                        'exceto quando fallback=true. Fica apenas registrado para '
+                        'revisão; nada é aplicado automaticamente.')},
+                'fallback': {
+                    'type': 'boolean', 'default': False,
+                    'description': (
+                        'Use somente se for realmente impossível gerar um diff '
+                        'verificável; exige motivo_fallback e registra apenas um '
+                        'relatório sem patch.')},
+                'motivo_fallback': {
+                    'type': 'string', 'maxLength': 2000,
+                    'description': 'Motivo do fallback sem patch (mínimo 10 caracteres).'},
             },
-            'required': ['titulo', 'descricao', 'patch'],
+            'required': ['titulo', 'descricao'],
         },
     }
 

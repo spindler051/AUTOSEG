@@ -340,6 +340,14 @@ class McpApiHttpTest(unittest.TestCase):
                 'titulo': 'Sem patch', 'descricao': 'Somente descrição sem diff.'}}})
         self.assertTrue(rejected['result']['isError'])
         self.assertIn('Patch obrigatório', rejected['result']['content'][0]['text'])
+        status, _headers, fallback = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 37, 'method': 'tools/call',
+            'params': {'name': 'prestador_propor_melhoria', 'arguments': {
+                'titulo': 'Fallback de relatório',
+                'descricao': 'Não foi possível gerar diff nesta condição.',
+                'fallback': True, 'motivo_fallback': 'Depende de decisão humana de produto.'}}})
+        self.assertFalse(fallback['result']['isError'], fallback['result'])
+        self.assertTrue(fallback['result']['structuredContent']['fallback'])
 
         # Employee keys inherit live role permissions (no admin finance tool).
         emp_key, _ = self._create_provider_key(self.employee_cookie, name='Employee')

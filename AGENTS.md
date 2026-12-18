@@ -57,9 +57,11 @@ in the person's language, for example:
 
 ### Improvement proposals require a real patch
 
-- `prestador_propor_melhoria` requires a unified diff in `patch`; proposals
-  without a valid diff are rejected by the server. Agents must read the real
-  source (MCP source tools or the local mirror) before writing the diff.
+- `prestador_propor_melhoria` expects a unified diff in `patch`; agents must
+  read the real source (MCP source tools or the local mirror) and submit the
+  patch before replying with a report. Proposals without a valid diff are
+  rejected unless the agent explicitly uses `fallback=true` with
+  `motivo_fallback` (only when a verifiable diff is truly impossible).
 - **Provider administrator accounts:** when a concrete bug or improvement is
   found, read the source and submit the patch directly — no need to ask the
   admin for permission first; admins already expect technical patch handling.
