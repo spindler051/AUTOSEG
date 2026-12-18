@@ -850,6 +850,245 @@ def _provider_tools():
             'responsavel': {'nome': nome, 'email': email},
         }
 
+    def personal_finance(b, info, args):
+        from decimal import Decimal, ROUND_HALF_UP
+        from officina.core import produtividade_os as prod
+        from flavors.autoseg.modules import maf_loans
+        service = svc(b, info)
+        principal = info['principal']
+        pessoal = service.financeiro_pessoal(principal=principal)
+        pid = principal.provider_id
+        with ext.db(b) as c:
+            row = c.execute('SELECT email FROM prestadores WHERE id=?',
+                            (int(pid),)).fetchone()
+        email = str(row['email'] if row else '')
+        try:
+            dados_bancarios = prod.obter_dados_bancarios(b, int(pid))
+        except Exception:
+            dados_bancarios = ''
+        try:
+            loans_receber = maf_loans.loan_receivables(int(pid), email)
+            loans_pagar = maf_loans.loan_payables(int(pid), email)
+            loans_aviso = ''
+        except Exception:
+            loans_receber, loans_pagar = [], []
+            loans_aviso = 'Empréstimos indisponíveis no momento.'
+
+        def cents(value):
+            return int((Decimal(str(value or 0)) * 100).quantize(
+                Decimal('1'), rounding=ROUND_HALF_UP))
+
+        hoje = time.strftime('%Y-%m-%d')
+        brutos = []
+        colegas = []
+        repasses = []
+        a_receber = []
+        recebidos = []
+        for row in pessoal.get('brutos_proprios', []):
+            bruto = cents(row.get('valor'))
+            partes = int(row.get('partes_centavos') or 0)
+            meu = bruto - partes
+            recebido = row.get('status') == 'Recebido'
+            masked = bool(row.get('masked'))
+            vencimento = str(row.get('vencimento') or '')[:10]
+            item = {
+                'tipo': 'Finalizador',
+                'origem': 'producao_propria',
+                'numero_os': str(row.get('numero_os') or ''),
+                'cliente': str(row.get('cliente') or ''),
+                'forma_pagamento': str(row.get('forma_pagamento') or ''),
+                'vencimento': vencimento,
+                'data_pagamento': str(row.get('data_pagamento') or ''),
+                'status': ('Recebido' if recebido else
+                           'Atrasado' if vencimento and vencimento < hoje
+                           else 'A receber'),
+                'recebido': recebido,
+                'masked': masked,
+                'meu_centavos': None if masked else meu,
+                'bruto_centavos': None if masked else bruto,
+                'partes_centavos': None if masked else partes,
+            }
+            brutos.append(item)
+            if meu > 0:
+                (recebidos if recebido else a_receber).append(item)
+        for row in pessoal.get('receber_de_colegas', []):
+            valor = int(row.get('valor_centavos') or 0)
+            pago = int(row.get('pago_centavos') or 0)
+            enviado = int(row.get('enviado_centavos') or 0)
+            recebido = pago >= valor
+            masked = bool(row.get('masked'))
+            item = {
+                'tipo': 'Secundario',
+                'origem': 'rateio',
+                'numero_os': str(row.get('numero_os') or ''),
+                'cliente': str(row.get('cliente') or ''),
+                'financeiro_status': str(row.get('financeiro_status') or ''),
+                'status': 'Recebido' if recebido else 'A receber',
+                'recebido': recebido,
+                'masked': masked,
+                'enviado_em': str(row.get('enviado_em') or ''),
+                'confirmado_em': str(row.get('confirmado_em') or ''),
+                'meu_centavos': None if masked else valor,
+                'valor_centavos': None if masked else valor,
+                'pago_centavos': None if masked else pago,
+                'enviado_centavos': None if masked else enviado,
+                'pendente_centavos': None if masked else max(0, enviado - pago),
+            }
+            colegas.append(item)
+            if valor > 0:
+                (recebidos if recebido else a_receber).append(item)
+        for row in pessoal.get('repassar_a_colegas', []):
+            valor = int(row.get('valor_centavos') or 0)
+            pago = int(row.get('pago_centavos') or 0)
+            enviado = int(row.get('enviado_centavos') or 0)
+            a_enviar = max(0, valor - pago - enviado)
+            if a_enviar > 0:
+                status = 'A enviar'
+            elif enviado > pago:
+                status = 'Aguardando confirmacao'
+            else:
+                status = 'Confirmado'
+            repasses.append({
+                'numero_os': str(row.get('numero_os') or ''),
+                'cliente': str(row.get('cliente') or ''),
+                'tecnico': str(row.get('tecnico') or ''),
+                'valor_centavos': valor,
+                'confirmado_centavos': pago,
+                'enviado_centavos': enviado,
+                'a_enviar_centavos': a_enviar,
+                'status': status,
+                'enviado_em': str(row.get('enviado_em') or ''),
+                'confirmado_em': str(row.get('confirmado_em') or ''),
+            })
+
+        def loan_item(row, counterpart):
+            valor = int(row.get('valor_centavos') or 0)
+            pago = int(row.get('pago') or row.get('pago_centavos') or 0)
+            restante = int(row.get('restante') if row.get('restante') is not None
+                           else max(0, valor - pago))
+            return {
+                'emprestimo_id': int(row['id']) if row.get('id') is not None else None,
+                'descricao': str(row.get('descricao') or ''),
+                'contraparte_email': str(row.get(counterpart) or ''),
+                'valor_centavos': valor,
+                'pago_centavos': pago,
+                'pendente_centavos': int(row.get('pendente') or 0),
+                'restante_centavos': restante,
+                'vencimento': str(row.get('vencimento') or ''),
+                'estado': str(row.get('estado') or ''),
+                'aceito_em': str(row.get('aceito_em') or ''),
+            }
+
+        loans_r = [loan_item(x, 'devedor_email') for x in loans_receber]
+        loans_p = [loan_item(x, 'credor_email') for x in loans_pagar]
+        for loan in loans_r:
+            item = {
+                'tipo': 'Empréstimo MAF',
+                'origem': 'emprestimo',
+                'numero_os': f'Empréstimo #{loan["emprestimo_id"]}',
+                'cliente': loan['contraparte_email'],
+                'status': 'A receber',
+                'recebido': False,
+                'masked': False,
+                'meu_centavos': loan['restante_centavos'],
+                'detalhe': ('Empréstimo pessoal · comprovante de devolução '
+                            'aguardando sua análise'
+                            if loan['pendente_centavos'] > 0 else
+                            'Empréstimo pessoal a receber · não entra no caixa da empresa'),
+            }
+            if item['meu_centavos'] > 0:
+                a_receber.append(item)
+        for loan in loans_p:
+            item = {
+                'tipo': 'Empréstimo MAF',
+                'origem': 'emprestimo',
+                'numero_os': f'Empréstimo #{loan["emprestimo_id"]}',
+                'cliente': loan['contraparte_email'],
+                'status': 'Recebido',
+                'recebido': True,
+                'masked': False,
+                'meu_centavos': loan['restante_centavos'],
+                'detalhe': ('Empréstimo pessoal recebido · saldo em aberto; '
+                            'não é receita da empresa'),
+            }
+            if item['meu_centavos'] > 0:
+                recebidos.append(item)
+
+        a_receber_cents = 0
+        for row in pessoal.get('brutos_proprios', []):
+            if row.get('status') == 'Aguardando pagamento':
+                a_receber_cents += cents(row.get('valor')) - int(
+                    row.get('partes_centavos') or 0)
+        for row in pessoal.get('receber_de_colegas', []):
+            a_receber_cents += (int(row.get('valor_centavos') or 0)
+                                - int(row.get('pago_centavos') or 0))
+        for row in loans_receber:
+            a_receber_cents += int(row.get('restante') or 0)
+        recebido_cents = int(pessoal.get('received_cents') or 0)
+        for row in loans_pagar:
+            recebido_cents += int(row.get('restante') or 0)
+        return {
+            'resumo': {
+                'a_receber_centavos': a_receber_cents,
+                'recebido_centavos': recebido_cents,
+            },
+            'financas_pessoais': {
+                'brutos_proprios': brutos,
+                'receber_de_colegas': colegas,
+                'repassar_a_colegas': repasses,
+                'received_cents': int(pessoal.get('received_cents') or 0),
+                'dados_bancarios': dados_bancarios,
+            },
+            'a_receber': a_receber,
+            'recebidos': recebidos,
+            'repasses': repasses,
+            'emprestimos': {
+                'a_receber': loans_r,
+                'a_pagar': loans_p,
+                'aviso': loans_aviso,
+            },
+        }
+
+    def company_cash(b, info, args):
+        from officina.core import empresa_financeiro as empresa
+        limit = max(1, min(int(args.get('limite') or 100), 500))
+        movimentos = []
+        for item in empresa.listar(b)[:limit]:
+            movimentos.append({
+                'data': str(item.get('data') or ''),
+                'tipo': str(item.get('tipo') or ''),
+                'tipo_rotulo': str(empresa.TIPOS.get(item.get('tipo') or '',
+                                                    item.get('tipo') or '')),
+                'descricao': str(item.get('descricao') or ''),
+                'categoria': str(item.get('categoria') or ''),
+                'finalidade': str(item.get('finalidade') or ''),
+                'valor_centavos': int(item.get('valor_centavos') or 0),
+                'prestador_nome': str(item.get('prestador_nome') or ''),
+                'numero_os': str(item.get('numero_os') or ''),
+                'observacao': str(item.get('observacao') or ''),
+            })
+        raw = empresa.resumo(b)
+        resumo = {
+            'aportes_centavos': int(raw.get('aportes_centavos') or 0),
+            'material_centavos': int(raw.get('material_centavos') or 0),
+            'api_centavos': int(raw.get('api_centavos') or 0),
+            'outras_despesas_centavos': int(raw.get('outras_despesas_centavos') or 0),
+            'despesas_centavos': int(raw.get('despesas_centavos') or 0),
+            'saldo_centavos': int(raw.get('saldo_centavos') or 0),
+            'por_investidor': [
+                {'nome': str(x.get('nome') or ''),
+                 'total_centavos': int(x.get('total_centavos') or 0)}
+                for x in raw.get('por_investidor', [])
+            ],
+            'por_categoria': [
+                {'tipo': str(x.get('tipo') or ''),
+                 'categoria': str(x.get('categoria') or ''),
+                 'total_centavos': int(x.get('total_centavos') or 0)}
+                for x in raw.get('por_categoria', [])
+            ],
+        }
+        return {'resumo': resumo, 'movimentos': movimentos}
+
     def create_os(b, info, args):
         from officina.application.contracts import OSInput
         valor = float(args.get('valor_mao_obra') or 0)
@@ -1105,6 +1344,16 @@ def _provider_tools():
         {'name': 'prestador_resumo', 'description': 'Resumo do painel do prestador (clientes/OS/financeiro conforme permissão) e localização do código-fonte do AUTOSEG (GitHub e espelho local futuro).',
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': resumo, 'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'prestador_financeiro_pessoal',
+         'description': 'Consulta o financeiro pessoal completo do prestador autenticado: resumo (a receber/recebido), finanças pessoais (produção própria, rateios, dados bancários), a receber, recebidos, repasses a colegas e empréstimos MAF. Somente leitura; respeita mascaramento e finance.view.own.',
+         'permissions': ('finance.view.own', '*'), 'handler': personal_finance,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'prestador_caixa_empresa',
+         'description': 'Consulta o caixa da empresa (somente administradores): resumo de capital, despesas e saldo, e lançamentos ativos. Empréstimos pessoais não entram no caixa. Somente leitura.',
+         'permissions': ('*',), 'handler': company_cash,
+         'inputSchema': {'type': 'object', 'properties': {
+             'limite': {'type': 'integer', 'minimum': 1, 'maximum': 500,
+                        'default': 100}}}},
         {'name': 'prestador_listar_os', 'description': 'Lista OS visíveis para o prestador autenticado, com filtro opcional por status ou termo.',
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': list_os,

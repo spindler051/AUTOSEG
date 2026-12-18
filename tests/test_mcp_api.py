@@ -500,6 +500,132 @@ class McpApiHttpTest(unittest.TestCase):
                 'prestador_email': 'employee@example.test'}}})
         self.assertTrue(closed['result']['isError'])
 
+    def test_finance_tools_cover_personal_sections_and_company_cash(self):
+        admin_key, _ = self._create_provider_key(self.provider_cookie, name='Fin Admin')
+        emp_key, _ = self._create_provider_key(self.employee_cookie, name='Fin Employee')
+        tools = self._mcp_call(emp_key, {
+            'jsonrpc': '2.0', 'id': 80, 'method': 'tools/list'})
+        emp_names = {item['name'] for item in tools['result']['tools']}
+        self.assertIn('prestador_financeiro_pessoal', emp_names)
+        self.assertNotIn('prestador_caixa_empresa', emp_names)
+
+        expected = {
+            'brutos_proprios': [
+                {'financeiro_id': 7, 'os_id': 12, 'numero_os': '261216003',
+                 'valor': 250.0, 'partes_centavos': 5000,
+                 'status': 'Recebido', 'cliente': 'Cliente A',
+                 'forma_pagamento': 'PIX', 'vencimento': '',
+                 'data_pagamento': '2026-12-18', 'masked': False},
+                {'financeiro_id': 8, 'os_id': 13, 'numero_os': '261216004',
+                 'valor': 100.0, 'partes_centavos': 0,
+                 'status': 'Aguardando pagamento', 'cliente': 'Cliente B',
+                 'forma_pagamento': 'PIX', 'vencimento': '2026-12-30',
+                 'data_pagamento': '', 'masked': False},
+                {'financeiro_id': 9, 'os_id': 14, 'numero_os': '261216005',
+                 'valor': 50.0, 'partes_centavos': 0,
+                 'status': 'Recebido', 'cliente': 'Cliente C',
+                 'forma_pagamento': 'PIX', 'vencimento': '',
+                 'data_pagamento': '2026-12-18', 'masked': True},
+            ],
+            'receber_de_colegas': [
+                {'os_id': 15, 'numero_os': '261216006', 'cliente': 'Cliente D',
+                 'valor_centavos': 10000, 'pago_centavos': 2000,
+                 'enviado_centavos': 4000, 'financeiro_status': 'Recebido',
+                 'enviado_em': '', 'confirmado_em': '', 'masked': False},
+            ],
+            'repassar_a_colegas': [
+                {'os_id': 16, 'numero_os': '261216007', 'cliente': 'Cliente E',
+                 'tecnico_id': 2, 'tecnico': 'Colega',
+                 'valor_centavos': 5000, 'pago_centavos': 0,
+                 'enviado_centavos': 0, 'enviado_em': '', 'confirmado_em': ''},
+            ],
+            'received_cents': 20000,
+        }
+        loan_receivable = {
+            'id': 3, 'descricao': 'Empréstimo teste', 'valor_centavos': 10000,
+            'pago': 1000, 'pendente': 0, 'restante': 9000,
+            'vencimento': '2027-01-01', 'estado': 'ativo',
+            'aceito_em': '2026-12-01', 'devedor_email': 'devedor@example.test',
+            'credor_email': 'employee@example.test',
+        }
+        loan_payable = {
+            'id': 4, 'descricao': 'Empréstimo recebido', 'valor_centavos': 5000,
+            'pago': 1000, 'pendente': 0, 'restante': 4000,
+            'vencimento': '2027-02-01', 'estado': 'ativo',
+            'aceito_em': '2026-12-02', 'credor_email': 'credor@example.test',
+            'devedor_email': 'employee@example.test',
+        }
+        with (
+            patch('officina.application.local_service.LocalService.financeiro_pessoal',
+                  return_value=expected),
+            patch('officina.core.produtividade_os.obter_dados_bancarios',
+                  return_value='Banco Teste'),
+            patch('flavors.autoseg.modules.maf_loans.loan_receivables',
+                  return_value=[loan_receivable]),
+            patch('flavors.autoseg.modules.maf_loans.loan_payables',
+                  return_value=[loan_payable]),
+        ):
+            result = self._mcp_call(emp_key, {
+                'jsonrpc': '2.0', 'id': 81, 'method': 'tools/call',
+                'params': {'name': 'prestador_financeiro_pessoal', 'arguments': {}}})
+        self.assertFalse(result['result']['isError'], result['result'])
+        payload = result['result']['structuredContent']
+        self.assertEqual(payload['resumo'], {
+            'a_receber_centavos': 27000, 'recebido_centavos': 24000})
+        self.assertEqual(len(payload['a_receber']), 3)
+        self.assertEqual(len(payload['recebidos']), 3)
+        self.assertEqual(len(payload['repasses']), 1)
+        self.assertEqual(payload['repasses'][0]['a_enviar_centavos'], 5000)
+        self.assertEqual(payload['repasses'][0]['status'], 'A enviar')
+        self.assertEqual(len(payload['emprestimos']['a_receber']), 1)
+        self.assertEqual(len(payload['emprestimos']['a_pagar']), 1)
+        self.assertEqual(payload['emprestimos']['a_receber'][0]['restante_centavos'], 9000)
+        self.assertEqual(payload['financas_pessoais']['dados_bancarios'], 'Banco Teste')
+        masked = [x for x in payload['financas_pessoais']['brutos_proprios']
+                  if x['masked']]
+        self.assertEqual(len(masked), 1)
+        self.assertIsNone(masked[0]['meu_centavos'])
+        self.assertIsNone(masked[0]['bruto_centavos'])
+        self.assertNotIn('os_id', json.dumps(payload))
+        self.assertNotIn('financeiro_id', json.dumps(payload))
+        self.assertNotIn('tecnico_id', json.dumps(payload))
+
+        from officina.core import empresa_financeiro as empresa
+        empresa.instalar(self.database)
+        empresa.registrar(
+            self.database, 'aporte', 'Aporte inicial', '100,00',
+            data='2026-12-18', prestador_id=self.provider_id,
+            finalidade='Aporte inicial')
+        empresa.registrar(
+            self.database, 'despesa', 'Despesa teste', '30,00',
+            data='2026-12-18', categoria='Geral')
+        cash = self._mcp_call(admin_key, {
+            'jsonrpc': '2.0', 'id': 82, 'method': 'tools/call',
+            'params': {'name': 'prestador_caixa_empresa',
+                       'arguments': {'limite': 10}}})
+        self.assertFalse(cash['result']['isError'], cash['result'])
+        cash_payload = cash['result']['structuredContent']
+        self.assertEqual(cash_payload['resumo']['aportes_centavos'], 10000)
+        self.assertEqual(cash_payload['resumo']['despesas_centavos'], 3000)
+        self.assertEqual(cash_payload['resumo']['saldo_centavos'], 7000)
+        self.assertEqual(len(cash_payload['movimentos']), 2)
+        self.assertTrue(all('valor_centavos' in x
+                            for x in cash_payload['movimentos']))
+        self.assertNotIn('prestador_id', json.dumps(cash_payload))
+        self.assertNotIn('os_id', json.dumps(cash_payload))
+
+        denied = self._mcp_call(emp_key, {
+            'jsonrpc': '2.0', 'id': 83, 'method': 'tools/call',
+            'params': {'name': 'prestador_caixa_empresa', 'arguments': {}}})
+        self.assertTrue(denied['result']['isError'])
+        self.assertIn('permissão', denied['result']['content'][0]['text'])
+        client_key, _ = self._create_client_key(self.client_cookie, name='Fin Client')
+        ctools = self._mcp_call(client_key, {
+            'jsonrpc': '2.0', 'id': 84, 'method': 'tools/list'})
+        cnames = {item['name'] for item in ctools['result']['tools']}
+        self.assertNotIn('prestador_financeiro_pessoal', cnames)
+        self.assertNotIn('prestador_caixa_empresa', cnames)
+
     def test_client_key_ui_role_change_and_tool_scope(self):
         status, _headers, page = self._request('/cliente/perfil', cookie=self.client_cookie)
         self.assertEqual(200, status)
