@@ -19,10 +19,11 @@ from flavors.autoseg.modules import public_accounts
 from flavors.autoseg.modules import accounts
 from flavors.autoseg.modules import service_locations
 from flavors.autoseg.modules import mcp_api
+from flavors.autoseg.modules import mcp_oauth
 from officina.core import public_service_requests
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 def _schema_version(banco: str) -> int:
@@ -105,6 +106,11 @@ def _install_v9(banco: str) -> None:
     mcp_api.install_secret_column(banco)
 
 
+def _install_v10(banco: str) -> None:
+    """Install OAuth 2.1 tables for ChatGPT MCP connections."""
+    mcp_oauth.install(banco)
+
+
 def _record_version(banco: str, version: int) -> None:
     with sqlite3.connect(banco, timeout=20, isolation_level=None) as connection:
         connection.execute("PRAGMA busy_timeout = 20000")
@@ -128,7 +134,7 @@ def preparar_esquema_compartilhado(banco=None) -> str:
             f"build supports ({SCHEMA_VERSION})."
         )
 
-    migrations = {1: _install_v1, 2: _install_v2, 3: _install_v3, 4: _install_v4, 5: _install_v5, 6: _install_v6, 7: _install_v7, 8: _install_v8, 9: _install_v9}
+    migrations = {1: _install_v1, 2: _install_v2, 3: _install_v3, 4: _install_v4, 5: _install_v5, 6: _install_v6, 7: _install_v7, 8: _install_v8, 9: _install_v9, 10: _install_v10}
     while version < SCHEMA_VERSION:
         next_version = version + 1
         migration = migrations.get(next_version)

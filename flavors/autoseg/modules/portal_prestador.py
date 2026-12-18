@@ -51,6 +51,7 @@ from flavors.autoseg.modules import catalogo_publico_web
 from flavors.autoseg.modules import public_accounts
 from flavors.autoseg.modules import service_locations
 from flavors.autoseg.modules import mcp_api
+from flavors.autoseg.modules import mcp_oauth
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -780,6 +781,17 @@ def url_os(banco, token, sufixo=''):
 
 def esc(s):
     return html.escape(str(s if s is not None else ''), quote=True)
+
+
+def _safe_next(value):
+    value = str(value or '').strip()
+    if (not value.startswith('/') or value.startswith('//')
+            or len(value) > 2000):
+        return ''
+    parsed = urlparse(value)
+    if parsed.scheme or parsed.netloc:
+        return ''
+    return value
 
 
 def dinheiro(v):
@@ -4550,6 +4562,12 @@ class PortalPrestador:
                 path=urlparse(self.path).path.rstrip('/') or '/'
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'OPTIONS')
+                if (path.startswith('/.well-known/oauth') or path.startswith('/oauth/')):
+                    self.send_response(204)
+                    self.send_header('Allow','GET, POST, OPTIONS')
+                    self.send_header('Content-Length','0')
+                    self.end_headers()
+                    return True
                 if path==api_fin.API_PREFIX or path.startswith(api_fin.API_PREFIX+'/'):
                     return api_fin.handle(self,path,banco,'OPTIONS')
                 self.send_response(204)
@@ -4560,6 +4578,8 @@ class PortalPrestador:
                 path=urlparse(self.path).path.rstrip('/') or '/'
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'GET')
+                if (path.startswith('/.well-known/oauth') or path.startswith('/oauth/')):
+                    return mcp_oauth.handle_get(self,path,banco) or self.erro('Página não encontrada.',404)
                 if path in _RETIRED_LOGIN_PATHS:
                     return self.erro('Página não encontrada.', 404)
                 from flavors.autoseg.modules.autoseg_web_navigation import (
@@ -4736,10 +4756,12 @@ class PortalPrestador:
                 path = self._normalizar_os(path)
                 try:
                     if path=='/login':
+                        qs_login=parse_qs(urlparse(self.path).query)
+                        next_login=_safe_next((qs_login.get('next') or [''])[0])
                         if self.sessao():
-                            return self.redir('/')
+                            return self.redir(next_login or '/')
                         if login_flags.unified_login_enabled(banco):
-                            return login_web.render_login(self)
+                            return login_web.render_login(self, next=next_login)
                         # Explicit temporary recovery switch: provider-only legacy form.
                         return self.login()
                     if path=='/api/versao':
@@ -5077,6 +5099,8 @@ class PortalPrestador:
                 path = self._normalizar_os(path)
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'POST')
+                if path in ('/oauth/token','/oauth/register'):
+                    return mcp_oauth.handle_post(self,path,banco)
                 if path in _RETIRED_LOGIN_PATHS:
                     return self.erro('Página não encontrada.', 404)
                 from flavors.autoseg.modules.autoseg_web_navigation import (
@@ -5134,6 +5158,7 @@ class PortalPrestador:
                     s_inicial=self.sessao()
                     d=self.form(PREAUTH_MAX if not s_inicial else MAX_POST)
                     if path=='/login':
+                        next_login=_safe_next(str(d.get('next') or ''))
                         ip,tent,agora,limitado=self._login_attempt_state()
                         # Default: unified; explicit false: operational provider recovery.
                         unified_login = login_flags.unified_login_enabled(banco)
@@ -5151,9 +5176,10 @@ class PortalPrestador:
                                     banco, identifier, str(d.get('senha','')))
                             except auth.LoginError:
                                 self._login_failed(ip,tent,agora)
-                                return login_web.render_login(self, 'invalid', identifier)
+                                return login_web.render_login(self, 'invalid', identifier,
+                                                              next=next_login)
                             self._login_succeeded(ip)
-                            return self.redir('/', web_cookie.set_cookie(
+                            return self.redir(next_login or '/', web_cookie.set_cookie(
                                 token, secure=web_cookie.secure_request(self.headers)))
                         email_login=str(d.get('email',''))
                         p=ext.autenticar(banco,email_login,str(d.get('senha','')))

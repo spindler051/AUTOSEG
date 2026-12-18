@@ -1,8 +1,11 @@
 """HTTP tests for the permission-aware MCP endpoint and key management."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
+import secrets
 import re
 import tempfile
 import unittest
@@ -51,6 +54,7 @@ class McpApiHttpTest(unittest.TestCase):
         self.portal.iniciar()
         self.addCleanup(self.portal.parar)
         self.base = f'http://127.0.0.1:{self.portal.porta}'
+        os.environ['AUTOSEG_PUBLIC_URL'] = self.base
         self.provider_auth = auth.authenticate(
             self.database, 'provider@example.test', self.provider_password)
         self.employee_auth = auth.authenticate(
@@ -88,6 +92,53 @@ class McpApiHttpTest(unittest.TestCase):
                 return response.status, response.headers, response.read().decode('utf-8', 'replace')
         except urllib.error.HTTPError as error:
             return error.code, error.headers, error.read().decode('utf-8', 'replace')
+
+    def _raw(self, path, *, cookie=None, method='GET', data=None, headers=None):
+        hdrs = dict(headers or {})
+        if cookie:
+            hdrs['Cookie'] = f'autosseg_unified={cookie}'
+        req = urllib.request.Request(self.base + path, data, hdrs, method=method)
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            with opener.open(req, timeout=20) as response:
+                return response.status, response.headers, response.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as error:
+            body = error.read().decode('utf-8', 'replace') if error.fp else ''
+            return error.code, error.headers, body
+
+    def _post_form_raw(self, path, fields, *, headers=None):
+        payload = urllib.parse.urlencode(fields).encode('utf-8')
+        hdrs = {'Content-Type': 'application/x-www-form-urlencoded'}
+        hdrs.update(headers or {})
+        return self._raw(path, method='POST', data=payload, headers=hdrs)
+
+    def _pkce(self):
+        verifier = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(verifier.encode('ascii')).digest()
+        challenge = base64.urlsafe_b64encode(digest).rstrip(b'=').decode('ascii')
+        return verifier, challenge
+
+    def _oauth_client(self, redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect'):
+        status, _headers, text = self._request(
+            '/oauth/register', method='POST',
+            data={'client_name': 'ChatGPT Test', 'redirect_uris': [redirect_uri]},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(201, status, text)
+        client = json.loads(text)
+        self.assertEqual([redirect_uri], client['redirect_uris'])
+        self.assertEqual('none', client['token_endpoint_auth_method'])
+        return client
+
+    def _authorize(self, client_id, redirect_uri, challenge, state='state-1', *, cookie=None):
+        query = urllib.parse.urlencode({
+            'response_type': 'code', 'client_id': client_id,
+            'redirect_uri': redirect_uri, 'state': state,
+            'code_challenge': challenge, 'code_challenge_method': 'S256',
+            'resource': self.base + '/mcp'})
+        return self._raw('/oauth/authorize?' + query, cookie=cookie)
 
     def _form(self, path, *, cookie, fields, page=None):
         status, headers, body = self._request(page or path, cookie=cookie)
@@ -377,6 +428,172 @@ class McpApiHttpTest(unittest.TestCase):
                      'Mcp-Method': 'does/not-exist'})
         self.assertEqual(404, status)
         self.assertEqual(-32601, response['error']['code'])
+
+
+    def test_oauth_metadata_registration_and_401_challenge(self):
+        status, _headers, text = self._request('/.well-known/oauth-protected-resource')
+        self.assertEqual(200, status)
+        meta = json.loads(text)
+        self.assertEqual(self.base + '/mcp', meta['resource'])
+        self.assertEqual([self.base], meta['authorization_servers'])
+        self.assertIn('mcp:use', meta['scopes_supported'])
+
+        status, _headers, text = self._request('/.well-known/oauth-authorization-server')
+        self.assertEqual(200, status)
+        server = json.loads(text)
+        self.assertEqual(self.base, server['issuer'])
+        self.assertEqual(self.base + '/oauth/authorize', server['authorization_endpoint'])
+        self.assertEqual(self.base + '/oauth/token', server['token_endpoint'])
+        self.assertEqual(self.base + '/oauth/register', server['registration_endpoint'])
+        self.assertIn('S256', server['code_challenge_methods_supported'])
+        self.assertTrue(server['authorization_response_iss_parameter_supported'])
+
+        status, headers, text = self._request('/mcp', method='POST', data={},
+                                               headers={'Content-Type': 'application/json'})
+        self.assertEqual(401, status)
+        challenge = headers.get('WWW-Authenticate', '')
+        self.assertIn('resource_metadata=', challenge)
+        self.assertIn('.well-known/oauth-protected-resource', challenge)
+
+        client = self._oauth_client()
+        status, _headers, text = self._request(
+            '/oauth/register', method='POST',
+            data={'client_name': 'Bad', 'redirect_uris': ['http://example.com/cb']},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(400, status)
+        self.assertEqual('invalid_client_metadata', json.loads(text)['error'])
+
+    def test_oauth_silent_authorize_token_refresh_and_scopes(self):
+        redirect_uri = 'https://chatgpt.com/connector_platform_oauth_redirect'
+        client = self._oauth_client(redirect_uri)
+        verifier, challenge = self._pkce()
+        status, headers, _body = self._authorize(
+            client['client_id'], redirect_uri, challenge, cookie=self.client_cookie)
+        self.assertEqual(302, status)
+        location = headers['Location']
+        parsed = urllib.parse.urlparse(location)
+        self.assertEqual(parsed.netloc, 'chatgpt.com')
+        query = urllib.parse.parse_qs(parsed.query)
+        self.assertEqual(['state-1'], query['state'])
+        self.assertEqual([self.base], query['iss'])
+        code = query['code'][0]
+
+        # Another account kinds keep working through the same authorization flow.
+        status, headers, _body = self._authorize(
+            client['client_id'], redirect_uri, challenge, state='s2')
+        self.assertEqual(302, status)
+        self.assertIn('next=', headers['Location'])
+
+        # Wrong PKCE is rejected and does not mint tokens.
+        status, _headers, text = self._post_form_raw('/oauth/token', {
+            'grant_type': 'authorization_code', 'code': code,
+            'redirect_uri': redirect_uri, 'client_id': client['client_id'],
+            'code_verifier': 'x' * 60})
+        self.assertEqual(400, status)
+        self.assertEqual('invalid_grant', json.loads(text)['error'])
+
+        verifier, challenge = self._pkce()
+        status, headers, _body = self._authorize(
+            client['client_id'], redirect_uri, challenge, cookie=self.client_cookie)
+        self.assertEqual(302, status)
+        code = urllib.parse.parse_qs(urllib.parse.urlparse(headers['Location']).query)['code'][0]
+        status, _headers, text = self._post_form_raw('/oauth/token', {
+            'grant_type': 'authorization_code', 'code': code,
+            'redirect_uri': redirect_uri, 'client_id': client['client_id'],
+            'code_verifier': verifier})
+        self.assertEqual(200, status, text)
+        tokens = json.loads(text)
+        self.assertTrue(tokens['access_token'].startswith('autoseg_oauth_'))
+        self.assertEqual('Bearer', tokens['token_type'])
+        self.assertEqual('mcp:use', tokens['scope'])
+        access = tokens['access_token']
+        refresh = tokens['refresh_token']
+
+        status, _headers, listed = self._mcp(access, {
+            'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
+        self.assertEqual(200, status)
+        tool = listed['result']['tools'][0]
+        self.assertEqual('oauth2', tool['_meta']['securitySchemes'][0]['type'])
+        names = {item['name'] for item in listed['result']['tools']}
+        self.assertIn('cliente_meus_dados', names)
+        self.assertNotIn('prestador_resumo', names)
+        status, _headers, call = self._mcp(access, {
+            'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+            'params': {'name': 'cliente_meus_dados', 'arguments': {}}})
+        self.assertFalse(call['result']['isError'])
+
+        # Reusing the same authorization code is rejected.
+        status, _headers, text = self._post_form_raw('/oauth/token', {
+            'grant_type': 'authorization_code', 'code': code,
+            'redirect_uri': redirect_uri, 'client_id': client['client_id'],
+            'code_verifier': verifier})
+        self.assertEqual(400, status)
+        self.assertEqual('invalid_grant', json.loads(text)['error'])
+
+        # Refresh rotates both tokens.
+        status, _headers, text = self._post_form_raw('/oauth/token', {
+            'grant_type': 'refresh_token', 'refresh_token': refresh,
+            'client_id': client['client_id']})
+        self.assertEqual(200, status, text)
+        new_tokens = json.loads(text)
+        self.assertNotEqual(access, new_tokens['access_token'])
+        status, _headers, _body = self._mcp(access, {
+            'jsonrpc': '2.0', 'id': 3, 'method': 'ping'})
+        self.assertEqual(401, status)
+        status, _headers, _body = self._mcp(new_tokens['access_token'], {
+            'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
+        self.assertEqual(200, status)
+
+        # Provider OAuth receives provider tools, not client tools.
+        pverifier, pchallenge = self._pkce()
+        status, headers, _body = self._authorize(
+            client['client_id'], redirect_uri, pchallenge, cookie=self.provider_cookie)
+        self.assertEqual(302, status)
+        pcode = urllib.parse.parse_qs(urllib.parse.urlparse(headers['Location']).query)['code'][0]
+        status, _headers, text = self._post_form_raw('/oauth/token', {
+            'grant_type': 'authorization_code', 'code': pcode,
+            'redirect_uri': redirect_uri, 'client_id': client['client_id'],
+            'code_verifier': pverifier})
+        self.assertEqual(200, status, text)
+        ptoken = json.loads(text)['access_token']
+        status, _headers, listed = self._mcp(ptoken, {
+            'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list'})
+        names = {item['name'] for item in listed['result']['tools']}
+        self.assertIn('prestador_resumo', names)
+        self.assertNotIn('cliente_meus_dados', names)
+
+    def test_oauth_login_next_reuses_existing_login_page(self):
+        redirect_uri = 'https://chatgpt.com/connector_platform_oauth_redirect'
+        client = self._oauth_client(redirect_uri)
+        verifier, challenge = self._pkce()
+        status, headers, _body = self._authorize(
+            client['client_id'], redirect_uri, challenge)
+        self.assertEqual(302, status)
+        login_location = headers['Location']
+        self.assertTrue(login_location.startswith('/login?next='))
+        next_path = urllib.parse.parse_qs(
+            urllib.parse.urlparse(login_location).query)['next'][0]
+
+        status, _headers, page = self._request(login_location)
+        self.assertEqual(200, status)
+        self.assertIn('name="next"', page)
+        status, headers, _body = self._post_form_raw('/login', {
+            'identificador': 'client@example.test',
+            'senha': self.client_password,
+            'next': next_path})
+        self.assertEqual(303, status)
+        self.assertEqual(next_path, headers['Location'])
+        cookies = headers.get_all('Set-Cookie') or []
+        match = next((re.search(r'autosseg_unified=([^;]+)', item) for item in cookies
+                      if 'autosseg_unified=' in item), None)
+        self.assertIsNotNone(match)
+        cookie = match.group(1)
+
+        status, headers, _body = self._raw(next_path, cookie=cookie)
+        self.assertEqual(302, status)
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(headers['Location']).query)
+        self.assertIn('code', query)
+        self.assertEqual([self.base], query['iss'])
 
 
 if __name__ == '__main__':

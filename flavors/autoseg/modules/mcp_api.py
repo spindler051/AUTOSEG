@@ -174,11 +174,7 @@ def _token_from_request(handler):
     auth = str(handler.headers.get('Authorization', '') or '').strip()
     if auth.lower().startswith('bearer '):
         return auth[7:].strip()
-    key = str(handler.headers.get('X-API-Key', '') or '').strip()
-    if key:
-        return key
-    qs = parse_qs(urlparse(handler.path).query)
-    return str((qs.get('key') or qs.get('access_token') or [''])[0]).strip()
+    return str(handler.headers.get('X-API-Key', '') or '').strip()
 
 
 def _resolve_principal(banco, row):
@@ -220,8 +216,28 @@ def _resolve_principal(banco, row):
             'kind': kind, 'token_hash': row['token_hash']}
 
 
+def _oauth_metadata_url():
+    origin = (os.environ.get('AUTOSEG_PUBLIC_URL') or 'https://autoseg.app').strip().rstrip('/')
+    return origin + '/.well-known/oauth-protected-resource'
+
+
 def authenticate(banco, handler):
     raw = _token_from_request(handler)
+    if raw.startswith('autoseg_oauth_') and len(raw) >= 32:
+        token_hash = _hash(raw)
+        with ext.db(banco) as c:
+            row = c.execute('''SELECT * FROM mcp_oauth_tokens
+                WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?''',
+                (token_hash, int(time.time()))).fetchone()
+        if not row:
+            return None
+        info = _resolve_principal(banco, row)
+        if info is None:
+            return None
+        with ext.db(banco) as c:
+            c.execute('UPDATE mcp_oauth_tokens SET last_used_at=? WHERE id=?',
+                      (_now(), int(row['id'])))
+        return info
     if not raw.startswith(TOKEN_PREFIX) or len(raw) < 32:
         return None
     token_hash = _hash(raw)
@@ -737,7 +753,8 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
             if not _allowed(info, t.get('permissions')):
                 continue
             tools.append({'name': t['name'], 'description': t['description'],
-                          'inputSchema': t.get('inputSchema') or {'type': 'object', 'properties': {}}})
+                          'inputSchema': t.get('inputSchema') or {'type': 'object', 'properties': {}},
+                          '_meta': {'securitySchemes': [{'type': 'oauth2', 'scopes': ['mcp:use']}]}})
         return _rpc_response(req_id, {'tools': tools}, modern=modern)
     if method == 'tools/call':
         if not isinstance(params, dict) or not params.get('name'):
@@ -773,7 +790,9 @@ def _send(handler, status, payload, *, request_id=''):
     handler.send_header('X-Frame-Options', 'DENY')
     handler.send_header('Referrer-Policy', 'no-referrer')
     if status == 401:
-        handler.send_header('WWW-Authenticate', 'Bearer realm="AUTOSEG MCP"')
+        handler.send_header(
+            'WWW-Authenticate',
+            f'Bearer realm="AUTOSEG MCP", resource_metadata="{_oauth_metadata_url()}", scope="mcp:use"')
     handler.end_headers()
     handler.wfile.write(raw)
 
@@ -836,7 +855,7 @@ def handle(handler, path, banco, method='POST'):
     if info is None:
         _log(banco, None, method, '', 401, handler)
         _send(handler, 401, _rpc_response(None, error={
-            'code': -32001, 'message': 'Informe uma chave MCP válida (Authorization: Bearer ou ?key=).'}))
+            'code': -32001, 'message': 'Informe uma chave MCP válida (Authorization: Bearer).'}))
         return True
     if not _rate_ok(info['token_hash']):
         _log(banco, info, method, '', 429, handler)
@@ -970,10 +989,11 @@ def render_card(banco, owner, *, action_base, csrf_html, new_token=''):
             f'<p><strong>URL do conector:</strong> <code>{escape(url)}</code></p>'
             '<p><strong>Prompt para o ChatGPT:</strong></p>'
             f'<textarea readonly rows="4" style="width:100%">{escape(prompt)}</textarea>'
-            '<p class="muted">No ChatGPT, crie um conector MCP apontando para a URL acima e use '
-            'a chave no cabeçalho Authorization: Bearer. Se a interface pedir apenas URL, '
-            f'use a URL acima com <code>?key=</code> e a chave. '
-            'As permissões são as da sua conta atual e podem ser revogadas aqui a qualquer momento.</p>'
+            '<p class="muted">No ChatGPT, adicione o conector MCP com a URL acima e autenticação '
+            'OAuth; o ChatGPT abre o login do AUTOSEG e autoriza automaticamente quando a sessão '
+            'já está ativa. Para outros clientes MCP (Codex, Inspector, API), use a chave no '
+            'cabeçalho Authorization: Bearer. As permissões são as da sua conta atual e podem ser '
+            'revogadas aqui a qualquer momento.</p>'
             '<div class="feedback-actions"><button type="submit">Fechar</button></div>'
             '</form></dialog>')
     form = (

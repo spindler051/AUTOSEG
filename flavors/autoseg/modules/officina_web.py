@@ -58,7 +58,7 @@ def page(handler, title: str, body: str, session=None, status: int = 200) -> Non
         return handler.pagina(title, body, session)
     return handler.pagina(title, body, session, status=status)
 
-def login_page(handler, error: str = '', identifier: str = '') -> None:
+def login_page(handler, error: str = '', identifier: str = '', next: str = '') -> None:
     if error == 'rate':
         message = 'Muitas tentativas. Aguarde dez minutos.'
     elif error:
@@ -67,5 +67,5 @@ def login_page(handler, error: str = '', identifier: str = '') -> None:
         message = ''
     from flavors.autoseg.modules import catalogo_publico_web
     body = catalogo_publico_web.login_page_markup(
-        error=message, identifier=str(identifier or '')[:180])
+        error=message, identifier=str(identifier or '')[:180], next=next)
     return page(handler, 'Entrar', body)

@@ -15,7 +15,7 @@ import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlparse, urlsplit
 
 from officina.core import catalogo_servicos as catalogo
 from officina.core import catalogo_publico_taxonomia as taxonomia
@@ -1867,8 +1867,14 @@ def _account_chooser_page() -> str:
     return _frame(_REQUEST_CSS + content, 'account', False, None)
 
 
-def login_page_markup(error: str = '', identifier: str = '') -> str:
+def login_page_markup(error: str = '', identifier: str = '', next: str = '') -> str:
     identifier = str(identifier or '')
+    next_value = str(next or '')
+    if (not next_value.startswith('/') or next_value.startswith('//')
+            or urlparse(next_value).netloc or len(next_value) > 2000):
+        next_value = ''
+    next_input = (f'<input type="hidden" name="next" value="{_e(next_value)}">'
+                  if next_value else '')
     message = str(error or '')
     error_html = (f'<p class="pub-request-error login-erro" id="login-erro" role="alert">'
                   f'{_e(message)}</p>' if message else
@@ -1876,6 +1882,7 @@ def login_page_markup(error: str = '', identifier: str = '') -> str:
     form = (
         error_html +
         '<form method="post" action="/login" class="pub-auth-form" data-login-form="1">'
+        + next_input +
         '<div class="pub-request-fields pub-auth-fields">'
         '<label for="c_identificador">E-mail, CPF ou telefone'
         '<input id="c_identificador" type="text" name="identificador" '

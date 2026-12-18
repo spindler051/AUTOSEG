@@ -4,8 +4,8 @@ from __future__ import annotations
 from flavors.autoseg.modules import auth, web_cookie, web_session, officina_web
 
 
-def render_login(handler, error: str = "", identifier: str = "") -> None:
-    return officina_web.login_page(handler, error=error, identifier=identifier)
+def render_login(handler, error: str = "", identifier: str = "", next: str = "") -> None:
+    return officina_web.login_page(handler, error=error, identifier=identifier, next=next)
 
 
 def authenticate_and_create(
