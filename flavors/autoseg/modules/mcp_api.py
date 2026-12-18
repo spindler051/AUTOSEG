@@ -146,6 +146,10 @@ def _public_url():
     return (os.environ.get('AUTOSEG_MCP_URL') or 'https://autoseg.app/mcp').strip()
 
 
+def _public_origin():
+    return (os.environ.get('AUTOSEG_PUBLIC_URL') or 'https://autoseg.app').strip().rstrip('/')
+
+
 def owner_for_provider(banco, pid):
     with ext.db(banco) as c:
         row = c.execute('''SELECT account_id FROM account_links
@@ -455,12 +459,16 @@ def _client_tools():
             raise ValueError('Documento não encontrado ou sem permissão para esta OS.') from None
         if len(data) > 15 * 1024 * 1024:
             raise ValueError('Documento grande demais para envio pelo MCP.')
+        url = (f'{_public_origin()}/cliente/nota/{doc_id}' if doc_id > 0
+               else f'{_public_origin()}/cliente/os/{oid}/pdf')
         return {
             'os_id': oid, 'documento_id': doc_id, 'nome': filename,
             'mime': mime, 'tamanho': len(data),
             'sha256': hashlib.sha256(data).hexdigest(),
+            'url': url,
+            'resource_uri': f'autoseg://documento/os/{oid}/{doc_id}',
             'arquivo_base64': base64.b64encode(data).decode('ascii'),
-            'aviso': 'Arquivo original do AUTOSEG. Salve estes bytes exatamente como estão; nunca recrie ou substitua o PDF.',
+            'aviso': 'Arquivo original do AUTOSEG. Use o resource/arquivo ou o link oficial; nunca recrie ou substitua o PDF.',
         }
 
     def create_request(b, info, args):
@@ -643,19 +651,30 @@ def _provider_tools():
         if not oid:
             raise ValueError('Informe os_id ou numero_os de uma OS visível.')
         oid = int(oid)
-        path = service.pdf_publicado(oid, principal=info['principal'])
+        try:
+            path = service.pdf_publicado(oid, principal=info['principal'])
+        except ValueError:
+            try:
+                service.publicar_pdf(oid, principal=info['principal'])
+            except PermissionError:
+                raise ValueError('Sem permissão para publicar o PDF desta OS.') from None
+            path = service.pdf_publicado(oid, principal=info['principal'])
         data = Path(path).read_bytes()
         if len(data) > 15 * 1024 * 1024:
             raise ValueError('PDF grande demais para envio pelo MCP.')
         with ext.db(b) as c:
             row = c.execute('SELECT numero_os FROM ordens_servico WHERE id=?', (oid,)).fetchone()
+        numero_os = str(row['numero_os']) if row and row['numero_os'] else str(oid)
+        url = f'{_public_origin()}/os/{numero_os}/pdf'
         return {
-            'os_id': oid, 'numero_os': str(row['numero_os']) if row else '',
-            'nome': f'OS-{str(row["numero_os"]) if row else oid}.pdf',
+            'os_id': oid, 'numero_os': numero_os,
+            'nome': f'OS-{numero_os}.pdf',
             'mime': 'application/pdf', 'tamanho': len(data),
             'sha256': hashlib.sha256(data).hexdigest(),
+            'url': url,
+            'resource_uri': f'autoseg://os/{numero_os}/pdf',
             'arquivo_base64': base64.b64encode(data).decode('ascii'),
-            'aviso': 'PDF original publicado pelo AUTOSEG. Salve estes bytes exatamente como estão; nunca recrie ou substitua o PDF.',
+            'aviso': 'PDF original publicado pelo AUTOSEG. Use o resource/arquivo ou o link oficial; nunca recrie ou substitua o PDF.',
         }
 
     def catalog(b, info, args):
@@ -979,6 +998,23 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
         name = str(params.get('name'))
         try:
             result = _call_tool(banco, info, name, params.get('arguments') or {})
+            if isinstance(result, dict) and result.get('arquivo_base64'):
+                blob = str(result['arquivo_base64'])
+                public = {k: v for k, v in result.items() if k != 'arquivo_base64'}
+                text = json.dumps(public, ensure_ascii=False, indent=2)
+                content = {
+                    'content': [
+                        {'type': 'text', 'text': text},
+                        {'type': 'resource', 'resource': {
+                            'uri': str(result.get('resource_uri') or result.get('url') or 'autoseg://documento'),
+                            'mimeType': str(result.get('mime') or 'application/pdf'),
+                            'blob': blob,
+                        }},
+                    ],
+                    'isError': False,
+                    'structuredContent': public,
+                }
+                return _rpc_response(req_id, content, modern=modern)
             text = json.dumps(result, ensure_ascii=False, indent=2)
             content = {'content': [{'type': 'text', 'text': text}], 'isError': False}
             if isinstance(result, dict):
