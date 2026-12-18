@@ -951,6 +951,208 @@ def _grupos_navegacao(usuario, navigation=None):
     return groups
 
 
+
+
+CSS_SERVICO_REDESIGN = """
+/* ===== Editar serviço — ficha, abas, prévia e opções (tokens --u-*) ===== */
+body.ui-app .svc-ticket .os-ticket-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.ui-app .svc-ticket .os-ticket-actions .btn,body.ui-app .svc-ticket .os-ticket-actions button{gap:8px}
+body.ui-app .os-main>.os-tabs{margin-bottom:24px}
+body.ui-app .os-main>.os-panel{margin:0}
+body.ui-app .os-main>.os-panel[hidden],body.ui-app .os-form-app>.os-panel[hidden]{display:none}
+body.ui-app .os-panel>label:first-of-type,body.ui-app .os-panel>.col2:first-child>div>label{margin-top:0}
+body.ui-app .hint{margin:8px 0 0;color:var(--u-muted);font:400 12px/1.55 var(--u-font)}
+body.ui-app .hint a{color:var(--u-text-2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--u-line-2)}
+body.ui-app .hint a:hover{color:var(--u-accent)}
+body.ui-app .fs-block{margin-top:28px;padding-top:24px;border-top:1px solid var(--u-line)}
+body.ui-app .fs-block>h3{margin:0 0 14px}
+body.ui-app .fs-block.col2{padding-top:24px}
+body.ui-app .blk-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+body.ui-app .blk-head h3{margin:0 0 6px}
+body.ui-app .field-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+body.ui-app .field-grid>div>label{margin-top:0}
+body.ui-app .pref-opcao{max-width:none}
+body.ui-app .pref-opcao>span{display:block}
+body.ui-app .pref-opcao small{margin-top:4px;font-size:12px}
+body.ui-app .svc-photo-current{display:grid;gap:6px;margin:0 0 12px}
+body.ui-app .svc-photo-current img{display:block;max-width:260px;max-height:150px;object-fit:cover;border:1px solid var(--u-line);border-radius:10px}
+body.ui-app .os-tab .tab-icon svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* materiais */
+body.ui-app #lista-materiais-servico:empty{margin:16px 0 12px!important;display:flex;align-items:center;justify-content:center;min-height:72px;border:1px dashed var(--u-line-2);border-radius:10px;color:var(--u-muted);font:400 12px/1.5 var(--u-mono)}
+body.ui-app #lista-materiais-servico:empty::before{content:"Nenhum material neste serviço."}
+body.ui-app #lista-materiais-servico .material-row{margin:0 0 8px}
+body.ui-app .material-add{margin-top:4px}
+body.ui-app .material-add button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+
+/* opções e variantes */
+body.ui-app #svc-panel-5 .notice{margin:0 0 20px}
+body.ui-app .og-eyebrow{margin:12px 0 -4px;color:var(--u-muted);font:400 12px/1.5 var(--u-mono)}
+body.ui-app .option-group>summary strong{font-weight:500}
+body.ui-app .option-group>summary .og-meta{margin-left:auto;color:var(--u-muted);font:400 12px/1.2 var(--u-mono)}
+body.ui-app .option-group:not([open])>summary .og-meta{color:var(--u-text-2)}
+body.ui-app #svc-panel-5 label:has(>input[type=checkbox]){color:var(--u-text-2)}
+body.ui-app #opcoes-variantes>form{background:transparent}
+body.ui-app .opcao-media{display:flex;align-items:end;gap:8px;flex-wrap:wrap;min-width:0}
+body.ui-app .opcao-media>img{width:42px;height:42px;flex:0 0 42px;object-fit:contain;padding:2px;border:1px solid var(--u-line-2);border-radius:8px;background:#fff}
+body.ui-app .opcao-media label{margin:0;color:var(--u-muted);font-size:11px;font-weight:600}
+body.ui-app .opcao-media input[type=file]{font-size:11px;padding:6px;min-height:36px}
+body.ui-app .opcao-media .opcao-remove{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:11px;font-weight:500}
+body.ui-app .opcao-media .opcao-remove input{width:auto}
+
+/* cabeçalho de grupo e "novo grupo" */
+@container (min-width:861px){
+  body.ui-app #opcoes-variantes>form,body.ui-app .option-group>summary+form{grid-template-columns:minmax(200px,2.4fr) minmax(150px,1fr) auto auto 76px auto auto}
+  body.ui-app #opcoes-variantes>form>label:has(>input[type=checkbox]),body.ui-app .option-group>summary+form>label:has(>input[type=checkbox]){white-space:nowrap}
+  body.ui-app .option-group>.option-list{grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 84px minmax(126px,1.4fr) auto auto}
+  body.ui-app .option-group>form.option-row-form{grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 84px minmax(126px,1.4fr) auto auto}
+  body.ui-app .option-list>.option-row-form{grid-template-columns:subgrid}
+}
+body.ui-app .option-row-form{grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) auto 88px minmax(126px,1.4fr) auto auto}
+@container (max-width:900px){
+  body.ui-app .option-row-form .opcao-media{grid-column:1/-1}
+}
+@container (max-width:480px){
+  body.ui-app .option-row-form .opcao-media{grid-column:1/-1}
+}
+
+/* barra de ações fixa */
+body.ui-app #svc-actions[hidden]{display:none}
+body.ui-app #svc-actions.dirty .actions-note{color:var(--u-warn)}
+body.ui-app #svc-actions.dirty .actions-note::before{content:"● "}
+
+/* trilho: prévia */
+body.ui-app .svc-preview .pv-photo{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;margin:0 0 14px;border:1px solid var(--u-line);border-radius:12px;background:var(--u-card-2) center/cover no-repeat;color:var(--u-muted)}
+body.ui-app .svc-preview .pv-photo svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+body.ui-app .svc-preview .pv-photo.has-img svg{display:none}
+body.ui-app .svc-preview .pv-cat{margin:0 0 4px;color:var(--u-accent);font:400 12px/1.4 var(--u-mono)}
+body.ui-app .svc-preview .pv-cat:empty{display:none}
+body.ui-app .svc-preview .pv-nome{margin:0 0 6px;color:var(--u-text);font:500 16px/1.3 var(--u-font)}
+body.ui-app .svc-preview .pv-desc{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 12px;color:var(--u-text-2);font-size:13px;line-height:1.55}
+body.ui-app .svc-preview .pv-foot{display:flex;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px dashed var(--u-line-2);color:var(--u-text);font:500 12px/1.4 var(--u-mono)}
+body.ui-app .svc-preview .pv-foot span:last-child{color:var(--u-muted);font-weight:400}
+
+/* opções ocupa a largura toda */
+body.ui-app .os-layout.wide{grid-template-columns:minmax(0,1fr)}
+body.ui-app .os-layout.wide .os-rail{display:none}
+
+@media(max-width:1100px){body.ui-app .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){
+  body.ui-app .svc-ticket .os-ticket-stats{grid-template-columns:1fr 1fr}
+  body.ui-app .col2>div:empty{display:none}
+  body.ui-app #lista-materiais-servico .material-row>label:first-child{grid-column:1/-1}
+  body.ui-app .option-group>summary{flex-wrap:wrap}
+  body.ui-app .option-group>summary .og-meta{margin-left:0;flex-basis:100%}
+}
+@media(max-width:520px){body.ui-app .field-grid{grid-template-columns:1fr}}
+"""
+
+SERVICO_EDIT_SCRIPT = r"""
+<script>
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const tabs = Array.from(document.querySelectorAll('#svc-tabs .os-tab'));
+  const panels = tabs.map(t => document.getElementById(t.getAttribute('aria-controls')));
+  const layout = $('#svc-layout'), actions = $('#svc-actions'), form = $('#form-servico');
+  if (!tabs.length || !form) return;
+  const KEY = 'autoseg:svc-aba:' + location.pathname;
+  const slugs = ['servico', 'catalogo', 'valores', 'relatorio', 'opcoes'];
+  let atual = 0;
+
+  function ativar(i, foco) {
+    atual = i;
+    panels.forEach((p, k) => {
+      if (!p) return;
+      p.hidden = k !== i;
+      p.setAttribute('aria-hidden', k === i ? 'false' : 'true');
+    });
+    tabs.forEach((t, k) => {
+      t.classList.toggle('active', k === i);
+      t.setAttribute('aria-selected', k === i ? 'true' : 'false');
+      t.tabIndex = k === i ? 0 : -1;
+    });
+    const opcoes = tabs[i] && tabs[i].getAttribute('aria-controls') === 'svc-panel-5';
+    layout.classList.toggle('wide', opcoes);
+    actions.hidden = opcoes;
+    try { sessionStorage.setItem(KEY, String(i)); } catch (_) {}
+    if (foco) tabs[i].focus();
+  }
+  tabs.forEach((t, i) => t.addEventListener('click', () => ativar(i)));
+  $('#svc-tabs').addEventListener('keydown', e => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let d = null;
+    if (e.key === 'ArrowRight') d = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') d = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') d = 0;
+    else if (e.key === 'End') d = tabs.length - 1;
+    if (d === null) return;
+    e.preventDefault(); ativar(d, true);
+  });
+  let ini = slugs.indexOf(location.hash.slice(1));
+  if (ini < 0) { try { const s = parseInt(sessionStorage.getItem(KEY), 10); if (s >= 0 && s < tabs.length) ini = s; } catch (_) {} }
+  ativar(ini < 0 ? 0 : ini);
+
+  form.addEventListener('invalid', e => {
+    const p = e.target.closest && e.target.closest('.os-panel');
+    const i = panels.indexOf(p);
+    if (i >= 0 && i !== atual) ativar(i);
+  }, true);
+
+  const note = $('#svc-note');
+  const base = note ? note.textContent : '';
+  form.addEventListener('input', () => {
+    if (actions) actions.classList.add('dirty');
+    if (note) note.textContent = 'Alterações não salvas · ' + base.replace(/^.*? · /, '');
+  });
+
+  const val = id => (document.getElementById(id) || {}).value || '';
+  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  const brl = v => {
+    const n = Number(String(v).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+    return isNaN(n) ? 'R$ 0,00' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  };
+  function atualizar() {
+    const nome = val('c_nome').trim() || 'Sem nome';
+    const cat = val('public_category').trim();
+    const fixo = val('c_public_price_mode') === 'fixo';
+    const un = val('c_quantity_unit').trim() || 'un';
+    const qtd = `${val('c_min_quantity') || 1} – ${val('c_max_quantity') || 1} ${un}`;
+    set('tk-nome', nome); set('tk-cat', cat || 'Sem categoria');
+    set('tk-modo', fixo ? 'Preço fixo' : 'Sob orçamento');
+    set('tk-preco', brl(val('c_preco_servico'))); set('tk-qtd', qtd);
+    const pubEl = $('#c_published');
+    const pub = Boolean(pubEl && pubEl.checked);
+    const st = $('#tk-status');
+    if (st) {
+      st.className = 'os-status ' + (pub ? 'status--concluida' : 'status--pendente');
+      st.innerHTML = '<i class="dot"></i>' + (pub ? 'Publicado' : 'Rascunho');
+    }
+    set('pv-nome', nome); set('pv-cat', cat); set('pv-desc', val('c_descricao'));
+    set('pv-preco', fixo ? 'Preço fixo' : 'Sob orçamento'); set('pv-qtd', qtd);
+  }
+  ['c_nome','c_descricao','public_category','c_public_price_mode','c_quantity_unit','c_min_quantity','c_max_quantity','c_preco_servico','c_published','c_public_visit_fee_included']
+    .forEach(id => { const el = document.getElementById(id); if (el) { el.addEventListener('input', atualizar); el.addEventListener('change', atualizar); } });
+  atualizar();
+
+  const foto = $('#foto-publica'), box = $('#pv-photo');
+  if (foto && box) foto.addEventListener('change', () => {
+    const f = foto.files && foto.files[0];
+    if (!f || !f.type.startsWith('image/')) { box.style.backgroundImage = ''; box.classList.remove('has-img'); return; }
+    box.style.backgroundImage = 'url("' + URL.createObjectURL(f) + '")'; box.classList.add('has-img');
+  });
+  const removerFoto = document.querySelector('[name="remover_foto_publica"]');
+  if (removerFoto && box) removerFoto.addEventListener('change', () => {
+    if (removerFoto.checked && !(foto && foto.files && foto.files.length)) {
+      box.style.backgroundImage = ''; box.classList.remove('has-img');
+    }
+  });
+})();
+</script>
+"""
+
+
 def layout_app(titulo,corpo,usuario=None,nonce=None,path='/',cliente=False,banco=None,
                page_context=None,navigation=None):
     """Experimental interface: a quiet work-order shell around the same flow."""
@@ -969,7 +1171,7 @@ def layout_app(titulo,corpo,usuario=None,nonce=None,path='/',cliente=False,banco
     login=not usuario
     body_class='ui-app'+(' ui-login' if login else '')
     base=base.replace('<body>',f'<body class="{body_class}">',1)
-    base=base.replace('</style>',CSS_APP+'</style>',1)
+    base=base.replace('</style>',CSS_APP+CSS_SERVICO_REDESIGN+'</style>',1)
     sidebar=''
     if usuario:
         grupos=_grupos_navegacao(usuario, navigation)
@@ -1707,13 +1909,21 @@ class PortalPrestador:
                     itens=[{'nome':n,'quantidade':q,'valor_unitario':v} for n,q,v in zip(normal(dados.get('material_nome[]',[])),normal(dados.get('material_qtd[]',[])),normal(dados.get('material_valor[]',[])))]
                 else:
                     itens=json.loads(dados.get('materiais_json') or '[]')
-                foto_atual = str(dados.get('public_image') or '')
+                foto_atual = str(dados.get('public_image') or (atual or {}).get('public_image') or '')
                 foto_preview = ''
+                foto_rail_style = ''
+                foto_rail_class = 'pv-photo'
                 if foto_atual:
-                    foto_preview = (f'<img src="/catalogo-publico/{esc(foto_atual)}" alt="Foto atual do serviço" '
-                                    'style="display:block;max-width:260px;max-height:160px;object-fit:cover;border-radius:10px;margin:0 0 10px">'
-                                    '<label class="foto-incluir"><input type="checkbox" name="remover_foto_publica" value="1"> Remover foto atual</label>')
+                    foto_url = '/catalogo-publico/' + foto_atual
+                    foto_preview = (
+                        '<div class="svc-photo-current">'
+                        f'<img src="{esc(foto_url)}" alt="Foto atual do serviço">'
+                        '<label class="foto-incluir"><input type="checkbox" name="remover_foto_publica" value="1"> Remover foto atual</label>'
+                        '</div>')
+                    foto_rail_style = f" style=\"background-image:url('{esc(foto_url)}')\""
+                    foto_rail_class = 'pv-photo has-img'
                 publicado = str(dados.get('published', '')).strip().casefold() in ('1', 'true', 'on', 'sim')
+                taxa_incluida = str(dados.get('public_visit_fee_included', '')).strip().casefold() in ('1', 'true', 'on', 'sim')
                 categoria_publica = str(dados.get('public_category') or '')
                 modo_publico = str(dados.get('public_price_mode') or 'orcamento')
                 if modo_publico not in ('fixo', 'orcamento'):
@@ -1726,90 +1936,49 @@ class PortalPrestador:
                 if categoria_publica and categoria_publica not in categorias:
                     categorias.append(categoria_publica)
                 categorias_html = ''.join(f'<option value="{esc(nome)}"></option>' for nome in categorias)
-                publico_html = (
-                    '<fieldset><legend>Catálogo público</legend>'
-                    '<label style="display:flex;align-items:center;gap:8px">'
-                    f'<input type="checkbox" name="published" value="1"{" checked" if publicado else ""}> '
-                    'Publicar no catálogo público</label>'
-                    + '<label style="display:flex;align-items:center;gap:8px">'
-                    + '<input type="checkbox" name="public_visit_fee_included" value="1" style="width:auto"'
-                    + (' checked' if str(dados.get('public_visit_fee_included', '')).strip().casefold() in ('1','true','on','sim') else '')
-                    + '> Taxa mínima de visita já incluída no preço</label>'
-                    '<label for="public_category">Categoria no site (opcional)</label>'
-                    f'<input id="public_category" name="public_category" list="categorias-publicas" '
-                    f'maxlength="80" value="{esc(categoria_publica)}" placeholder="Sem categoria">'
-                    f'<datalist id="categorias-publicas">{categorias_html}</datalist>'
-                    '<p class="muted">A categoria é opcional. Sem categoria, o serviço continua no '
-                    'catálogo completo, mas não aparece nas páginas das áreas de atuação.</p>'
-                    + select('Modo de preço no site', 'public_price_mode',
-                             [('orcamento', 'Sob orçamento'),
-                              ('fixo', 'Preço fixo calculado pelo catálogo')], modo_publico)
-                    + '<div class="material-row">'
-                    + f'<label>Unidade<input name="quantity_unit" maxlength="12" value="{esc(unidade_publica)}" placeholder="un"></label>'
-                    + f'<label>Quantidade mínima<input name="min_quantity" type="number" min="1" max="10000" value="{esc(min_publico)}"></label>'
-                    + f'<label>Quantidade máxima<input name="max_quantity" type="number" min="1" max="10000" value="{esc(max_publico)}"></label>'
-                    + f'<label>Ordem no site<input name="public_order" type="number" min="0" max="999999" value="{esc(ordem_publica)}"></label>'
-                    + '</div>'
-                    '<p class="muted">Preço fixo usa o total calculado do serviço; se o total for '
-                    'zero, escolha “Sob orçamento”. A ordem menor aparece primeiro.</p></fieldset>'
-                )
-                form=(f'<form method="post" action="/servicos/salvar" id="form-servico" enctype="multipart/form-data">{self.hidden(s)}'
-                   +f'<input type="hidden" name="servico_id" value="{identificador or ""}">'
-                   +campos_escuros('Nome do serviço','nome',dados.get('nome') or '',required=True)
-                   +textarea('Descrição para o cliente','descricao',dados.get('descricao') or '')
-                   +'<fieldset><legend>Foto do serviço na loja</legend>'
-                   +foto_preview
-                   +'<label for="foto-publica">Enviar foto (opcional)</label>'
-                   +'<input type="file" id="foto-publica" name="foto_publica" accept="image/jpeg,image/png,image/webp">'
-                   +'<p class="muted">JPG, PNG ou WEBP até 8 MB. Sem foto própria, a loja usa a foto padrão da categoria.</p></fieldset>'
-                   +publico_html
-                   +campos_escuros('Preço base da mão de obra (R$)','preco_servico',
-                       dados.get('preco_servico',str((dados.get('preco_servico_centavos') or 0)/100).replace('.',',')),required=True)
-                   +'<fieldset><legend>Materiais — opcionais</legend><p class="muted">Preencha os três campos, sem usar barras ou separadores. Remova linhas que não precisar.</p>'
-                   +'<div id="lista-materiais-servico">')
+                nome_val = str(dados.get('nome') or '')
+                descricao_val = str(dados.get('descricao') or '')
+                preco_val = str(dados.get('preco_servico', str((dados.get('preco_servico_centavos') or 0) / 100).replace('.', ',')))
+                relatorio_val = str(dados.get('relatorio_padrao') or '')
+                material_rows = ''
                 for x in itens:
-                    valor=x.get('valor_unitario',str(x.get('preco_centavos',0)/100).replace('.',','))
-                    form+=('<div class="material-row">'
-                           +f'<label>Material<input name="material_nome[]" value="{esc(x.get("nome",""))}" placeholder="Controle remoto"></label>'
-                           +f'<label>Quantidade<input name="material_qtd[]" value="{esc(x.get("quantidade",""))}" placeholder="1"></label>'
-                           +f'<label>Valor unitário (R$)<input name="material_valor[]" value="{esc(valor)}" placeholder="75,00"></label>'
-                           +'<button type="button" class="secondary remover-material-servico">Remover</button></div>')
-                form+=("""</div><button type="button" class="secondary" id="adicionar-material-servico">+ Adicionar material</button>
-                    <template id="modelo-material-servico"><div class="material-row"><label>Material<input name="material_nome[]" placeholder="Nome"></label>
-                    <label>Quantidade<input name="material_qtd[]" placeholder="1"></label><label>Valor unitário (R$)<input name="material_valor[]" placeholder="0,00"></label>
-                    <button type="button" class="secondary remover-material-servico">Remover</button></div></template></fieldset>""")
-                form+=(textarea('Modelo de relatório técnico do serviço','relatorio_padrao',dados.get('relatorio_padrao') or '',rows=6)
-                   +'<p class="muted">Modelo é sugestão editável; não substitui o relatório próprio de cada atendimento.</p>'
-                   +'<button type="submit">Salvar serviço</button></form>')
-                if identificador and not dados.get('ativo',True):
-                    form+=(f'<form method="post" action="/servicos/{identificador}/reativar">'
-                           +self.hidden(s)+'<button>Reativar serviço</button></form>')
-                if identificador and dados.get('ativo',True):
-                    form+=(f'<form method="post" action="/servicos/{identificador}/arquivar" '
-                           'data-confirm="Arquivar este serviço do catálogo?">'+self.hidden(s)
-                           +'<button type="submit" class="danger">Arquivar serviço</button></form>')
-                opcoes_html = ''
+                    valor = x.get('valor_unitario', str(x.get('preco_centavos', 0) / 100).replace('.', ','))
+                    material_rows += (
+                        '<div class="material-row">'
+                        f'<label>Material<input name="material_nome[]" maxlength="140" value="{esc(x.get("nome", ""))}" placeholder="Ex.: Conector Wago"></label>'
+                        f'<label>Qtd<input name="material_qtd[]" value="{esc(x.get("quantidade", ""))}" inputmode="decimal" placeholder="1"></label>'
+                        f'<label>Valor unit. (R$)<input name="material_valor[]" value="{esc(valor)}" inputmode="decimal" placeholder="0,00"></label>'
+                        '<button type="button" class="danger remover-material-servico">Remover</button></div>')
+                grupos = []
+                opcoes_inner = ''
                 if identificador:
                     grupos = catalogo.listar_grupos(banco, identificador, incluir_inativos=True)
                     grupos_html = []
-                    kind_opcoes = [('unica', 'Escolha única (variantes)'),
+                    kind_opcoes = [('unica', 'Escolha única'),
                                    ('multipla', 'Múltipla escolha'),
                                    ('texto', 'Texto livre'),
                                    ('inteiro', 'Número inteiro')]
+                    kind_labels = dict(kind_opcoes)
                     for grupo in grupos:
                         gid = int(grupo['id'])
                         gativo = bool(grupo['active'])
+                        ativas = sum(1 for o in grupo.get('options', []) if bool(o.get('active', 1)))
+                        meta = kind_labels.get(str(grupo['kind'] or 'unica'), 'Escolha única')
+                        meta += ' · ' + ('obrigatório' if grupo['required'] else 'opcional')
+                        meta += f' · {ativas} ' + ('ativa' if ativas == 1 else 'ativas')
+                        if not gativo:
+                            meta += ' · inativo'
                         grupo_form = (
                             f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/salvar">'
                             + self.hidden(s)
                             + f'<label>Nome do grupo<input name="label" maxlength="120" required value="{esc(grupo["label"])}"></label>'
                             + select('Tipo do grupo', 'kind', kind_opcoes, str(grupo['kind'] or 'unica'), uid=f'c_kind_{gid}')
-                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto"'
+                            + '<label><input type="checkbox" name="required" value="1"'
                             + (' checked' if grupo['required'] else '')
                             + '> Seleção obrigatória</label>'
-                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="force_quote" value="1" style="width:auto"'
+                            + '<label title="Ao escolher este grupo, o serviço passa a ser vendido sob orçamento"><input type="checkbox" name="force_quote" value="1"'
                             + (' checked' if grupo['force_quote'] else '')
-                            + '> Forçar orçamento ao escolher este grupo</label>'
+                            + '> Forçar orçamento</label>'
                             + f'<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="{int(grupo["sort_order"] or 100)}"></label>'
                             + '<button type="submit" class="secondary">Salvar grupo</button>'
                             + (f'<button type="submit" class="danger" formaction="/servicos/{identificador}/opcoes/{gid}/desativar" formnovalidate>Desativar grupo</button>' if gativo else '')
@@ -1820,42 +1989,45 @@ class PortalPrestador:
                             oat = bool(opcao['active'])
                             valor_extra = str((int(opcao['additional_cents'] or 0)) / 100).replace('.', ',')
                             imagem_opcao = str(opcao.get('image') or '')
-                            preview_opcao = ''
+                            media_html = '<div class="opcao-media">'
                             if imagem_opcao:
-                                preview_opcao = (
-                                    f'<img src="/catalogo-publico/{esc(imagem_opcao)}" alt="Foto atual da opção" '
-                                    'style="width:44px;height:44px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--u-line-2)">'
-                                    '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" name="remover_foto_opcao" value="1" style="width:auto"> Remover foto</label>')
+                                media_html += (f'<img src="/catalogo-publico/{esc(imagem_opcao)}" '
+                                               'alt="Foto da opção">')
+                            media_html += ('<label>Foto da opção<input type="file" name="foto_opcao" '
+                                           'accept="image/jpeg,image/png,image/webp"></label>')
+                            if imagem_opcao:
+                                media_html += ('<label class="opcao-remove"><input type="checkbox" '
+                                               'name="remover_foto_opcao" value="1"> Remover</label>')
+                            media_html += '</div>'
                             opcoes_form.append(
                                 f'<form method="post" enctype="multipart/form-data" action="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/salvar" class="option-row-form">'
                                 + self.hidden(s)
                                 + f'<label>Opção<input name="label" maxlength="140" required value="{esc(opcao["label"])}"></label>'
                                 + f'<label>Valor adicional (R$)<input name="additional" value="{esc(valor_extra)}" placeholder="0,00"></label>'
-                                + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="requires_quote" value="1" style="width:auto"'
+                                + '<label><input type="checkbox" name="requires_quote" value="1"'
                                 + (' checked' if opcao['requires_quote'] else '')
                                 + '> Sob orçamento</label>'
                                 + f'<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="{int(opcao["sort_order"] or 100)}"></label>'
-                                + '<label>Foto da opção<input type="file" name="foto_opcao" accept="image/jpeg,image/png,image/webp"></label>'
-                                + preview_opcao
+                                + media_html
                                 + '<button type="submit" class="secondary">Salvar opção</button>'
                                 + (f'<button type="submit" class="danger" formaction="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/desativar" formnovalidate>Desativar</button>' if oat else '<span class="tag">Inativa</span>')
                                 + '</form>')
+                        nova_media = ('<div class="opcao-media"><label>Foto da opção (opcional)'
+                                      '<input type="file" name="foto_opcao" '
+                                      'accept="image/jpeg,image/png,image/webp"></label></div>')
                         nova_opcao = (
                             f'<form method="post" enctype="multipart/form-data" action="/servicos/{identificador}/opcoes/{gid}/opcoes/nova" class="option-row-form">'
                             + self.hidden(s)
                             + '<label>Nova opção<input name="label" maxlength="140" required placeholder="Ex.: Metal IP68"></label>'
                             + '<label>Valor adicional (R$)<input name="additional" value="0,00" placeholder="0,00"></label>'
-                            + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="requires_quote" value="1" style="width:auto"> Sob orçamento</label>'
+                            + '<label><input type="checkbox" name="requires_quote" value="1"> Sob orçamento</label>'
                             + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
-                            + '<label>Foto da opção (opcional)<input type="file" name="foto_opcao" accept="image/jpeg,image/png,image/webp"></label>'
+                            + nova_media
                             + '<button type="submit">Adicionar opção</button></form>')
                         grupos_html.append(
                             '<details class="option-group" open><summary>'
-                            + esc(str(grupo['label'] or 'Grupo'))
-                            + f' · {esc(str(grupo["kind"] or ""))}'
-                            + (' · obrigatório' if grupo['required'] else ' · opcional')
-                            + (' · inativo' if not gativo else '')
-                            + '</summary>'
+                            + f'<strong>{esc(str(grupo["label"] or "Grupo"))}</strong>'
+                            + f'<span class="og-meta">{esc(meta)}</span></summary>'
                             + grupo_form
                             + '<div class="option-list">' + ''.join(opcoes_form) + '</div>'
                             + nova_opcao + '</details>')
@@ -1864,28 +2036,164 @@ class PortalPrestador:
                         + self.hidden(s)
                         + '<label>Novo grupo de opções<input name="label" maxlength="120" required placeholder="Ex.: Modelo da caixa"></label>'
                         + select('Tipo do grupo', 'kind', kind_opcoes, 'unica', uid='c_kind_novo')
-                        + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="required" value="1" style="width:auto" checked> Seleção obrigatória</label>'
-                        + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="force_quote" value="1" style="width:auto"> Forçar orçamento</label>'
+                        + '<label><input type="checkbox" name="required" value="1" checked> Seleção obrigatória</label>'
+                        + '<label title="Ao escolher este grupo, o serviço passa a ser vendido sob orçamento"><input type="checkbox" name="force_quote" value="1"> Forçar orçamento</label>'
                         + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
                         + '<button type="submit">Adicionar grupo</button></form>')
-                    opcoes_html = card(
-                        'Opções e variantes no site',
-                        '<p class="muted">Use grupos para variantes e adicionais. '
-                        'Cada escolha pode somar um valor fixo ao serviço ou marcar o item como '
-                        '“Sob orçamento”. Ex.: <strong>Modelo da caixa</strong> (escolha única) e '
-                        '<strong>Tipo de emenda</strong> (Emenda padrão R$ 0, Solda +R$ 10, '
-                        'Conector Wago +R$ 20). A mão de obra já está incluída no preço do serviço.</p>'
-                        + '<div id="opcoes-variantes">' + novo_grupo
-                        + ''.join(grupos_html) + '</div>')
-                importar=(f'<form method="post" enctype="multipart/form-data" action="/servicos/yaml" data-no-ajax>{self.hidden(s)}'
-                           '<label for="yaml-servico">Preencher serviço a partir de YAML (até 64 KB)</label>'
-                           '<input type="file" id="yaml-servico" name="yaml" accept=".yaml,.yml" required>'
-                           '<button type="submit" class="secondary">Pré-visualizar YAML de serviço</button></form>'
-                           '<p class="muted"><a href="/modelos/servico.yaml">Baixar modelo YAML oficial</a> · Apenas pré-preenche; confira antes de salvar.</p>')
-                aviso=card('Verifique os dados',f'<p class="bad">{esc(erro)}</p>') if erro else ''
-                return self.pagina('Editar serviço' if identificador else 'Novo serviço',
-                    botao('← Catálogo','/servicos','secondary')+aviso+card('Importação rápida',importar)+card('Valores e relatório padrão',form)+opcoes_html,s,400 if erro else 200)
-
+                    opcoes_inner = (
+                        '<p class="notice"><strong>Opções e variantes no site.</strong> Use grupos para variantes e adicionais. '
+                        'Cada escolha pode somar um valor fixo ao serviço ou marcar o item como “Sob orçamento”. '
+                        'Ex.: <strong>Modelo da caixa</strong> (escolha única) e <strong>Tipo de emenda</strong> '
+                        '(Emenda padrão R$ 0, Solda +R$ 10, Conector Wago +R$ 20). Cada grupo e cada opção têm o seu '
+                        'próprio botão de salvar. As opções também podem ter foto própria.</p>'
+                        + '<div id="opcoes-variantes">' + ''.join(grupos_html)
+                        + '<p class="og-eyebrow">Novo grupo</p>' + novo_grupo + '</div>')
+                else:
+                    opcoes_inner = ('<p class="notice"><strong>Opções e variantes no site.</strong> '
+                                    'Salve o serviço primeiro para cadastrar opções, variantes, fotos e adicionais.</p>')
+                svc_id_txt = f'#{identificador}' if identificador else '#Novo'
+                svc_path = f'/servicos/{identificador}/editar' if identificador else '/servicos/novo'
+                status_class = 'status--concluida' if publicado else 'status--pendente'
+                status_txt = 'Publicado' if publicado else 'Rascunho'
+                preco_ticket = catalogo.reais(int(dados.get('preco_servico_centavos') or 0))
+                qtd_ticket = f'{min_publico} – {max_publico} {unidade_publica}'
+                grupos_txt = f'{len(grupos)} ' + ('grupo' if len(grupos) == 1 else 'grupos')
+                ticket = (
+                    '<section class="os-ticket svc-ticket">'
+                    '<div class="os-ticket-stub">'
+                    '<p class="os-kicker">Ficha do serviço</p>'
+                    f'<h2>{svc_id_txt}</h2>'
+                    f'<span class="os-status {status_class}" id="tk-status"><i class="dot"></i>{status_txt}</span>'
+                    '</div>'
+                    '<div class="os-ticket-body">'
+                    f'<p class="os-ticket-client" id="tk-nome">{esc(nome_val or "Sem nome")}</p>'
+                    f'<p class="os-ticket-meta"><span id="tk-cat">{esc(categoria_publica or "Sem categoria")}</span> · '
+                    f'<span id="tk-modo">{"Preço fixo" if modo_publico == "fixo" else "Sob orçamento"}</span> · {esc(svc_path)}</p>'
+                    '<div class="os-ticket-stats">'
+                    f'<div><span>Mão de obra</span><strong class="money" id="tk-preco">{esc(preco_ticket)}</strong></div>'
+                    f'<div><span>Quantidade</span><strong id="tk-qtd">{esc(qtd_ticket)}</strong></div>'
+                    f'<div><span>Opções</span><strong>{esc(grupos_txt)}</strong></div>'
+                    '</div></div>'
+                    '<div class="os-ticket-actions">'
+                    '<a class="btn secondary" href="/servicos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Catálogo</a>'
+                    '<button type="submit" form="form-servico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>Salvar serviço</button>'
+                    '</div></section>')
+                aviso = f'<section class="card"><p class="bad">{esc(erro)}</p></section>' if erro else ''
+                tabs_html = (
+                    '<div class="os-tabs" id="svc-tabs" role="tablist" aria-label="Seções do serviço">'
+                    '<button type="button" class="os-tab active" id="svc-tab-1" role="tab" aria-controls="svc-panel-1" aria-selected="true" tabindex="0"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-2-2z"/></svg></span><span>Serviço</span></button>'
+                    '<button type="button" class="os-tab" id="svc-tab-2" role="tab" aria-controls="svc-panel-2" aria-selected="false" tabindex="-1"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 14v6h14v-6"/></svg></span><span>Catálogo</span></button>'
+                    '<button type="button" class="os-tab" id="svc-tab-3" role="tab" aria-controls="svc-panel-3" aria-selected="false" tabindex="-1"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 12 3l8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg></span><span>Valores</span></button>'
+                    '<button type="button" class="os-tab" id="svc-tab-4" role="tab" aria-controls="svc-panel-4" aria-selected="false" tabindex="-1"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span><span>Relatório</span></button>'
+                    '<button type="button" class="os-tab" id="svc-tab-5" role="tab" aria-controls="svc-panel-5" aria-selected="false" tabindex="-1"><span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span>Opções</span></button>'
+                    '</div>')
+                panel1 = (
+                    '<fieldset id="svc-panel-1" class="os-panel" role="tabpanel" aria-labelledby="svc-tab-1"><legend>Identificação do serviço</legend>'
+                    '<label for="c_nome">Nome do serviço</label>'
+                    f'<input id="c_nome" type="text" name="nome" value="{esc(nome_val)}" required>'
+                    '<label for="c_descricao">Descrição para o cliente</label>'
+                    f'<textarea id="c_descricao" name="descricao" rows="5">{esc(descricao_val)}</textarea>'
+                    '<p class="hint">Aparece na loja, abaixo do nome. Seja direto: o que está incluso e o que o cliente precisa escolher.</p>'
+                    '<div class="fs-block"><h3>Foto do serviço na loja</h3>'
+                    + foto_preview +
+                    '<label for="foto-publica">Enviar foto (opcional)</label>'
+                    '<input type="file" id="foto-publica" name="foto_publica" accept="image/jpeg,image/png,image/webp">'
+                    '<p class="hint">JPG, PNG ou WEBP até 8 MB. Sem foto própria, a loja usa a foto padrão da categoria.</p></div>'
+                    '</fieldset>')
+                panel2 = (
+                    '<fieldset id="svc-panel-2" class="os-panel" role="tabpanel" aria-labelledby="svc-tab-2" hidden aria-hidden="true"><legend>Catálogo público</legend>'
+                    '<label class="pref-opcao" for="c_published">'
+                    f'<input type="checkbox" id="c_published" name="published" value="1"{" checked" if publicado else ""}>'
+                    '<span><strong>Publicar no catálogo público</strong><small>Desmarque para manter o serviço só no portal, sem aparecer na loja.</small></span></label>'
+                    '<label class="pref-opcao" for="c_public_visit_fee_included" style="margin-top:10px">'
+                    f'<input type="checkbox" id="c_public_visit_fee_included" name="public_visit_fee_included" value="1"{" checked" if taxa_incluida else ""}>'
+                    '<span><strong>Taxa mínima de visita já incluída no preço</strong><small>Marque quando o valor do serviço já inclui a visita; o pedido não soma a taxa mínima.</small></span></label>'
+                    '<div class="col2 fs-block"><div>'
+                    '<label for="public_category">Categoria no site (opcional)</label>'
+                    f'<input id="public_category" name="public_category" list="categorias-publicas" maxlength="80" value="{esc(categoria_publica)}" placeholder="Sem categoria">'
+                    f'<datalist id="categorias-publicas">{categorias_html}</datalist>'
+                    '</div><div>'
+                    + select('Modo de preço no site', 'public_price_mode',
+                             [('orcamento', 'Sob orçamento'),
+                              ('fixo', 'Preço fixo calculado pelo catálogo')], modo_publico)
+                    + '</div></div>'
+                    '<p class="hint">Sem categoria, o serviço continua no catálogo completo, mas não aparece nas páginas das áreas de atuação. Preço fixo usa o total calculado do serviço; se o total for zero, escolha “Sob orçamento”.</p>'
+                    '<div class="fs-block"><h3>Quantidade e ordem</h3><div class="field-grid">'
+                    f'<div><label for="c_quantity_unit">Unidade</label><input id="c_quantity_unit" name="quantity_unit" maxlength="12" value="{esc(unidade_publica)}" placeholder="un"></div>'
+                    f'<div><label for="c_min_quantity">Quantidade mínima</label><input id="c_min_quantity" name="min_quantity" type="number" min="1" max="10000" value="{esc(min_publico)}"></div>'
+                    f'<div><label for="c_max_quantity">Quantidade máxima</label><input id="c_max_quantity" name="max_quantity" type="number" min="1" max="10000" value="{esc(max_publico)}"></div>'
+                    f'<div><label for="c_public_order">Ordem no site</label><input id="c_public_order" name="public_order" type="number" min="0" max="999999" value="{esc(ordem_publica)}"></div>'
+                    '</div><p class="hint">A ordem menor aparece primeiro.</p></div></fieldset>')
+                panel3 = (
+                    '<fieldset id="svc-panel-3" class="os-panel" role="tabpanel" aria-labelledby="svc-tab-3" hidden aria-hidden="true"><legend>Valores e materiais</legend>'
+                    '<div class="col2"><div>'
+                    '<label for="c_preco_servico">Preço base da mão de obra (R$)</label>'
+                    f'<input id="c_preco_servico" type="text" name="preco_servico" value="{esc(preco_val)}" required inputmode="decimal">'
+                    '</div><div></div></div>'
+                    '<p class="hint">A mão de obra já está incluída no preço do serviço. Os adicionais de cada opção são somados a este valor.</p>'
+                    '<div class="fs-block"><div class="blk-head"><h3>Materiais <span class="muted">· opcionais</span></h3></div>'
+                    '<p class="hint" style="margin-top:0">Preencha nome, quantidade e valor de cada linha, sem usar barras ou separadores. Remova as linhas que não precisar.</p>'
+                    f'<div id="lista-materiais-servico">{material_rows}</div>'
+                    '<div class="material-add"><button type="button" class="secondary" id="adicionar-material-servico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Adicionar material</button></div>'
+                    '<template id="modelo-material-servico"><div class="material-row"><label>Material<input name="material_nome[]" maxlength="140" placeholder="Ex.: Conector Wago"></label>'
+                    '<label>Qtd<input name="material_qtd[]" inputmode="decimal" placeholder="1"></label>'
+                    '<label>Valor unit. (R$)<input name="material_valor[]" inputmode="decimal" placeholder="0,00"></label>'
+                    '<button type="button" class="danger remover-material-servico">Remover</button></div></template></div></fieldset>')
+                panel4 = (
+                    '<fieldset id="svc-panel-4" class="os-panel" role="tabpanel" aria-labelledby="svc-tab-4" hidden aria-hidden="true"><legend>Relatório padrão</legend>'
+                    '<label for="c_relatorio_padrao">Modelo de relatório técnico do serviço</label>'
+                    f'<textarea id="c_relatorio_padrao" name="relatorio_padrao" rows="10">{esc(relatorio_val)}</textarea>'
+                    '<p class="hint">Sugestão editável que pré-preenche o relatório das ordens de serviço deste tipo. Não substitui o relatório próprio de cada atendimento.</p></fieldset>')
+                form_html = (
+                    '<form method="post" action="/servicos/salvar" id="form-servico" class="os-form-app" enctype="multipart/form-data">'
+                    + self.hidden(s)
+                    + f'<input type="hidden" name="servico_id" value="{identificador or ""}">'
+                    + panel1 + panel2 + panel3 + panel4 +
+                    '<div class="actions" id="svc-actions">'
+                    f'<div class="actions-note" id="svc-note">Serviço {svc_id_txt} · {esc(nome_val or "Sem nome")}</div>'
+                    '<div class="actions-buttons">'
+                    '<a class="btn secondary" href="/servicos">Cancelar</a>'
+                    '<button type="submit">Salvar serviço</button>'
+                    '</div></div></form>')
+                rail = (
+                    '<aside class="os-rail" id="svc-rail">'
+                    '<section class="card svc-preview"><h2>Prévia na loja</h2>'
+                    f'<div class="{foto_rail_class}" id="pv-photo"{foto_rail_style}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></div>'
+                    f'<p class="pv-cat" id="pv-cat">{esc(categoria_publica)}</p>'
+                    f'<h3 class="pv-nome" id="pv-nome">{esc(nome_val or "Sem nome")}</h3>'
+                    f'<p class="pv-desc" id="pv-desc">{esc(descricao_val)}</p>'
+                    f'<div class="pv-foot"><span id="pv-preco">{"Preço fixo" if modo_publico == "fixo" else "Sob orçamento"}</span>'
+                    f'<span id="pv-qtd">{esc(qtd_ticket)}</span></div>'
+                    '<p class="hint">Prévia dos textos e do modo de preço. O valor final é calculado pelo catálogo.</p></section>'
+                    '<section class="card"><h2>Importação rápida</h2>'
+                    '<form method="post" enctype="multipart/form-data" action="/servicos/yaml" data-no-ajax>'
+                    + self.hidden(s) +
+                    '<label for="yaml-servico">Preencher a partir de YAML (até 64 KB)</label>'
+                    '<input type="file" id="yaml-servico" name="yaml" accept=".yaml,.yml" required>'
+                    '<button type="submit" class="secondary" style="margin-top:12px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg>Pré-visualizar YAML</button>'
+                    '</form><p class="hint"><a href="/modelos/servico.yaml">Baixar modelo YAML oficial</a> · Apenas pré-preenche; confira antes de salvar.</p></section>')
+                arquivar_form = ''
+                if identificador:
+                    if dados.get('ativo', True):
+                        rail += (
+                            '<section class="card"><h2>Arquivar</h2>'
+                            '<p class="hint" style="margin:0 0 12px">Remove o serviço do catálogo e da loja. Ordens de serviço já criadas não são afetadas.</p>'
+                            '<button type="submit" class="danger" form="form-arquivar">Arquivar serviço</button></section>')
+                        arquivar_form = (
+                            f'<form id="form-arquivar" method="post" action="/servicos/{identificador}/arquivar" '
+                            f'data-confirm="Arquivar este serviço do catálogo?">{self.hidden(s)}</form>')
+                    else:
+                        rail += (
+                            '<section class="card"><h2>Reativar serviço</h2>'
+                            '<p class="hint" style="margin:0 0 12px">Devolve o serviço ao catálogo e permite publicá-lo novamente na loja.</p>'
+                            f'<form method="post" action="/servicos/{identificador}/reativar">{self.hidden(s)}'
+                            '<button type="submit">Reativar serviço</button></form></section>')
+                rail += '</aside>'
+                corpo = (ticket + aviso + '<div class="os-layout" id="svc-layout"><div class="os-main">'
+                         + tabs_html + form_html
+                         + f'<section id="svc-panel-5" class="os-panel" role="tabpanel" aria-labelledby="svc-tab-5" hidden aria-hidden="true">{opcoes_inner}</section>'
+                         + '</div>' + rail + '</div>' + arquivar_form + SERVICO_EDIT_SCRIPT)
+                return self.pagina('Editar serviço' if identificador else 'Novo serviço', corpo, s, 400 if erro else 200)
             def clientes_lista(self,s):
                 """Busca, categoria e paginação: uma página para pessoas e condomínios."""
                 qs=parse_qs(urlparse(self.path).query)

@@ -1939,6 +1939,35 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual((item['price_mode_snapshot'], item['unit_price_cents'],
                           item['total_cents']), ('orcamento', None, None))
 
+    def test_service_editor_uses_tabbed_ticket_redesign_and_keeps_new_fields(self):
+        with ext.db(self.database) as connection:
+            option = connection.execute(
+                '''SELECT o.id FROM service_options o
+                     JOIN service_option_groups g ON g.id=o.group_id
+                    WHERE g.service_id=?''', (self.fixed_id,)).fetchone()
+            connection.execute(
+                '''INSERT OR REPLACE INTO service_option_media(option_id,image,updated_at)
+                   VALUES(?, 'opcoes/central-cerca-intelbras.webp', '2026-12-18')''',
+                (int(option['id']),))
+        status, _headers, form = self.request(
+            f'/servicos/{self.fixed_id}/editar', token=self.provider_token)
+        self.assertEqual(200, status)
+        for marker in ('class="os-ticket svc-ticket"', 'id="svc-tabs"',
+                       'id="svc-panel-1"', 'id="svc-panel-5"', 'id="svc-layout"',
+                       'Prévia na loja', 'id="pv-photo"', 'Pré-visualizar YAML',
+                       'Arquivar serviço', 'autoseg:svc-aba:',
+                       'Opções e variantes no site', 'name="foto_opcao"',
+                       'name="remover_foto_opcao"', 'class="opcao-media"',
+                       'id="c_public_visit_fee_included"',
+                       'name="public_visit_fee_included"'):
+            self.assertIn(marker, form)
+        status, _headers, new_form = self.request(
+            '/servicos/novo', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('class="os-ticket svc-ticket"', new_form)
+        self.assertIn('#Novo', new_form)
+        self.assertIn('Salve o serviço primeiro', new_form)
+
     def test_admin_opens_service_without_option_groups(self):
         # Regression: service editor must render even when the service has no groups yet.
         status, _headers, form = self.request(
