@@ -70,9 +70,9 @@ INSTRUCTIONS = (
     'do AUTOSEG e, se disser sim, analise e registre a proposta silenciosamente; '
     'detalhes técnicos somente se ela pedir. Se disser não, não prossiga. '
     'Nunca invente, recrie ou substitua PDFs/relatórios oficiais: para obter '
-    'documentos use as ferramentas oficiais (cliente_obter_documento ou '
-    'prestador_obter_pdf_os) e entregue o arquivo original; se o original não '
-    'existir, informe que não está disponível. '
+    'documentos use as ferramentas oficiais (cliente_obter_documento, '
+    'prestador_obter_pdf_os ou prestador_obter_preview_pdf_os) e entregue o '
+    'arquivo original; se o original não existir, informe que não está disponível. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
@@ -677,6 +677,42 @@ def _provider_tools():
             'aviso': 'PDF original publicado pelo AUTOSEG. Use o resource/arquivo ou o link oficial; nunca recrie ou substitua o PDF.',
         }
 
+    def get_os_pdf_preview(b, info, args):
+        from pathlib import Path
+        service = svc(b, info)
+        oid = args.get('os_id')
+        numero = str(args.get('numero_os') or '').strip()
+        if not oid and numero:
+            with ext.db(b) as c:
+                row = c.execute('SELECT id FROM ordens_servico WHERE numero_os=?',
+                                (numero,)).fetchone()
+            if row is not None:
+                oid = int(row['id'])
+        if not oid:
+            raise ValueError('Informe os_id ou numero_os de uma OS visível.')
+        oid = int(oid)
+        service.contexto_os(oid, principal=info['principal'])
+        from officina.core import fluxo_os as fluxo
+        from pathlib import Path as _Path
+        with fluxo.LOCK_PDF:
+            path = str(ext.gerar_pdf(b, oid))
+        data = _Path(path).read_bytes()
+        if len(data) > 15 * 1024 * 1024:
+            raise ValueError('Preview grande demais para envio pelo MCP.')
+        with ext.db(b) as c:
+            row = c.execute('SELECT numero_os FROM ordens_servico WHERE id=?', (oid,)).fetchone()
+        numero_os = str(row['numero_os']) if row and row['numero_os'] else str(oid)
+        return {
+            'os_id': oid, 'numero_os': numero_os, 'tipo': 'preview',
+            'nome': f'OS-{numero_os}-preview.pdf',
+            'mime': 'application/pdf', 'tamanho': len(data),
+            'sha256': hashlib.sha256(data).hexdigest(),
+            'url': f'{_public_origin()}/os/{numero_os}/pdf-preview',
+            'resource_uri': f'autoseg://os/{numero_os}/pdf-preview',
+            'arquivo_base64': base64.b64encode(data).decode('ascii'),
+            'aviso': 'Preview ao vivo gerado pelo gerador oficial do AUTOSEG; não é o PDF publicado e não altera a OS.',
+        }
+
     def catalog(b, info, args):
         return [_jsonable(x) for x in svc(b, info).catalogo_listar(ativos=True)]
 
@@ -742,9 +778,15 @@ def _provider_tools():
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': get_os,
          'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
-        {'name': 'prestador_obter_pdf_os', 'description': 'Baixa o PDF original publicado de uma OS permitida (por os_id ou numero_os). Retorna o arquivo em base64 e sha256; nunca invente ou recrie o PDF.',
+        {'name': 'prestador_obter_pdf_os', 'description': 'Baixa o PDF original publicado de uma OS permitida (por os_id ou numero_os); se ainda não houver publicado, usa o gerador/publicação oficial do AUTOSEG. Retorna resource/arquivo, sha256 e link oficial; nunca invente ou recrie o PDF.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
          'handler': get_os_pdf,
+         'inputSchema': {'type': 'object', 'properties': {
+             'os_id': {'type': 'integer'},
+             'numero_os': {'type': 'string', 'description': 'Número público da OS, ex.: 261216002.'}}}},
+        {'name': 'prestador_obter_preview_pdf_os', 'description': 'Gera ao vivo e retorna o preview do PDF (rascunho não publicado) usando o gerador oficial do AUTOSEG, sem publicar nem alterar a OS. Aceita os_id ou numero_os; retorna resource/arquivo, sha256 e link oficial de preview.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
+         'handler': get_os_pdf_preview,
          'inputSchema': {'type': 'object', 'properties': {
              'os_id': {'type': 'integer'},
              'numero_os': {'type': 'string', 'description': 'Número público da OS, ex.: 261216002.'}}}},

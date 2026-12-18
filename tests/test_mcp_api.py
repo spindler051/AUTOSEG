@@ -201,6 +201,9 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('autoseg_listar_codigo_fonte', names)
         self.assertIn('autoseg_ler_codigo_fonte', names)
         self.assertIn('autoseg_buscar_codigo_fonte', names)
+        self.assertIn('cliente_obter_documento', names)
+        self.assertIn('prestador_obter_pdf_os', names)
+        self.assertIn('prestador_obter_preview_pdf_os', names)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
