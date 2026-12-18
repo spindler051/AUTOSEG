@@ -231,6 +231,10 @@ def _migrate(c, dry_run):
     providers, clients, admins = _legacy(c)
     created = updated = identifier_created = skipped = 0
     conflicts = []
+    # CPF login belongs to client identities only. Remove stale provider-owned
+    # CPF identifiers so a shared document can never resolve to provider admin.
+    c.execute("""DELETE FROM account_identifiers WHERE type='cpf' AND account_id IN
+                 (SELECT account_id FROM account_links WHERE link_type='provider')""")
     # Primary identifiers take precedence regardless of the order of legacy rows.
     tasks = []
     for row in providers:
@@ -279,6 +283,11 @@ def _migrate(c, dry_run):
     for _, kind, row, typ, val in sorted(planned, key=lambda t: (t[0], 0 if t[1] == "provider" else 1, int(t[2]["id"]))):
         legacy_id = int(row["id"])
         account_id = current[(kind, legacy_id)]
+        if kind == "provider" and typ == "cpf":
+            skipped += 1
+            conflicts.append({"reason": "provider_cpf_not_allowed", "type": typ,
+                              "legacy_kind": kind, "legacy_id": legacy_id})
+            continue
         try:
             norm = normalize_identifier(typ, str(val or ""))
         except ValueError:
@@ -346,6 +355,26 @@ def find_account_by_identifier(banco, kind: str, value: str) -> Account | None:
         if not _table(c, "accounts") or not _table(c, "account_identifiers"):
             return None
         row = c.execute("SELECT a.* FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.type=? AND i.normalized=?", (kind, norm)).fetchone()
+        return _account(row) if row else None
+
+
+def find_client_account_by_legacy_user(banco, client_user_id: int) -> Account | None:
+    """Resolve a migrated client account by its legacy user id, never by CPF."""
+    if type(client_user_id) is not int or client_user_id <= 0:
+        return None
+    with ext.db(banco) as c:
+        if not (_table(c, "accounts") and _table(c, "account_links")):
+            return None
+        row = c.execute(
+            """SELECT a.* FROM accounts a
+               JOIN account_links l ON l.account_id=a.id
+               WHERE l.link_type='client' AND l.role='customer'
+                 AND (l.legacy_client_user_id=? OR l.client_user_id=?)
+                 AND a.active=1 AND l.active=1
+               ORDER BY CASE WHEN l.legacy_client_user_id=? THEN 0 ELSE 1 END
+               LIMIT 1""",
+            (client_user_id, client_user_id, client_user_id),
+        ).fetchone()
         return _account(row) if row else None
 
 

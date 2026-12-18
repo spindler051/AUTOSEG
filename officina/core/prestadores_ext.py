@@ -211,6 +211,10 @@ def cadastrar(banco,nome,email,senha,telefone='',documento='',especialidade=''):
         from officina.core import cadastros_v9 as cad
         documento=cad.validar_documento_auto(documento)
     with db(banco) as c:
+        if len(documento or '')==11:
+            from officina.core import cadastros_v9 as cad
+            if cad.cpf_used_by_client(c, documento):
+                raise ValueError('Este CPF já está cadastrado como cliente.')
         cur=c.execute('INSERT INTO prestadores(nome,email,senha_hash,telefone,documento,especialidade,criado_em) VALUES(?,?,?,?,?,?,?)',
         (nome.strip(),email.strip().lower(),senha_hash(senha),telefone.strip(),documento.strip(),especialidade.strip(),agora()))
         return cur.lastrowid
@@ -245,6 +249,8 @@ def atualizar_cadastro_prestador(banco, prestador_id, dados):
                         (int(prestador_id),)).fetchone()
         if row is None:
             raise ValueError('Prestador não encontrado.')
+        if len(documento) == 11 and cad.cpf_used_by_client(c, documento):
+            raise ValueError('Este CPF já está cadastrado como cliente.')
         try:
             c.execute('UPDATE prestadores SET nome=?,email=?,telefone=?,documento=?, '
                       'especialidade=? WHERE id=? AND excluido=0',
@@ -261,6 +267,8 @@ def definir_documento_prestador(banco, prestador_id, documento):
     with db(banco) as c:
         if not c.execute('SELECT 1 FROM prestadores WHERE id=?', (int(prestador_id),)).fetchone():
             raise ValueError('Prestador não encontrado.')
+        if len(doc) == 11 and cad.cpf_used_by_client(c, doc):
+            raise ValueError('Este CPF já está cadastrado como cliente.')
         c.execute('UPDATE prestadores SET documento=? WHERE id=?', (doc, int(prestador_id)))
     return doc
 

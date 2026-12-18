@@ -1868,11 +1868,9 @@ def _account_chooser_page() -> str:
 
 
 def login_page_markup(error: str = '', identifier: str = '', next: str = '') -> str:
+    from flavors.autoseg.modules.url_safety import safe_local_path
     identifier = str(identifier or '')
-    next_value = str(next or '')
-    if (not next_value.startswith('/') or next_value.startswith('//')
-            or urlparse(next_value).netloc or len(next_value) > 2000):
-        next_value = ''
+    next_value = safe_local_path(next)
     next_input = (f'<input type="hidden" name="next" value="{_e(next_value)}">'
                   if next_value else '')
     message = str(error or '')

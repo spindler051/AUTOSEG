@@ -53,6 +53,7 @@ from flavors.autoseg.modules import service_locations
 from flavors.autoseg.modules import mcp_api
 from flavors.autoseg.modules import mcp_oauth
 from flavors.autoseg.modules import mcp_source
+from flavors.autoseg.modules.url_safety import safe_local_path
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -785,14 +786,7 @@ def esc(s):
 
 
 def _safe_next(value):
-    value = str(value or '').strip()
-    if (not value.startswith('/') or value.startswith('//')
-            or len(value) > 2000):
-        return ''
-    parsed = urlparse(value)
-    if parsed.scheme or parsed.netloc:
-        return ''
-    return value
+    return safe_local_path(value)
 
 
 def dinheiro(v):
@@ -1367,7 +1361,7 @@ class PortalPrestador:
 
             def redirect_alias(self, destination):
                 """Contractual 308 redirect preserving POST method and query."""
-                if not destination.startswith('/') or destination.startswith('//'):
+                if not safe_local_path(destination):
                     return self.erro('Página indisponível.',404)
                 self.send_response(308)
                 self.send_header('Location',destination)
@@ -1434,7 +1428,7 @@ class PortalPrestador:
                 return f'autosseg_session={tok}; {attrs}Max-Age={0 if delete else 28800}'
 
             def redir(self,path,cookie=None):
-                if not path.startswith('/') or path.startswith('//'): path='/'
+                path = safe_local_path(path) or '/'
                 self.send_response(303)
                 self.send_header('Location',path)
                 self.send_header('Cache-Control','no-store')

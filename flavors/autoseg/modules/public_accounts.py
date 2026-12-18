@@ -324,9 +324,14 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
         if c.execute("SELECT 1 FROM v9_usuarios WHERE cpf=?",
                      (cpf,)).fetchone():
             raise ValueError("CPF já cadastrado. Entre com sua senha.")
+        if cad.cpf_used_by_provider(c, cpf):
+            raise ValueError("CPF já cadastrado. Entre com sua senha.")
         if c.execute("SELECT 1 FROM clientes WHERE documento=? AND id<>?",
                      (cpf, int(current["client_id"]))).fetchone():
             raise ValueError("CPF já cadastrado para outro cliente.")
+        if c.execute("SELECT 1 FROM account_identifiers WHERE type='cpf' AND normalized=?",
+                     (cpf,)).fetchone():
+            raise ValueError("CPF já cadastrado. Entre com sua senha.")
         if c.execute("SELECT 1 FROM account_identifiers WHERE type='email' AND normalized=?",
                      (email,)).fetchone():
             raise ValueError("E-mail já usado por outra conta.")
@@ -380,12 +385,13 @@ def _promote(banco, semi: dict, *, cpf: str, email: str, password: str,
         )
     # Reuse the canonical legacy migration to create accounts/account_links/identifiers.
     accounts.migrate_legacy(banco, dry_run=False)
-    account = accounts.find_account_by_identifier(banco, "cpf", cpf)
-    if account is not None:
-        try:
-            accounts.sync_client_pf_link(banco, account.id, uid)
-        except PermissionError:
-            pass
+    account = accounts.find_client_account_by_legacy_user(banco, uid)
+    if account is None:
+        raise ValueError("Conta do cliente indisponível.")
+    try:
+        accounts.sync_client_pf_link(banco, account.id, uid)
+    except PermissionError:
+        pass
     return {"public_account_id": int(semi["id"]), "v9_usuario_id": uid,
             "client_id": int(semi["client_id"]), "cpf": cpf, "email": email}
 
@@ -427,17 +433,19 @@ def full_session_token(banco, public_account_or_id) -> str | None:
             else by_id(banco, public_account_or_id))
     if not semi or semi["status"] != "full" or not semi.get("v9_usuario_id"):
         return None
+    user_id = int(semi["v9_usuario_id"])
     with ext.db(banco) as c:
         row = c.execute("SELECT cpf FROM v9_usuarios WHERE id=? AND ativo=1",
-                        (int(semi["v9_usuario_id"]),)).fetchone()
+                        (user_id,)).fetchone()
     if row is None:
         return None
-    account = accounts.find_account_by_identifier(banco, "cpf", row["cpf"])
+    account = accounts.find_client_account_by_legacy_user(banco, user_id)
     if account is None:
         return None
     ident = accounts.identity_for_account(banco, account.id)
     membership = accounts.membership_for_account(banco, account.id)
-    if ident is None or membership is None:
+    if (ident is None or membership is None or ident.kind != "client"
+            or int(ident.id) != user_id):
         return None
     principal = identity.to_principal(ident, membership)
     credential = web_session.current_credential(banco, "account", account.id, ident)

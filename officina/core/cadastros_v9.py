@@ -31,6 +31,55 @@ def cnpj_valido(s):
     return True
 
 
+def _has_table(connection, name):
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (name,)).fetchone() is not None
+
+
+def _cpf_in_account_identifiers(connection, cpf, link_type):
+    if not (_has_table(connection, "account_identifiers")
+            and _has_table(connection, "account_links")):
+        return False
+    return connection.execute(
+        """SELECT 1 FROM account_identifiers i
+           JOIN account_links l ON l.account_id=i.account_id
+           WHERE i.type='cpf' AND i.normalized=? AND l.link_type=?
+           LIMIT 1""",
+        (cpf, link_type)).fetchone() is not None
+
+
+def cpf_used_by_provider(connection, cpf):
+    """Return True when a CPF already belongs to a provider identity/account."""
+    cpf = digitos(cpf)
+    if len(cpf) != 11:
+        return False
+    if _has_table(connection, "prestadores"):
+        for row in connection.execute(
+                "SELECT documento FROM prestadores WHERE COALESCE(documento,'')<>''"):
+            if digitos(row[0]) == cpf:
+                return True
+    return _cpf_in_account_identifiers(connection, cpf, "provider")
+
+
+def cpf_used_by_client(connection, cpf):
+    """Return True when a CPF already belongs to a client identity/account."""
+    cpf = digitos(cpf)
+    if len(cpf) != 11:
+        return False
+    if _has_table(connection, "v9_usuarios"):
+        if connection.execute("SELECT 1 FROM v9_usuarios WHERE cpf=? LIMIT 1",
+                              (cpf,)).fetchone() is not None:
+            return True
+    if _has_table(connection, "clientes"):
+        for row in connection.execute(
+                "SELECT documento FROM clientes WHERE COALESCE(documento,'')<>'' "
+                "AND tipo_pessoa='Física'"):
+            if digitos(row[0]) == cpf:
+                return True
+    return _cpf_in_account_identifiers(connection, cpf, "client")
+
+
 def validar_documento(tipo_pessoa, documento, obrigatorio=False):
     """Valida CPF/CNPJ (estrutura e dígitos), sem consultar identidade externa."""
     doc=digitos(documento)
@@ -203,6 +252,7 @@ def cadastrar_usuario(banco,nome,cpf,telefone,senha,email=''):
     if len(senha)<4:raise ValueError('A senha deve ter pelo menos 4 caracteres.')
     with ext.db(banco) as c:
         if c.execute('SELECT 1 FROM v9_usuarios WHERE cpf=?',(cpf,)).fetchone():raise ValueError('CPF já cadastrado. Entre com sua senha.')
+        if cpf_used_by_provider(c, cpf):raise ValueError('CPF já cadastrado. Entre com sua senha.')
         cur=c.execute('INSERT INTO v9_usuarios(nome,cpf,telefone,email,senha_hash,criado_em) VALUES(?,?,?,?,?,?)',
             (nome.strip(),cpf,fone,str(email).strip()[:180],ext.senha_hash(senha, min_length=4),ext.agora()))
         return cur.lastrowid

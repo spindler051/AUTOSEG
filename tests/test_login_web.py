@@ -249,6 +249,24 @@ class UnifiedLoginHttpTest(unittest.TestCase):
             self.assertEqual('/', headers['Location'])
             self.assertIn('autosseg_session', {cookie.name for cookie in jar})
 
+    def test_login_next_rejects_backslash_and_control_chars(self):
+        for bad in ('/\\evil.example', '/\r\nX-Injected: 1',
+                    '/%0d%0aX-Injected: 1'):
+            status, _headers, body = _request(
+                _browser(), self.base,
+                '/login?next=' + urllib.parse.quote(bad, safe=''))
+            self.assertEqual(200, status)
+            self.assertNotIn('evil.example', body)
+            self.assertNotIn('X-Injected', body)
+            self.assertNotIn('name="next"', body)
+            status, headers, _body = _request(
+                _browser(follow=False), self.base, '/login',
+                {'identificador': 'provider@example.test',
+                 'senha': self.provider_password, 'next': bad})
+            self.assertEqual(303, status)
+            self.assertEqual('/', headers['Location'])
+            self.assertIsNone(headers.get('X-Injected'))
+
     def test_unset_flag_defaults_to_unified(self):
         with patch.dict(os.environ, {}, clear=True):
             status, _headers, body = _request(_browser(), self.base, '/login')

@@ -129,6 +129,26 @@ class GmailIntegracao(unittest.TestCase):
         finally:
             gmail_service.enviar_email_gmail = original
 
+    def test_credencial_gmail_ausente_e_falha_pre_dispatch(self):
+        from unittest.mock import patch
+        os.environ.pop('AUTOSEG_GMAIL_DESATIVADO', None)
+        oid = self._concluir_com_pdf()
+        creds_error = RuntimeError(
+            '[Gmail] Autenticação necessária. Nenhuma credencial válida ou '
+            'refresh token disponível.')
+        with (patch.object(gmail_service, '_google_libs',
+                           return_value=(None, None, None, None)),
+              patch.object(gmail_service, 'obter_credenciais',
+                           side_effect=creds_error)):
+            with self.assertRaises(outbox.PreDispatchError):
+                self._dispatch(oid)
+        with ext.db(self.banco) as c:
+            row = c.execute(
+                "SELECT state,last_error FROM os_effect_outbox "
+                "WHERE effect_type='email' ORDER BY rowid DESC LIMIT 1").fetchone()
+        self.assertEqual((row['state'], row['last_error']),
+                         ('failed', 'PreDispatchError'))
+
     def test_modo_desativado_nao_envia(self):
         os.environ['AUTOSEG_GMAIL_DESATIVADO'] = '1'
         oid = self._concluir_com_pdf()

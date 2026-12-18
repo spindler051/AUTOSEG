@@ -18,6 +18,8 @@ def criar_conta(banco, cpf, senha):
         c.execute('BEGIN IMMEDIATE')
         if c.execute('SELECT id FROM v9_usuarios WHERE cpf=?',(cpf,)).fetchone():
             raise ValueError('CPF já cadastrado. Entre com sua senha.')
+        if cad.cpf_used_by_provider(c, cpf):
+            raise ValueError('CPF já cadastrado. Entre com sua senha.')
         cur=c.execute('''INSERT INTO v9_usuarios(nome,cpf,telefone,email,senha_hash,criado_em,perfil_completo)
                          VALUES(?,?,?,?,?,?,0)''',
                       ('Cadastro '+cpf[-4:],cpf,'','',ext.senha_hash(senha, min_length=4),ext.agora()))

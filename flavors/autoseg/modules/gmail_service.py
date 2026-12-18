@@ -112,6 +112,7 @@ def enviar_email_gmail(
     operation_key=None
 ):
     HttpError = None
+    dispatched = False
     try:
         if not isinstance(assunto, str) or any(c in assunto for c in '\r\n'):
             raise ValueError('Assunto inválido.')
@@ -170,16 +171,25 @@ def enviar_email_gmail(
                     message.attach(part)
 
         raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode('utf-8')
+        dispatched = True
         send_message = service.users().messages().send(userId="me", body={'raw': raw_message}).execute()
         msg_id = send_message.get('id')
         print(f"[Gmail] E-mail enviado com sucesso. ID da mensagem: {msg_id}")
         return msg_id
 
     except Exception as error:
+        from officina.core.os_effect_outbox import PreDispatchError
         if HttpError is not None and isinstance(error, HttpError):
             erro_detalhe = error.resp.reason if hasattr(error, 'resp') else str(error)
-            raise RuntimeError(f"[Gmail] Erro da API do Google: {erro_detalhe}") from error
-        raise RuntimeError(f"[Gmail] Erro ao enviar mensagem: {error}") from error
+            detail = f"[Gmail] Erro da API do Google: {erro_detalhe}"
+        else:
+            detail = f"[Gmail] Erro ao enviar mensagem: {error}"
+        # Failures before the provider call are deterministic: nothing was sent,
+        # so the outbox can mark them failed and allow an explicit retry. Only
+        # errors after the send request starts leave the outcome unknown.
+        if not dispatched:
+            raise PreDispatchError(detail) from error
+        raise RuntimeError(detail) from error
 
 
 def _dados_pagamento_html(banco, os_id):
