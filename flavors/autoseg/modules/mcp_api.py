@@ -39,12 +39,21 @@ META_CLIENT_INFO = 'io.modelcontextprotocol/clientInfo'
 META_CLIENT_CAPS = 'io.modelcontextprotocol/clientCapabilities'
 META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo'
 SERVER_INFO = {'name': 'AUTOSEG', 'version': '1.0.0'}
+SOURCE_REPOSITORY_URL = (
+    os.environ.get('AUTOSEG_SOURCE_REPOSITORY_URL')
+    or 'https://github.com/spindler051/AUTOSEG'
+).strip().rstrip('/')
+SOURCE_BRANCH = (os.environ.get('AUTOSEG_SOURCE_BRANCH') or 'main').strip() or 'main'
+
 INSTRUCTIONS = (
     'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem do tipo de '
     'conta (cliente ou prestador) e do papel atual. Use português do Brasil '
-    'nos campos de texto. Para melhorias de código, consulte o repositório '
-    'quando tiver acesso e envie propostas com diff pela ferramenta de '
-    'melhoria; propostas ficam em análise e nunca alteram a produção.'
+    'nos campos de texto. '
+    f'Código-fonte: {SOURCE_REPOSITORY_URL} (branch {SOURCE_BRANCH}); '
+    f'guia de agentes: {SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/AGENTS.md. '
+    'Para melhorias de código, consulte o repositório quando tiver acesso e '
+    'envie propostas com diff pela ferramenta de melhoria; propostas ficam em '
+    'análise e nunca alteram a produção.'
 )
 
 
@@ -271,6 +280,17 @@ def _jsonable(value):
     return str(value)
 
 
+def source_info():
+    return {
+        'repositorio': SOURCE_REPOSITORY_URL,
+        'branch': SOURCE_BRANCH,
+        'agents_md': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/AGENTS.md',
+        'documentacao': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/docs/README.md',
+        'endpoint_mcp': _public_url(),
+        'observacao': 'Código público somente para leitura; melhorias devem ser enviadas como proposta com diff e nunca aplicadas diretamente à produção.',
+    }
+
+
 def _allowed(info, permissions):
     if not permissions:
         return True
@@ -353,6 +373,9 @@ def _client_tools():
         return _jsonable(features.organization_history(
             b, _client_session(info), int(args.get('org_id'))))
 
+    def source_location(b, info, args):
+        return source_info()
+
     return [
         {'name': 'cliente_meus_dados', 'description': 'Consulta os dados do perfil da conta autenticada.',
          'permissions': ('customer.view.own',), 'handler': profile,
@@ -388,6 +411,9 @@ def _client_tools():
         {'name': 'cliente_historico_organizacao', 'description': 'Consulta o histórico de OS de uma organização permitida.',
          'permissions': ('work_item.view.organization',), 'handler': org_history,
          'inputSchema': {'type': 'object', 'properties': {'org_id': {'type': 'integer'}}, 'required': ['org_id']}},
+        {'name': 'autoseg_localizacao_codigo', 'description': 'Mostra onde está o código-fonte do AUTOSEG (repositório GitHub, branch, AGENTS.md e documentação) para análise e propostas de melhoria.',
+         'permissions': ('customer.view.own', 'work_item.view.own', '*'), 'handler': source_location,
+         'inputSchema': {'type': 'object', 'properties': {}}},
     ]
 
 
@@ -475,6 +501,9 @@ def _provider_tools():
         return {'resumo': _jsonable(service.resumo_financeiro(principal=info['principal'])),
                 'lancamentos': [_jsonable(x) for x in service.listar_financeiro(
                     str(args.get('termo') or ''), principal=info['principal'])][:200]}
+
+    def source_location(b, info, args):
+        return source_info()
 
     def propose_improvement(b, info, args):
         title = str(args.get('titulo') or '').strip()
@@ -577,7 +606,7 @@ def _provider_tools():
         {'name': 'prestador_listar_financeiro', 'description': 'Resumo e lançamentos financeiros (somente administradores).',
          'permissions': ('*',), 'handler': finance,
          'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
-        {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Nunca aplica alterações na produção.',
+        {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Consulte o repositório indicado em autoseg_localizacao_codigo e o AGENTS.md antes de propor. Nunca aplica alterações na produção.',
          'permissions': ('*',), 'handler': propose_improvement,
          'inputSchema': {'type': 'object', 'properties': {
              'titulo': {'type': 'string', 'minLength': 3, 'maxLength': 160},
@@ -593,6 +622,9 @@ def _provider_tools():
          'permissions': ('*',), 'handler': get_improvement,
          'inputSchema': {'type': 'object', 'properties': {
              'proposta_id': {'type': 'integer'}}, 'required': ['proposta_id']}},
+        {'name': 'autoseg_localizacao_codigo', 'description': 'Mostra onde está o código-fonte do AUTOSEG (repositório GitHub, branch, AGENTS.md e documentação) para análise e propostas de melhoria.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': source_location,
+         'inputSchema': {'type': 'object', 'properties': {}}},
     ]
 
 

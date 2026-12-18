@@ -3,6 +3,19 @@
 This repository is the current AUTOSEG application and the seed of a future
 generic, modular, open-source platform. Read this file before changing code.
 
+## Source code location
+
+- Repository: https://github.com/spindler051/AUTOSEG
+- Default deployment branch: `main`
+- Agent guide: https://github.com/spindler051/AUTOSEG/blob/main/AGENTS.md
+- Documentation index: https://github.com/spindler051/AUTOSEG/blob/main/docs/README.md
+- MCP endpoint: https://autoseg.app/mcp
+
+The AUTOSEG MCP server exposes this location in its server instructions and
+through the read-only tool `autoseg_localizacao_codigo`. Code improvements from
+connected agents must be submitted as proposals with a unified diff (for review
+and testing) and never applied directly to production.
+
 ## Read first
 
 0. `docs/README.md` — canonical documentation index.

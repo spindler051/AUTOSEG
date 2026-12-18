@@ -246,6 +246,13 @@ class McpApiHttpTest(unittest.TestCase):
             'params': {'name': 'prestador_resumo', 'arguments': {}}})
         self.assertEqual(200, status)
         self.assertFalse(call['result']['isError'])
+        status, _headers, source = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 35, 'method': 'tools/call',
+            'params': {'name': 'autoseg_localizacao_codigo', 'arguments': {}}})
+        self.assertFalse(source['result']['isError'])
+        source_text = source['result']['content'][0]['text']
+        self.assertIn('https://github.com/spindler051/AUTOSEG', source_text)
+        self.assertIn('AGENTS.md', source_text)
 
         status, _headers, created = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 30, 'method': 'tools/call',
@@ -328,6 +335,7 @@ class McpApiHttpTest(unittest.TestCase):
         names = {item['name'] for item in tools['result']['tools']}
         self.assertIn('cliente_meus_dados', names)
         self.assertIn('cliente_abrir_solicitacao', names)
+        self.assertIn('autoseg_localizacao_codigo', names)
         self.assertNotIn('cliente_listar_organizacoes', names)
         self.assertNotIn('prestador_resumo', names)
 
@@ -597,6 +605,7 @@ class McpApiHttpTest(unittest.TestCase):
         names = {item['name'] for item in listed['result']['tools']}
         self.assertIn('prestador_resumo', names)
         self.assertNotIn('cliente_meus_dados', names)
+        self.assertIn('autoseg_localizacao_codigo', names)
 
     def test_oauth_login_next_reuses_existing_login_page(self):
         redirect_uri = 'https://chatgpt.com/connector_platform_oauth_redirect'
