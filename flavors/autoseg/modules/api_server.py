@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from officina.application.public_limits import PublicBudget, guarded
 from flavors.autoseg.modules import api_desktop
 from flavors.autoseg.modules import api_financeiro as api_financeiro
+from flavors.autoseg.modules import mcp_api
 from flavors.autoseg.modules.schema_bootstrap import (
     assert_schema_ready,
     preparar_esquema_compartilhado,
@@ -50,6 +51,8 @@ class _APIHandler(BaseHTTPRequestHandler):
 
     def _encaminhar(self, metodo):
         caminho = urlparse(self.path).path
+        if mcp_api.handle(self, caminho, self.server.banco, metodo):
+            return
         if api_desktop.handle(self, caminho, self.server.banco, metodo):
             return
         if caminho == api_financeiro.API_PREFIX or caminho.startswith(

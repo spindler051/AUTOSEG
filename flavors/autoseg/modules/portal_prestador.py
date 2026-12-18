@@ -50,6 +50,7 @@ from flavors.autoseg.modules import solicitacoes_pj as pj_publico
 from flavors.autoseg.modules import catalogo_publico_web
 from flavors.autoseg.modules import public_accounts
 from flavors.autoseg.modules import service_locations
+from flavors.autoseg.modules import mcp_api
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -4481,7 +4482,7 @@ class PortalPrestador:
                 composicao.salvar(config)
                 composicao.recalcular_tudo(banco)
 
-            def configuracoes(self,s):
+            def configuracoes(self,s,new_token=''):
                 prefs=prestador_auth.obter_preferencias(banco,s['pid'])
                 def opcao_tema(valor,rotulo,ajuda):
                     marcado=' checked' if prefs['tema']==valor else ''
@@ -4511,7 +4512,10 @@ class PortalPrestador:
                        'e valem somente para o site. O aplicativo GTK tem aparência própria.</p>'
                       +'<noscript><button type="submit">Salvar preferências</button></noscript>'
                       +'</form>')
-                return self.pagina('Configurações',card('Aparência do site',form),s)
+                owner=mcp_api.owner_for_provider(banco,s['pid'])
+                mcp_html=mcp_api.render_card(banco,owner,action_base='/configuracoes/mcp',
+                    csrf_html=self.hidden(s),new_token=new_token)
+                return self.pagina('Configurações',card('Aparência do site',form)+mcp_html,s)
 
             def _normalizar_os(self, path):
                 partes = path.strip('/').split('/')
@@ -4535,6 +4539,8 @@ class PortalPrestador:
 
             def do_OPTIONS(self):
                 path=urlparse(self.path).path.rstrip('/') or '/'
+                if path in ('/mcp','/api/mcp'):
+                    return mcp_api.handle(self,path,banco,'OPTIONS')
                 if path==api_fin.API_PREFIX or path.startswith(api_fin.API_PREFIX+'/'):
                     return api_fin.handle(self,path,banco,'OPTIONS')
                 self.send_response(204)
@@ -4543,6 +4549,8 @@ class PortalPrestador:
 
             def do_GET(self):
                 path=urlparse(self.path).path.rstrip('/') or '/'
+                if path in ('/mcp','/api/mcp'):
+                    return mcp_api.handle(self,path,banco,'GET')
                 if path in _RETIRED_LOGIN_PATHS:
                     return self.erro('Página não encontrada.', 404)
                 from flavors.autoseg.modules.autoseg_web_navigation import (
@@ -5058,6 +5066,8 @@ class PortalPrestador:
             def do_POST(self):
                 path=urlparse(self.path).path.rstrip('/') or '/'
                 path = self._normalizar_os(path)
+                if path in ('/mcp','/api/mcp'):
+                    return mcp_api.handle(self,path,banco,'POST')
                 if path in _RETIRED_LOGIN_PATHS:
                     return self.erro('Página não encontrada.', 404)
                 from flavors.autoseg.modules.autoseg_web_navigation import (
@@ -5103,7 +5113,8 @@ class PortalPrestador:
                             ))
                         if (path == '/solicitar' or path in MIGRATED_POST
                                 or path == '/os/enderecos'
-                                or path.startswith('/os/enderecos/')):
+                                or path.startswith('/os/enderecos/')
+                                or path.startswith('/cliente/perfil/mcp/')):
                             return client_web.dispatch_post(self, banco, customer, path,
                                                             self.form(PREAUTH_MAX))
                         return self.erro('Acesso não autorizado.', 403)
@@ -5297,6 +5308,23 @@ class PortalPrestador:
                         prestador_auth.salvar_preferencias(
                             banco,pid,str(d.get('tema','auto')),
                             str(d.get('acento','ambar')))
+                        return self.redir('/configuracoes')
+                    if path=='/configuracoes/mcp/criar':
+                        owner=mcp_api.owner_for_provider(banco,pid)
+                        try:
+                            _key_id, token = mcp_api.create_token(
+                                banco, owner, str(d.get('nome','')))
+                        except ValueError as error:
+                            return self.erro(str(error),409,s)
+                        return self.configuracoes(s, new_token=token)
+                    partes_mcp=path.strip('/').split('/')
+                    if (len(partes_mcp)==4 and partes_mcp[:3]==['configuracoes','mcp','revogar']
+                            and partes_mcp[3].isdigit()):
+                        owner=mcp_api.owner_for_provider(banco,pid)
+                        try:
+                            mcp_api.revoke_token(banco, owner, int(partes_mcp[3]))
+                        except ValueError as error:
+                            return self.erro(str(error),404,s)
                         return self.redir('/configuracoes')
                     if path.startswith('/composicao/'):
                         if not s.get('admin'):

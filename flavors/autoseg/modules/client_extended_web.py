@@ -7,7 +7,7 @@ from html import escape
 from urllib.parse import parse_qs, urlsplit
 
 from flavors.autoseg.modules import client_features as features, client_service, officina_web
-from flavors.autoseg.modules import web_cookie, web_session
+from flavors.autoseg.modules import web_cookie, web_session, mcp_api
 
 
 def _e(value):
@@ -43,7 +43,7 @@ def _param(handler, name, default=''):
     return _params(handler).get(name,[default])[0]
 
 
-def profile(handler, banco, session, error=''):
+def profile(handler, banco, session, error='', new_token=''):
     data=features.profile(banco, session)
     columns=(('Nome completo','nome',True),('Telefone com DDD','telefone',True),
              ('E-mail','email',True),('Rua / avenida / endereço','endereco',True),
@@ -52,11 +52,21 @@ def profile(handler, banco, session, error=''):
     inputs=''.join(_field(label,key,data.get(key,''),required,
                           'email' if key=='email' else 'text')
                    for label,key,required in columns)
-    return _page(handler,session,'Meus dados para atendimento particular',
+    notice = f'<p role="alert" class="bad">{_e(error)}</p>' if error else ''
+    body=(
+        '<section class="card">'+notice+
         '<h2>Complete o perfil PF</h2><p>Antes de abrir uma OS particular, informe telefone, e-mail e endereço. '
         'Para chamados de condomínios e empresas, basta entrar com CPF e senha.</p>'
         +_form(session,'/cliente/perfil',inputs,'Salvar meus dados')
-        +'<p><a href="/cliente/senha">Alterar minha senha</a></p>',error)
+        +'<p><a href="/cliente/senha">Alterar minha senha</a></p></section>')
+    try:
+        owner=mcp_api.owner_from_session(banco, session)
+        body+=mcp_api.render_card(banco, owner, action_base='/cliente/perfil/mcp',
+                                  csrf_html=web_cookie.csrf_input(session),
+                                  new_token=new_token)
+    except PermissionError:
+        pass
+    return officina_web.page(handler,'Meus dados para atendimento particular',body,session)
 
 
 def password(handler, banco, session, error=''):
@@ -148,6 +158,22 @@ def dispatch_post(handler,banco,session,path,data):
     try:
         if path=='/cliente/perfil':
             features.update_profile(banco,session,data)
+            return handler.redir('/cliente/perfil')
+        if path=='/cliente/perfil/mcp/criar':
+            try:
+                owner=mcp_api.owner_from_session(banco, session)
+                _key_id, token = mcp_api.create_token(banco, owner, str(data.get('nome','')))
+            except (ValueError, PermissionError) as error:
+                return profile(handler, banco, session, error=str(error))
+            return profile(handler, banco, session, new_token=token)
+        parts=path.strip('/').split('/')
+        if (len(parts)==5 and parts[:4]==['cliente','perfil','mcp','revogar']
+                and parts[4].isdigit()):
+            try:
+                owner=mcp_api.owner_from_session(banco, session)
+                mcp_api.revoke_token(banco, owner, int(parts[4]))
+            except (ValueError, PermissionError) as error:
+                return profile(handler, banco, session, error=str(error))
             return handler.redir('/cliente/perfil')
         if path=='/cliente/senha':
             features.change_password(banco,session,data)

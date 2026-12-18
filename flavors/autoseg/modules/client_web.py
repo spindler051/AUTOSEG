@@ -419,7 +419,7 @@ def dispatch_get(handler, banco, session, path: str) -> None:
 
 def dispatch_post(handler, banco, session, path: str, data: dict) -> None:
     from flavors.autoseg.modules.autoseg_web_navigation import MIGRATED_POST
-    if path in MIGRATED_POST:
+    if path in MIGRATED_POST or path.startswith('/cliente/perfil/mcp/'):
         from flavors.autoseg.modules import client_extended_web
         return client_extended_web.dispatch_post(handler,banco,session,path,data)
     if path in ('/solicitar', '/cliente/solicitar'):

@@ -1,0 +1,947 @@
+"""Permission-aware MCP endpoint and API keys for AUTOSEG accounts.
+
+Each key is bound to one provider or client identity. Every request resolves
+the live account link, role and policy Principal, so roles, revocation and
+object-level permissions are enforced by the same services used by web/API.
+
+The HTTP endpoint implements the dual-era MCP Streamable HTTP model:
+legacy clients using the ``initialize`` handshake (2025-11-25 and earlier)
+and modern stateless requests carrying per-request ``_meta`` metadata
+(2026-07-28, including ``server/discover``).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import secrets
+import time
+from dataclasses import asdict, is_dataclass
+from datetime import datetime
+from html import escape
+from urllib.parse import parse_qs, urlparse
+
+from flavors.autoseg.modules import accounts, identity, web_session
+from officina.core import prestadores_ext as ext
+
+TOKEN_PREFIX = 'autoseg_mcp_'
+MAX_BODY = 256 * 1024
+RATE_LIMIT = 120
+_RATE: dict[str, list[float]] = {}
+
+MODERN_VERSION = '2026-07-28'
+LEGACY_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
+SUPPORTED_VERSIONS = (MODERN_VERSION,) + LEGACY_VERSIONS
+
+META_VERSION = 'io.modelcontextprotocol/protocolVersion'
+META_CLIENT_INFO = 'io.modelcontextprotocol/clientInfo'
+META_CLIENT_CAPS = 'io.modelcontextprotocol/clientCapabilities'
+META_SERVER_INFO = 'io.modelcontextprotocol/serverInfo'
+SERVER_INFO = {'name': 'AUTOSEG', 'version': '1.0.0'}
+INSTRUCTIONS = (
+    'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem do tipo de '
+    'conta (cliente ou prestador) e do papel atual. Use português do Brasil '
+    'nos campos de texto. Para melhorias de código, consulte o repositório '
+    'quando tiver acesso e envie propostas com diff pela ferramenta de '
+    'melhoria; propostas ficam em análise e nunca alteram a produção.'
+)
+
+
+def install(banco):
+    with ext.db(banco) as c:
+        c.execute('''CREATE TABLE IF NOT EXISTS mcp_tokens(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER,
+            identity_kind TEXT NOT NULL CHECK(identity_kind IN ('client','provider')),
+            identity_id INTEGER NOT NULL,
+            client_id INTEGER,
+            provider_id INTEGER,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at TEXT
+        )''')
+        c.execute('''CREATE TABLE IF NOT EXISTS mcp_access_log(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_id INTEGER,
+            identity_kind TEXT,
+            identity_id INTEGER,
+            method TEXT NOT NULL,
+            tool TEXT NOT NULL DEFAULT '',
+            status INTEGER NOT NULL,
+            ip TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )''')
+        c.execute('''CREATE TABLE IF NOT EXISTS mcp_improvement_proposals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token_id INTEGER,
+            identity_kind TEXT,
+            identity_id INTEGER,
+            account_id INTEGER,
+            title TEXT NOT NULL,
+            area TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL,
+            patch TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'recebida'
+                CHECK(status IN ('recebida','em_analise','aceita','recusada')),
+            created_at TEXT NOT NULL
+        )''')
+
+
+def _now():
+    return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _hash(token):
+    return hashlib.sha256(str(token).encode('utf-8')).hexdigest()
+
+
+def _public_url():
+    return (os.environ.get('AUTOSEG_MCP_URL') or 'https://autoseg.app/mcp').strip()
+
+
+def owner_for_provider(banco, pid):
+    with ext.db(banco) as c:
+        row = c.execute('''SELECT account_id FROM account_links
+            WHERE link_type='provider' AND (provider_id=? OR legacy_provider_id=?)''',
+            (int(pid), int(pid))).fetchone()
+    return {'account_id': int(row['account_id']) if row else None,
+            'identity_kind': 'provider', 'identity_id': int(pid),
+            'provider_id': int(pid), 'client_id': None}
+
+
+def owner_from_session(banco, session):
+    """Build the stable token owner from a unified SessionData or provider dict."""
+    if isinstance(session, dict):
+        pid = session.get('pid')
+        if not pid:
+            raise PermissionError('Sessão inválida.')
+        return owner_for_provider(banco, int(pid))
+    if session is None or getattr(session, 'identity', None) is None:
+        raise PermissionError('Sessão inválida.')
+    ident = session.identity
+    return {'account_id': getattr(session, 'account_id', None),
+            'identity_kind': ident.kind, 'identity_id': int(ident.id),
+            'provider_id': int(getattr(session.principal, 'provider_id', None) or 0) or None,
+            'client_id': int(getattr(session.principal, 'client_id', None) or 0) or None}
+
+
+def create_token(banco, owner, name):
+    nome = str(name or '').strip()
+    if not 2 <= len(nome) <= 100:
+        raise ValueError('O nome da chave deve ter entre 2 e 100 caracteres.')
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    with ext.db(banco) as c:
+        cur = c.execute('''INSERT INTO mcp_tokens
+            (account_id,identity_kind,identity_id,client_id,provider_id,name,token_hash,created_at)
+            VALUES(?,?,?,?,?,?,?,?)''',
+            (owner.get('account_id'), owner['identity_kind'], int(owner['identity_id']),
+             owner.get('client_id'), owner.get('provider_id'), nome, _hash(token), _now()))
+        return int(cur.lastrowid), token
+
+
+def list_tokens(banco, owner):
+    with ext.db(banco) as c:
+        rows = c.execute('''SELECT id,name,created_at,last_used_at,revoked_at
+            FROM mcp_tokens WHERE identity_kind=? AND identity_id=?
+            ORDER BY id DESC''', (owner['identity_kind'], int(owner['identity_id']))).fetchall()
+    return [dict(r) for r in rows]
+
+
+def revoke_token(banco, owner, token_id):
+    with ext.db(banco) as c:
+        cur = c.execute('''UPDATE mcp_tokens SET revoked_at=?
+            WHERE id=? AND identity_kind=? AND identity_id=? AND revoked_at IS NULL''',
+            (_now(), int(token_id), owner['identity_kind'], int(owner['identity_id'])))
+        if cur.rowcount != 1:
+            raise ValueError('Chave MCP não encontrada.')
+
+
+def _token_from_request(handler):
+    auth = str(handler.headers.get('Authorization', '') or '').strip()
+    if auth.lower().startswith('bearer '):
+        return auth[7:].strip()
+    key = str(handler.headers.get('X-API-Key', '') or '').strip()
+    if key:
+        return key
+    qs = parse_qs(urlparse(handler.path).query)
+    return str((qs.get('key') or qs.get('access_token') or [''])[0]).strip()
+
+
+def _resolve_principal(banco, row):
+    """Re-resolve live identity/membership/Principal from the stored token owner."""
+    kind = str(row['identity_kind'])
+    ident_id = int(row['identity_id'])
+    aid = row['account_id']
+    source = 'account' if aid is not None else 'legacy'
+    if source == 'account':
+        account = accounts.load_account(banco, int(aid))
+        if account is None or not accounts.effective_active(banco, account):
+            return None
+        ident = accounts.identity_for_account(banco, int(aid))
+        membership = accounts.membership_for_account(banco, int(aid))
+    else:
+        if kind != 'provider':
+            return None
+        ident = identity.load_identity(banco, 'provider', ident_id)
+        members = identity.memberships(banco, ident) if ident else ()
+        membership = members[0] if len(members) == 1 else None
+    if ident is None or membership is None or not ident.active or not membership.active:
+        return None
+    if ident.kind != kind or int(ident.id) != ident_id:
+        return None
+    try:
+        principal = identity.to_principal(ident, membership)
+    except (ValueError, TypeError):
+        return None
+    if not principal.active:
+        return None
+    now = time.time()
+    session = web_session.SessionData(
+        account_id=(int(aid) if aid is not None else None),
+        identity=ident, membership=membership, principal=principal,
+        credential='mcp-token', source=source, csrf='', telemetry_session='mcp',
+        created_at=now, expires_at=now + 3600)
+    return {'row': row, 'session': session, 'identity': ident,
+            'membership': membership, 'principal': principal,
+            'kind': kind, 'token_hash': row['token_hash']}
+
+
+def authenticate(banco, handler):
+    raw = _token_from_request(handler)
+    if not raw.startswith(TOKEN_PREFIX) or len(raw) < 32:
+        return None
+    token_hash = _hash(raw)
+    with ext.db(banco) as c:
+        row = c.execute('''SELECT * FROM mcp_tokens
+            WHERE token_hash=? AND revoked_at IS NULL''', (token_hash,)).fetchone()
+    if not row:
+        return None
+    info = _resolve_principal(banco, row)
+    if info is None:
+        return None
+    with ext.db(banco) as c:
+        c.execute('UPDATE mcp_tokens SET last_used_at=? WHERE id=?',
+                  (_now(), int(row['id'])))
+    return info
+
+
+def _jsonable(value):
+    if is_dataclass(value):
+        return _jsonable(asdict(value))
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, bytes):
+        return f'<{len(value)} bytes>'
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _allowed(info, permissions):
+    if not permissions:
+        return True
+    ctx = info['session'].context
+    return any(ctx.has(p) for p in permissions)
+
+
+def _tool_defs(info):
+    kind = info['kind']
+    if kind == 'client':
+        return _client_tools()
+    return _provider_tools()
+
+
+def _client_session(info):
+    return info['session']
+
+
+def _client_tools():
+    def profile(b, info, args):
+        from flavors.autoseg.modules import client_features as features
+        return features.profile(b, _client_session(info))
+
+    def list_os(b, info, args):
+        from flavors.autoseg.modules import client_service
+        rows = [_jsonable(x) for x in client_service.list_work_items(b, _client_session(info))]
+        status = str(args.get('status') or '').strip().casefold()
+        if status:
+            rows = [r for r in rows if status in str(r.get('status') or '').casefold()]
+        return rows[:100]
+
+    def get_os(b, info, args):
+        from flavors.autoseg.modules import client_service
+        oid = int(args.get('os_id'))
+        item = client_service.get_work_item(b, _client_session(info), oid)
+        if item is None:
+            raise ValueError('OS não encontrada ou sem permissão.')
+        docs = [_jsonable(x) for x in client_service.list_documents(b, _client_session(info), oid)]
+        return {'os': _jsonable(item), 'documentos': docs}
+
+    def create_request(b, info, args):
+        from flavors.autoseg.modules import client_service
+        descricao = str(args.get('descricao') or '').strip()
+        urgencia = str(args.get('urgencia') or 'Normal')
+        return _jsonable(client_service.create_request(b, _client_session(info), descricao, urgencia))
+
+    def list_calls(b, info, args):
+        from flavors.autoseg.modules import client_service
+        return [_jsonable(x) for x in client_service.list_calls(b, _client_session(info))][:100]
+
+    def list_services(b, info, args):
+        from officina.core import catalogo_servicos as catalogo
+        rows = []
+        for s in catalogo.listar(b, ativos=True):
+            preco = None
+            try:
+                preco = catalogo.valores_orcamento(b, int(s['id']))['total']
+            except Exception:
+                pass
+            rows.append({'id': int(s['id']), 'nome': s.get('nome'),
+                         'descricao': s.get('descricao') or '',
+                         'preco_centavos': preco,
+                         'categoria': s.get('public_category') or ''})
+        return rows
+
+    def list_addresses(b, info, args):
+        from flavors.autoseg.modules import service_locations
+        ident = info['identity']
+        cid = ident.client_id or info['membership'].client_id or info['principal'].client_id
+        if not cid:
+            return []
+        return [_jsonable(x) for x in service_locations.list_for_client(b, int(cid))]
+
+    def orgs(b, info, args):
+        from flavors.autoseg.modules import client_features as features
+        return [_jsonable(x) for x in features.approved_organizations(b, _client_session(info))]
+
+    def org_history(b, info, args):
+        from flavors.autoseg.modules import client_features as features
+        return _jsonable(features.organization_history(
+            b, _client_session(info), int(args.get('org_id'))))
+
+    return [
+        {'name': 'cliente_meus_dados', 'description': 'Consulta os dados do perfil da conta autenticada.',
+         'permissions': ('customer.view.own',), 'handler': profile,
+         'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
+        {'name': 'cliente_listar_os', 'description': 'Lista as ordens de serviço visíveis para esta conta (próprias e, conforme o papel, da organização). Filtro opcional por status.',
+         'permissions': ('work_item.view.own', 'work_item.view.organization'),
+         'handler': list_os,
+         'inputSchema': {'type': 'object', 'properties': {'status': {'type': 'string', 'description': 'Ex.: Aberta, Concluída'}}}},
+        {'name': 'cliente_detalhar_os', 'description': 'Mostra detalhes de uma OS visível e lista seus documentos.',
+         'permissions': ('work_item.view.own', 'work_item.view.organization'),
+         'handler': get_os,
+         'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
+        {'name': 'cliente_abrir_solicitacao', 'description': 'Abre uma nova solicitação/OS para a conta autenticada, como no formulário Solicitar serviço.',
+         'permissions': ('work_item.create.request',), 'handler': create_request,
+         'inputSchema': {'type': 'object', 'properties': {
+             'descricao': {'type': 'string', 'minLength': 10, 'maxLength': 2000},
+             'urgencia': {'type': 'string', 'enum': ['Baixa', 'Normal', 'Alta'], 'default': 'Normal'}},
+             'required': ['descricao']}},
+        {'name': 'cliente_listar_chamados', 'description': 'Lista chamados visíveis para a conta.',
+         'permissions': ('work_item.view.own', 'work_item.view.organization'),
+         'handler': list_calls,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'cliente_listar_servicos', 'description': 'Lista os serviços ativos do catálogo com preços de referência.',
+         'permissions': ('work_item.create.request', 'work_item.view.own'),
+         'handler': list_services,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'cliente_listar_enderecos', 'description': 'Lista os endereços salvos da conta.',
+         'permissions': ('customer.view.own',), 'handler': list_addresses,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'cliente_listar_organizacoes', 'description': 'Lista condomínios/organizações em que a conta atua como síndico ou zelador.',
+         'permissions': ('work_item.view.organization',), 'handler': orgs,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'cliente_historico_organizacao', 'description': 'Consulta o histórico de OS de uma organização permitida.',
+         'permissions': ('work_item.view.organization',), 'handler': org_history,
+         'inputSchema': {'type': 'object', 'properties': {'org_id': {'type': 'integer'}}, 'required': ['org_id']}},
+    ]
+
+
+def _provider_tools():
+    def svc(b, info):
+        from officina.application.local_service import LocalService
+        return LocalService(b, principal=info['principal'])
+
+    def resumo(b, info, args):
+        return _jsonable(svc(b, info).resumo_inicio(principal=info['principal']))
+
+    def list_os(b, info, args):
+        limit = max(1, min(int(args.get('limite') or 20), 100))
+        rows = [_jsonable(x) for x in svc(b, info).listar_os_recentes(limit, principal=info['principal'])]
+        status = str(args.get('status') or '').strip().casefold()
+        if status:
+            rows = [r for r in rows if status in str(r.get('status') or '').casefold()]
+        termo = str(args.get('termo') or '').strip().casefold()
+        if termo:
+            rows = [r for r in rows if termo in json.dumps(r, ensure_ascii=False).casefold()]
+        return rows
+
+    def get_os(b, info, args):
+        return _jsonable(svc(b, info).contexto_os(int(args.get('os_id')), principal=info['principal']))
+
+    def list_customers(b, info, args):
+        return [_jsonable(x) for x in svc(b, info).listar_clientes(
+            str(args.get('termo') or ''), principal=info['principal'])][:200]
+
+    def get_customer(b, info, args):
+        registro = svc(b, info).obter_cliente(int(args.get('cliente_id')), principal=info['principal'])
+        if registro is None:
+            raise ValueError('Cliente não encontrado ou sem permissão.')
+        return _jsonable(registro)
+
+    def create_customer(b, info, args):
+        dados = {k: v for k, v in args.items() if v is not None}
+        return _jsonable(svc(b, info).salvar_cliente(None, dados, principal=info['principal']))
+
+    def update_customer(b, info, args):
+        cid = int(args.get('cliente_id'))
+        dados = {k: v for k, v in args.items() if k != 'cliente_id' and v is not None}
+        return _jsonable(svc(b, info).salvar_cliente(cid, dados, principal=info['principal']))
+
+    def create_os(b, info, args):
+        from officina.application.contracts import OSInput
+        valor = float(args.get('valor_mao_obra') or 0)
+        dados = OSInput(
+            os_id=None, cliente_id=int(args.get('cliente_id')),
+            tecnico=str(args.get('tecnico') or ''),
+            descricao=str(args.get('descricao') or ''),
+            valor_mao_obra=valor, valor_materiais=float(args.get('valor_materiais') or 0),
+            custo_materiais=float(args.get('custo_materiais') or 0),
+            valor_total=valor + float(args.get('valor_materiais') or 0),
+            forma_pagamento=str(args.get('forma_pagamento') or 'PIX'),
+            urgencia=str(args.get('urgencia') or 'Normal'),
+            observacoes=str(args.get('observacoes') or ''),
+            texto_adicional='', dados_incompletos=0, tempo_horas=float(args.get('tempo_horas') or 0),
+            composicao_json='', base_percentuais='total', materiais=(),
+            acao='', relato='', motivo='')
+        return _jsonable(svc(b, info).salvar_os(dados, principal=info['principal']))
+
+    def action_os(b, info, args):
+        oid = int(args.get('os_id'))
+        acao = str(args.get('acao') or '').strip()
+        service = svc(b, info)
+        p = info['principal']
+        if acao == 'iniciar':
+            service.iniciar_os(oid, principal=p); return {'ok': True, 'os_id': oid, 'acao': acao}
+        if acao == 'assumir':
+            return {'ok': bool(service.assumir_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
+        if acao == 'em_rota':
+            return {'ok': bool(service.em_rota_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
+        if acao == 'arquivar':
+            return {'ok': bool(service.arquivar_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
+        if acao == 'reabrir':
+            return {'ok': bool(service.reabrir_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
+        raise ValueError('Ação inválida. Use iniciar, assumir, em_rota, arquivar ou reabrir.')
+
+    def catalog(b, info, args):
+        return [_jsonable(x) for x in svc(b, info).catalogo_listar(ativos=True)]
+
+    def finance(b, info, args):
+        service = svc(b, info)
+        return {'resumo': _jsonable(service.resumo_financeiro(principal=info['principal'])),
+                'lancamentos': [_jsonable(x) for x in service.listar_financeiro(
+                    str(args.get('termo') or ''), principal=info['principal'])][:200]}
+
+    def propose_improvement(b, info, args):
+        title = str(args.get('titulo') or '').strip()
+        area = str(args.get('area') or '').strip()
+        description = str(args.get('descricao') or '').strip()
+        patch = str(args.get('patch') or '')
+        if not 3 <= len(title) <= 160:
+            raise ValueError('O título da proposta deve ter entre 3 e 160 caracteres.')
+        if len(area) > 120:
+            raise ValueError('A área da proposta deve ter no máximo 120 caracteres.')
+        if not 10 <= len(description) <= 8000:
+            raise ValueError('A descrição da proposta deve ter entre 10 e 8000 caracteres.')
+        if len(patch) > 60000:
+            raise ValueError('O patch deve ter no máximo 60000 caracteres.')
+        if '\x00' in patch:
+            raise ValueError('O patch contém caracteres inválidos.')
+        with ext.db(b) as c:
+            cur = c.execute('''INSERT INTO mcp_improvement_proposals
+                (token_id,identity_kind,identity_id,account_id,title,area,
+                 description,patch,status,created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?)''',
+                (info['row']['id'], info['kind'], int(info['row']['identity_id']),
+                 info['row']['account_id'], title, area, description, patch,
+                 'recebida', _now()))
+            proposal_id = int(cur.lastrowid)
+        return {'id': proposal_id, 'status': 'recebida',
+                'mensagem': 'Proposta registrada para análise. Nenhuma alteração foi aplicada à produção.'}
+
+    def list_improvements(b, info, args):
+        with ext.db(b) as c:
+            rows = c.execute('''SELECT id,title,area,status,created_at
+                FROM mcp_improvement_proposals ORDER BY id DESC LIMIT 100''').fetchall()
+        return [dict(row) for row in rows]
+
+    def get_improvement(b, info, args):
+        with ext.db(b) as c:
+            row = c.execute('''SELECT id,title,area,description,patch,status,created_at
+                FROM mcp_improvement_proposals WHERE id=?''',
+                (int(args.get('proposta_id')),)).fetchone()
+        if row is None:
+            raise ValueError('Proposta não encontrada.')
+        return dict(row)
+
+    return [
+        {'name': 'prestador_resumo', 'description': 'Resumo do painel do prestador: clientes ativos e contagens de OS/financeiro conforme permissão.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved'),
+         'handler': resumo, 'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'prestador_listar_os', 'description': 'Lista OS visíveis para o prestador autenticado, com filtro opcional por status ou termo.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved'),
+         'handler': list_os,
+         'inputSchema': {'type': 'object', 'properties': {
+             'limite': {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20},
+             'status': {'type': 'string'}, 'termo': {'type': 'string'}}}},
+        {'name': 'prestador_detalhar_os', 'description': 'Abre o contexto detalhado de uma OS permitida ao prestador.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved'),
+         'handler': get_os,
+         'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
+        {'name': 'prestador_listar_clientes', 'description': 'Lista clientes no escopo de acesso do prestador.',
+         'permissions': ('customer.view.involved', '*'), 'handler': list_customers,
+         'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
+        {'name': 'prestador_obter_cliente', 'description': 'Consulta um cliente permitido ao prestador.',
+         'permissions': ('customer.view.involved', '*'), 'handler': get_customer,
+         'inputSchema': {'type': 'object', 'properties': {'cliente_id': {'type': 'integer'}}, 'required': ['cliente_id']}},
+        {'name': 'prestador_criar_cliente', 'description': 'Cadastra um cliente, sujeito às permissões e validações do sistema.',
+         'permissions': ('customer.create', '*'), 'handler': create_customer,
+         'inputSchema': {'type': 'object', 'properties': {
+             'nome': {'type': 'string'}, 'tipo_pessoa': {'type': 'string', 'enum': ['Física', 'Jurídica']},
+             'documento': {'type': 'string'}, 'telefone': {'type': 'string'}, 'email': {'type': 'string'},
+             'endereco': {'type': 'string'}, 'numero': {'type': 'string'}, 'bairro': {'type': 'string'},
+             'cidade': {'type': 'string'}, 'uf': {'type': 'string'}, 'cep': {'type': 'string'},
+             'observacoes': {'type': 'string'}}, 'required': ['nome']}},
+        {'name': 'prestador_atualizar_cliente', 'description': 'Atualiza um cliente permitido; campos não enviados permanecem.',
+         'permissions': ('customer.edit.involved', '*'), 'handler': update_customer,
+         'inputSchema': {'type': 'object', 'properties': {
+             'cliente_id': {'type': 'integer'}, 'nome': {'type': 'string'},
+             'documento': {'type': 'string'}, 'telefone': {'type': 'string'},
+             'email': {'type': 'string'}, 'endereco': {'type': 'string'},
+             'numero': {'type': 'string'}, 'bairro': {'type': 'string'},
+             'cidade': {'type': 'string'}, 'uf': {'type': 'string'}, 'cep': {'type': 'string'},
+             'observacoes': {'type': 'string'}}, 'required': ['cliente_id']}},
+        {'name': 'prestador_criar_os', 'description': 'Cria uma OS para um cliente permitido, com os mesmos serviços e validações do portal.',
+         'permissions': ('work_item.create', '*'), 'handler': create_os,
+         'inputSchema': {'type': 'object', 'properties': {
+             'cliente_id': {'type': 'integer'}, 'descricao': {'type': 'string'},
+             'valor_mao_obra': {'type': 'number', 'default': 0},
+             'valor_materiais': {'type': 'number', 'default': 0},
+             'forma_pagamento': {'type': 'string', 'default': 'PIX'},
+             'urgencia': {'type': 'string', 'enum': ['Baixa', 'Normal', 'Alta'], 'default': 'Normal'},
+             'tecnico': {'type': 'string'}, 'observacoes': {'type': 'string'}},
+             'required': ['cliente_id', 'descricao']}},
+        {'name': 'prestador_acao_os', 'description': 'Executa uma ação permitida em uma OS: iniciar, assumir, em_rota, arquivar ou reabrir.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': action_os,
+         'inputSchema': {'type': 'object', 'properties': {
+             'os_id': {'type': 'integer'},
+             'acao': {'type': 'string', 'enum': ['iniciar', 'assumir', 'em_rota', 'arquivar', 'reabrir']}},
+             'required': ['os_id', 'acao']}},
+        {'name': 'prestador_listar_catalogo', 'description': 'Lista os serviços do catálogo.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
+         'handler': catalog, 'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'prestador_listar_financeiro', 'description': 'Resumo e lançamentos financeiros (somente administradores).',
+         'permissions': ('*',), 'handler': finance,
+         'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
+        {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Nunca aplica alterações na produção.',
+         'permissions': ('*',), 'handler': propose_improvement,
+         'inputSchema': {'type': 'object', 'properties': {
+             'titulo': {'type': 'string', 'minLength': 3, 'maxLength': 160},
+             'area': {'type': 'string', 'maxLength': 120},
+             'descricao': {'type': 'string', 'minLength': 10, 'maxLength': 8000},
+             'patch': {'type': 'string', 'maxLength': 60000,
+                       'description': 'Diff unificado opcional; fica apenas registrado para análise, sem execução ou aplicação automática.'}},
+             'required': ['titulo', 'descricao']}},
+        {'name': 'prestador_listar_melhorias', 'description': 'Lista propostas de melhoria registradas (somente administradores).',
+         'permissions': ('*',), 'handler': list_improvements,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'prestador_obter_melhoria', 'description': 'Mostra uma proposta de melhoria, incluindo o diff enviado (somente administradores).',
+         'permissions': ('*',), 'handler': get_improvement,
+         'inputSchema': {'type': 'object', 'properties': {
+             'proposta_id': {'type': 'integer'}}, 'required': ['proposta_id']}},
+    ]
+
+
+def _call_tool(banco, info, name, args):
+    if not isinstance(args, dict):
+        raise ValueError('arguments deve ser um objeto JSON.')
+    defs = _tool_defs(info)
+    tool = next((t for t in defs if t['name'] == name), None)
+    if tool is None:
+        raise ValueError('Ferramenta não encontrada ou não disponível para esta conta.')
+    if not _allowed(info, tool.get('permissions')):
+        raise PermissionError('Sua conta não tem permissão para esta ferramenta.')
+    return tool['handler'](banco, info, args)
+
+
+def _rpc_response(req_id, result=None, error=None, *, modern=False):
+    body = {'jsonrpc': '2.0', 'id': req_id}
+    if error is not None:
+        body['error'] = error
+    else:
+        if modern and isinstance(result, dict):
+            result = dict(result)
+            result.setdefault('resultType', 'complete')
+            meta = dict(result.get('_meta') or {})
+            meta.setdefault(META_SERVER_INFO, SERVER_INFO)
+            result['_meta'] = meta
+        body['result'] = result
+    return body
+
+
+def _decode_header_name(value):
+    if value is None:
+        return None
+    if value.startswith('=?base64?') and value.endswith('?='):
+        inner = value[len('=?base64?'):-2]
+        try:
+            return base64.b64decode(inner, validate=True).decode('utf-8')
+        except Exception:
+            return None
+    return value
+
+
+def _validate_origin(handler):
+    origin = handler.headers.get('Origin')
+    if not origin:
+        return True
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
+    host = str(handler.headers.get('Host', '') or '').strip().lower()
+    return bool(host and parsed.netloc and parsed.scheme in ('http', 'https')
+                and parsed.netloc.lower() == host)
+
+
+def _is_modern(payload, handler):
+    if isinstance(payload, list):
+        return any(_is_modern(item, handler) for item in payload)
+    if not isinstance(payload, dict):
+        return False
+    method = str(payload.get('method') or '')
+    if method == 'server/discover':
+        return True
+    if str(handler.headers.get('MCP-Protocol-Version', '') or '').strip():
+        return True
+    params = payload.get('params')
+    if isinstance(params, dict):
+        meta = params.get('_meta')
+        if isinstance(meta, dict) and meta.get(META_VERSION):
+            return True
+    return False
+
+
+def _modern_validation(handler, payload):
+    if not isinstance(payload, dict) or payload.get('jsonrpc') != '2.0' or 'method' not in payload:
+        return 400, _rpc_response(payload.get('id') if isinstance(payload, dict) else None,
+                                  error={'code': -32600, 'message': 'Requisição JSON-RPC inválida.'})
+    method = str(payload.get('method') or '')
+    req_id = payload.get('id')
+    is_notification = 'id' not in payload or method.startswith('notifications/')
+    params = payload.get('params')
+    if params is None:
+        params = {}
+    if isinstance(params, dict):
+        meta = params.get('_meta')
+    else:
+        meta = None
+    if not isinstance(meta, dict):
+        return 400, _rpc_response(req_id, error={
+            'code': -32602, 'message': 'Parâmetros inválidos: _meta moderno obrigatório.'})
+    body_version = meta.get(META_VERSION)
+    if not isinstance(body_version, str) or not body_version:
+        return 400, _rpc_response(req_id, error={
+            'code': -32602, 'message': f'Parâmetros inválidos: {META_VERSION} obrigatório.'})
+    if not isinstance(meta.get(META_CLIENT_CAPS), dict):
+        return 400, _rpc_response(req_id, error={
+            'code': -32602, 'message': f'Parâmetros inválidos: {META_CLIENT_CAPS} obrigatório.'})
+    header_version = str(handler.headers.get('MCP-Protocol-Version', '') or '').strip()
+    if not is_notification:
+        if not header_version:
+            return 400, _rpc_response(req_id, error={
+                'code': -32020, 'message': 'Header mismatch: MCP-Protocol-Version ausente.'})
+        if header_version != body_version:
+            return 400, _rpc_response(req_id, error={
+                'code': -32020, 'message': 'Header mismatch: MCP-Protocol-Version difere do corpo.'})
+        header_method = str(handler.headers.get('Mcp-Method', '') or '').strip()
+        if not header_method or header_method != method:
+            return 400, _rpc_response(req_id, error={
+                'code': -32020, 'message': 'Header mismatch: Mcp-Method ausente ou diferente do corpo.'})
+        if method in ('tools/call', 'resources/read', 'prompts/get') and isinstance(params, dict):
+            source_name = params.get('name') if method != 'resources/read' else params.get('uri')
+            if source_name is not None:
+                header_name = handler.headers.get('Mcp-Name')
+                decoded = _decode_header_name(header_name)
+                if header_name is None or decoded is None or str(decoded) != str(source_name):
+                    return 400, _rpc_response(req_id, error={
+                        'code': -32020, 'message': 'Header mismatch: Mcp-Name ausente ou diferente do corpo.'})
+    if body_version != MODERN_VERSION:
+        return 400, _rpc_response(req_id, error={
+            'code': -32022, 'message': 'Unsupported protocol version',
+            'data': {'supported': [MODERN_VERSION], 'requested': body_version}})
+    return None
+
+
+def _dispatch_rpc(banco, info, payload, *, modern=False):
+    if not isinstance(payload, dict) or payload.get('jsonrpc') != '2.0' or 'method' not in payload:
+        return _rpc_response(payload.get('id') if isinstance(payload, dict) else None,
+                             error={'code': -32600, 'message': 'Requisição JSON-RPC inválida.'},
+                             modern=modern)
+    method = str(payload.get('method') or '')
+    req_id = payload.get('id')
+    params = payload.get('params') or {}
+    if method.startswith('notifications/'):
+        return None
+    if method == 'initialize' and not modern:
+        client_version = params.get('protocolVersion') if isinstance(params, dict) else None
+        version = client_version if client_version in LEGACY_VERSIONS else '2025-06-18'
+        return _rpc_response(req_id, {
+            'protocolVersion': version,
+            'capabilities': {'tools': {'listChanged': False}},
+            'serverInfo': SERVER_INFO,
+            'instructions': INSTRUCTIONS,
+        }, modern=False)
+    if method == 'server/discover':
+        return _rpc_response(req_id, {
+            'supportedVersions': [MODERN_VERSION],
+            'capabilities': {'tools': {}},
+            '_meta': {META_SERVER_INFO: SERVER_INFO},
+            'instructions': INSTRUCTIONS,
+            'ttlMs': 3600000,
+            'cacheScope': 'public',
+        }, modern=modern)
+    if method == 'ping':
+        return _rpc_response(req_id, {}, modern=modern)
+    if method == 'tools/list':
+        tools = []
+        for t in _tool_defs(info):
+            if not _allowed(info, t.get('permissions')):
+                continue
+            tools.append({'name': t['name'], 'description': t['description'],
+                          'inputSchema': t.get('inputSchema') or {'type': 'object', 'properties': {}}})
+        return _rpc_response(req_id, {'tools': tools}, modern=modern)
+    if method == 'tools/call':
+        if not isinstance(params, dict) or not params.get('name'):
+            return _rpc_response(req_id, error={'code': -32602, 'message': 'Informe o nome da ferramenta.'},
+                                 modern=modern)
+        name = str(params.get('name'))
+        try:
+            result = _call_tool(banco, info, name, params.get('arguments') or {})
+            text = json.dumps(result, ensure_ascii=False, indent=2)
+            content = {'content': [{'type': 'text', 'text': text}], 'isError': False}
+            if isinstance(result, dict):
+                content['structuredContent'] = result
+            return _rpc_response(req_id, content, modern=modern)
+        except PermissionError as exc:
+            return _rpc_response(req_id, {
+                'content': [{'type': 'text', 'text': f'Permissão negada: {exc}'}],
+                'isError': True}, modern=modern)
+        except Exception as exc:
+            return _rpc_response(req_id, {
+                'content': [{'type': 'text', 'text': f'Erro: {exc}'}],
+                'isError': True}, modern=modern)
+    return _rpc_response(req_id, error={'code': -32601, 'message': f'Método não encontrado: {method}'},
+                         modern=modern)
+
+
+def _send(handler, status, payload, *, request_id=''):
+    raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    handler.send_response(status)
+    handler.send_header('Content-Type', 'application/json; charset=utf-8')
+    handler.send_header('Content-Length', str(len(raw)))
+    handler.send_header('Cache-Control', 'no-store, max-age=0')
+    handler.send_header('X-Content-Type-Options', 'nosniff')
+    handler.send_header('X-Frame-Options', 'DENY')
+    handler.send_header('Referrer-Policy', 'no-referrer')
+    if status == 401:
+        handler.send_header('WWW-Authenticate', 'Bearer realm="AUTOSEG MCP"')
+    handler.end_headers()
+    handler.wfile.write(raw)
+
+
+def _rate_ok(key):
+    now = time.time()
+    janela = [t for t in _RATE.get(key, []) if now - t < 60]
+    if len(janela) >= RATE_LIMIT:
+        return False
+    janela.append(now)
+    _RATE[key] = janela
+    return True
+
+
+def _log(banco, info, method, tool, status, handler):
+    try:
+        ip = str(handler.headers.get('CF-Connecting-IP') or
+                 (handler.client_address[0] if handler.client_address else ''))[:100]
+        with ext.db(banco) as c:
+            c.execute('''INSERT INTO mcp_access_log
+                (token_id,identity_kind,identity_id,method,tool,status,ip,created_at)
+                VALUES(?,?,?,?,?,?,?,?)''',
+                (info['row']['id'] if info else None,
+                 info['kind'] if info else None,
+                 info['row']['identity_id'] if info else None,
+                 method, tool[:120], status, ip, _now()))
+    except Exception:
+        pass
+
+
+def _accepted(handler, banco, info, method, tool):
+    handler.send_response(202)
+    handler.send_header('Content-Length', '0')
+    handler.end_headers()
+    _log(banco, info, method, tool, 202, handler)
+
+
+def handle(handler, path, banco, method='POST'):
+    path_base = path.rstrip('/') or '/'
+    if path_base not in ('/mcp', '/api/mcp'):
+        return False
+    if method == 'OPTIONS':
+        handler.send_response(204)
+        handler.send_header('Allow', 'POST, OPTIONS')
+        handler.send_header('Access-Control-Allow-Headers',
+                            'Authorization, Content-Type, Accept, X-API-Key, MCP-Protocol-Version, Mcp-Method, Mcp-Name')
+        handler.send_header('Access-Control-Allow-Methods', 'POST, OPTIONS')
+        handler.send_header('Content-Length', '0')
+        handler.end_headers()
+        return True
+    if not _validate_origin(handler):
+        _send(handler, 403, _rpc_response(None, error={
+            'code': -32600, 'message': 'Origem da requisição inválida.'}))
+        return True
+    if method != 'POST':
+        _send(handler, 405, _rpc_response(None, error={
+            'code': -32601, 'message': 'Use POST para o MCP Streamable HTTP.'}))
+        return True
+    info = authenticate(banco, handler)
+    if info is None:
+        _log(banco, None, method, '', 401, handler)
+        _send(handler, 401, _rpc_response(None, error={
+            'code': -32001, 'message': 'Informe uma chave MCP válida (Authorization: Bearer ou ?key=).'}))
+        return True
+    if not _rate_ok(info['token_hash']):
+        _log(banco, info, method, '', 429, handler)
+        _send(handler, 429, _rpc_response(None, error={
+            'code': 429, 'message': 'Limite temporário de requisições MCP atingido.'}))
+        return True
+    try:
+        tamanho = int(handler.headers.get('Content-Length', '0') or 0)
+    except ValueError:
+        _send(handler, 400, _rpc_response(None, error={'code': -32700, 'message': 'Content-Length inválido.'}))
+        return True
+    if tamanho <= 0 or tamanho > MAX_BODY:
+        _send(handler, 413 if tamanho > MAX_BODY else 400,
+              _rpc_response(None, error={'code': -32700, 'message': 'Corpo inválido ou grande demais.'}))
+        return True
+    try:
+        payload = json.loads(handler.rfile.read(tamanho).decode('utf-8'))
+    except Exception:
+        _send(handler, 400, _rpc_response(None, error={'code': -32700, 'message': 'JSON inválido.'}))
+        return True
+
+    modern = _is_modern(payload, handler)
+    if isinstance(payload, list):
+        if modern:
+            _send(handler, 400, _rpc_response(None, error={
+                'code': -32600, 'message': 'Lotes JSON-RPC não são suportados no protocolo 2026-07-28.'}))
+            return True
+        responses = [r for r in (_dispatch_rpc(banco, info, item, modern=False) for item in payload)
+                     if r is not None]
+        if not responses:
+            _accepted(handler, banco, info, method, '')
+            return True
+        _send(handler, 200, responses)
+        _log(banco, info, method, '', 200, handler)
+        return True
+
+    method_name = str(payload.get('method') if isinstance(payload, dict) else '')
+    if modern:
+        invalid = _modern_validation(handler, payload)
+        if invalid is not None:
+            status, response = invalid
+            _send(handler, status, response)
+            _log(banco, info, method_name, '', status, handler)
+            return True
+        known = ('server/discover', 'ping', 'tools/list', 'tools/call')
+        if not method_name.startswith('notifications/') and method_name not in known:
+            _send(handler, 404, _rpc_response(payload.get('id'), error={
+                'code': -32601, 'message': f'Método não encontrado: {method_name}'}, modern=True))
+            _log(banco, info, method_name, '', 404, handler)
+            return True
+
+    response = _dispatch_rpc(banco, info, payload, modern=modern)
+    if response is None:
+        _accepted(handler, banco, info, method_name, '')
+        return True
+    _send(handler, 200, response)
+    tool = ''
+    if isinstance(payload, dict) and payload.get('method') == 'tools/call':
+        tool = str((payload.get('params') or {}).get('name') or '')
+    _log(banco, info, method_name or method, tool, 200, handler)
+    return True
+
+
+def render_card(banco, owner, *, action_base, csrf_html, new_token=''):
+    """Small shared HTML card used in provider settings and client profile."""
+    items = list_tokens(banco, owner)
+    rows = []
+    for item in items:
+        state = 'Revogada' if item['revoked_at'] else 'Ativa'
+        last = item.get('last_used_at') or '—'
+        action = ''
+        if not item['revoked_at']:
+            action = (f'<form method="post" action="{escape(action_base)}/revogar/{int(item["id"])}" '
+                      'style="display:inline">' + csrf_html +
+                      '<button type="submit" class="secondary">Revogar</button></form>')
+        rows.append(
+            f'<tr><td>{escape(str(item["name"]))}</td><td>{escape(state)}</td>'
+            f'<td>{escape(str(item["created_at"] or ""))}</td><td>{escape(str(last))}</td>'
+            f'<td>{action}</td></tr>')
+    table = ('<table><thead><tr><th>Nome</th><th>Status</th><th>Criada</th>'
+             '<th>Último uso</th><th>Ação</th></tr></thead><tbody>'
+             + (''.join(rows) or '<tr><td colspan="5">Nenhuma chave MCP criada.</td></tr>')
+             + '</tbody></table>')
+    created = ''
+    if new_token:
+        url = _public_url()
+        prompt = (f'Use o servidor MCP AUTOSEG em {url} com a chave {new_token} '
+                  '(Authorization: Bearer). Consulte e execute somente o que esta conta permite. '
+                  'Para melhorias de código, consulte o GitHub se tiver acesso e registre '
+                  'propostas com diff pelas ferramentas de melhoria; nunca altere a produção diretamente.')
+        created = (
+            '<div class="notice" style="margin:0 0 16px">'
+            '<p><strong>Chave criada. Copie agora: ela não será exibida novamente.</strong></p>'
+            f'<p><strong>URL do conector:</strong> <code>{escape(url)}</code></p>'
+            f'<p><strong>Chave:</strong> <code>{escape(new_token)}</code></p>'
+            '<p><strong>Prompt para o ChatGPT:</strong></p>'
+            f'<textarea readonly rows="4" style="width:100%">{escape(prompt)}</textarea>'
+            '<p class="muted">No ChatGPT, crie um conector MCP apontando para a URL acima e use '
+            'a chave no cabeçalho Authorization: Bearer. Se a interface pedir apenas URL, '
+            f'use <code>{escape(url)}?key={escape(new_token)}</code>. '
+            'As permissões são as da sua conta atual e podem ser revogadas aqui a qualquer momento.</p>'
+            '</div>')
+    form = (
+        f'<form method="post" action="{escape(action_base)}/criar" style="margin:0 0 16px">'
+        + csrf_html +
+        '<label for="mcp-key-name">Nome da chave</label>'
+        '<input id="mcp-key-name" name="nome" maxlength="100" required placeholder="Ex.: ChatGPT">'
+        '<button type="submit">Gerar chave MCP</button></form>')
+    return (
+        '<section class="card"><h2>MCP / ChatGPT</h2>'
+        '<p class="muted">Conecte o ChatGPT a esta conta por prompts. Cada chave MCP herda as '
+        'permissões atuais do seu tipo de conta e papel (cliente ou prestador) e pode ser revogada '
+        'a qualquer momento. O conector usa o endpoint <code>/mcp</code>. '
+        'Contas administradoras também podem registrar propostas de melhoria com diff '
+        '(inclusive a partir de análise do GitHub) para revisão e teste; nada é aplicado '
+        'automaticamente à produção.</p>'
+        + created + form +
+        '<h3>Chaves MCP</h3>' + table +
+        '</section>')
