@@ -22,7 +22,7 @@ from datetime import datetime
 from html import escape
 from urllib.parse import parse_qs, urlparse
 
-from flavors.autoseg.modules import accounts, identity, web_session
+from flavors.autoseg.modules import accounts, identity, web_session, mcp_source
 from officina.core import prestadores_ext as ext
 
 TOKEN_PREFIX = 'autoseg_mcp_'
@@ -49,6 +49,10 @@ SOURCE_MIRROR_URL = (
     os.environ.get('AUTOSEG_SOURCE_MIRROR_URL')
     or 'https://autoseg.com/source_code/AUTOSEG'
 ).strip().rstrip('/')
+SOURCE_MIRROR_URL_APP = (
+    os.environ.get('AUTOSEG_SOURCE_MIRROR_URL_APP')
+    or 'https://autoseg.app/source_code/AUTOSEG'
+).strip().rstrip('/')
 SOURCE_STRUCTURE = (
     'AGENTS.md — regras para agentes e mantenedores',
     'docs/README.md — índice da documentação',
@@ -63,9 +67,11 @@ INSTRUCTIONS = (
     '(cliente/prestador) e do papel atual; use português do Brasil. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
-    f'Espelho local futuro: {SOURCE_MIRROR_URL} (planejado, ainda não publicado). '
-    'Para melhorias, leia o código/estrutura e envie proposta com diff/.patch; '
-    'nada é aplicado automaticamente à produção.'
+    f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
+    f'e clone Git {SOURCE_MIRROR_URL}.git; também em {SOURCE_MIRROR_URL_APP}. '
+    'Use as ferramentas autoseg_listar_codigo_fonte, autoseg_ler_codigo_fonte e '
+    'autoseg_buscar_codigo_fonte para puxar o código pelo MCP. Para melhorias, '
+    'envie proposta com diff/.patch; nada é aplicado automaticamente à produção.'
 )
 
 
@@ -293,24 +299,101 @@ def _jsonable(value):
 
 
 def source_info():
+    try:
+        available = mcp_source.branches() or list(SOURCE_BRANCHES)
+    except Exception:
+        available = list(SOURCE_BRANCHES)
     return {
         'repositorio': SOURCE_REPOSITORY_URL,
         'branch_padrao': SOURCE_BRANCH,
-        'branches': list(SOURCE_BRANCHES),
+        'branches': available,
         'agents_md': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/AGENTS.md',
         'documentacao': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/docs/README.md',
         'espelho_local': SOURCE_MIRROR_URL,
-        'espelho_local_status': 'planejado; ainda não publicado. Use o GitHub por enquanto.',
+        'espelho_local_app': SOURCE_MIRROR_URL_APP,
+        'espelho_local_status': 'disponível em modo leitura (arquivos brutos, índice JSON, arquivos .tar.gz/.zip e clone Git via dumb HTTP).',
         'espelho_local_padrao': f'{SOURCE_MIRROR_URL}/<branch>/<caminho>',
+        'espelho_local_indice': f'{SOURCE_MIRROR_URL}/<branch>/',
+        'espelho_local_clone_git': f'{SOURCE_MIRROR_URL}.git',
+        'espelho_local_clone_git_app': f'{SOURCE_MIRROR_URL_APP}.git',
+        'downloads': [f'{SOURCE_MIRROR_URL}/<branch>.tar.gz', f'{SOURCE_MIRROR_URL}/<branch>.zip'],
+        'ferramentas_mcp_codigo': [
+            'autoseg_listar_codigo_fonte', 'autoseg_ler_codigo_fonte',
+            'autoseg_buscar_codigo_fonte'],
         'estrutura': list(SOURCE_STRUCTURE),
         'endpoint_mcp': _public_url(),
         'observacao': (
             'Código público somente para leitura. O agente pode consultar o '
-            'repositório (estrutura, arquivos e branches) para analisar e enviar '
-            'uma proposta de melhoria com diff/.patch; nada é aplicado '
-            'automaticamente à produção.'
+            'repositório pelo MCP ou pelo espelho local (fallback quando o '
+            'GitHub/DNS não resolve) para analisar e enviar uma proposta de '
+            'melhoria com diff/.patch; nada é aplicado automaticamente à produção.'
         ),
     }
+
+
+def _source_location_tool(b, info, args):
+    return source_info()
+
+
+def _source_list_tool(b, info, args):
+    try:
+        return mcp_source.tree(args.get('branch') or SOURCE_BRANCH,
+                               args.get('caminho') or '',
+                               bool(args.get('recursivo')))
+    except mcp_source.SourceError as exc:
+        raise ValueError(str(exc)) from None
+
+
+def _source_read_tool(b, info, args):
+    try:
+        return mcp_source.read_file(args.get('branch') or SOURCE_BRANCH,
+                                    args.get('caminho'))
+    except mcp_source.SourceError as exc:
+        raise ValueError(str(exc)) from None
+
+
+def _source_search_tool(b, info, args):
+    try:
+        return {'branch': args.get('branch') or SOURCE_BRANCH,
+                'termo': str(args.get('termo') or ''),
+                'resultados': mcp_source.search(args.get('branch') or SOURCE_BRANCH,
+                                                 args.get('termo'))}
+    except mcp_source.SourceError as exc:
+        raise ValueError(str(exc)) from None
+
+
+def _source_tool_defs():
+    permissions = ('customer.view.own', 'work_item.view.own',
+                   'work_item.view.involved', '*')
+    return [
+        {'name': 'autoseg_localizacao_codigo',
+         'description': 'Mostra onde está o código-fonte do AUTOSEG (GitHub, espelho local, clone Git, branches, AGENTS.md e estrutura) para análise e propostas de melhoria.',
+         'permissions': permissions, 'handler': _source_location_tool,
+         'inputSchema': {'type': 'object', 'properties': {}}},
+        {'name': 'autoseg_listar_codigo_fonte',
+         'description': 'Lista arquivos/diretórios do código-fonte do AUTOSEG a partir do repositório local (ou do GitHub/espelho se lido por HTTP). Use caminho vazio para a raiz e recursivo=true para a árvore completa.',
+         'permissions': permissions, 'handler': _source_list_tool,
+         'inputSchema': {'type': 'object', 'properties': {
+             'branch': {'type': 'string', 'default': 'main',
+                        'description': 'Branch do repositório, ex.: main ou dev.'},
+             'caminho': {'type': 'string', 'default': '',
+                         'description': 'Caminho relativo na raiz do repositório.'},
+             'recursivo': {'type': 'boolean', 'default': False}}}},
+        {'name': 'autoseg_ler_codigo_fonte',
+         'description': 'Lê um arquivo de texto do código-fonte do AUTOSEG (até 256 KiB) para análise e elaboração de um diff/.patch de melhoria.',
+         'permissions': permissions, 'handler': _source_read_tool,
+         'inputSchema': {'type': 'object', 'properties': {
+             'caminho': {'type': 'string', 'description': 'Caminho relativo do arquivo.'},
+             'branch': {'type': 'string', 'default': 'main'}},
+             'required': ['caminho']}},
+        {'name': 'autoseg_buscar_codigo_fonte',
+         'description': 'Busca um texto literal nos arquivos versionados do AUTOSEG (até 80 ocorrências) para localizar serviços, contratos e implementações.',
+         'permissions': permissions, 'handler': _source_search_tool,
+         'inputSchema': {'type': 'object', 'properties': {
+             'termo': {'type': 'string', 'minLength': 2, 'maxLength': 200},
+             'branch': {'type': 'string', 'default': 'main'}},
+             'required': ['termo']}},
+    ]
 
 
 def _allowed(info, permissions):
@@ -395,9 +478,6 @@ def _client_tools():
         return _jsonable(features.organization_history(
             b, _client_session(info), int(args.get('org_id'))))
 
-    def source_location(b, info, args):
-        return source_info()
-
     return [
         {'name': 'cliente_meus_dados', 'description': 'Consulta os dados do perfil da conta autenticada.',
          'permissions': ('customer.view.own',), 'handler': profile,
@@ -433,10 +513,7 @@ def _client_tools():
         {'name': 'cliente_historico_organizacao', 'description': 'Consulta o histórico de OS de uma organização permitida.',
          'permissions': ('work_item.view.organization',), 'handler': org_history,
          'inputSchema': {'type': 'object', 'properties': {'org_id': {'type': 'integer'}}, 'required': ['org_id']}},
-        {'name': 'autoseg_localizacao_codigo', 'description': 'Mostra onde está o código-fonte do AUTOSEG (repositório GitHub, branch, AGENTS.md e documentação) para análise e propostas de melhoria.',
-         'permissions': ('customer.view.own', 'work_item.view.own', '*'), 'handler': source_location,
-         'inputSchema': {'type': 'object', 'properties': {}}},
-    ]
+    ] + _source_tool_defs()
 
 
 def _provider_tools():
@@ -526,9 +603,6 @@ def _provider_tools():
         return {'resumo': _jsonable(service.resumo_financeiro(principal=info['principal'])),
                 'lancamentos': [_jsonable(x) for x in service.listar_financeiro(
                     str(args.get('termo') or ''), principal=info['principal'])][:200]}
-
-    def source_location(b, info, args):
-        return source_info()
 
     def propose_improvement(b, info, args):
         title = str(args.get('titulo') or '').strip()
@@ -647,10 +721,7 @@ def _provider_tools():
          'permissions': ('*',), 'handler': get_improvement,
          'inputSchema': {'type': 'object', 'properties': {
              'proposta_id': {'type': 'integer'}}, 'required': ['proposta_id']}},
-        {'name': 'autoseg_localizacao_codigo', 'description': 'Mostra onde está o código-fonte do AUTOSEG (repositório GitHub, branch, AGENTS.md e documentação) para análise e propostas de melhoria.',
-         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': source_location,
-         'inputSchema': {'type': 'object', 'properties': {}}},
-    ]
+    ] + _source_tool_defs()
 
 
 def _call_tool(banco, info, name, args):

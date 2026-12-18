@@ -193,6 +193,9 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('cliente_meus_dados', names)
         self.assertIn('prestador_resumo', names)
         self.assertIn('autoseg_localizacao_codigo', names)
+        self.assertIn('autoseg_listar_codigo_fonte', names)
+        self.assertIn('autoseg_ler_codigo_fonte', names)
+        self.assertIn('autoseg_buscar_codigo_fonte', names)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
@@ -256,7 +259,10 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('https://autoseg.com/source_code/AUTOSEG', source_text)
         self.assertIn('AGENTS.md', source_text)
         self.assertIn('dev', source_text)
-        self.assertIn('planejado', source_text)
+        self.assertIn('disponível', source_text)
+        self.assertIn('autoseg_listar_codigo_fonte', source_text)
+        self.assertIn('autoseg_ler_codigo_fonte', source_text)
+        self.assertIn('autoseg_buscar_codigo_fonte', source_text)
         self.assertEqual(
             'https://github.com/spindler051/AUTOSEG',
             call['result']['structuredContent']['codigo_fonte']['repositorio'])

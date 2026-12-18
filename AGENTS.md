@@ -11,18 +11,32 @@ generic, modular, open-source platform. Read this file before changing code.
 - Agent guide: https://github.com/spindler051/AUTOSEG/blob/main/AGENTS.md
 - Documentation index: https://github.com/spindler051/AUTOSEG/blob/main/docs/README.md
 - MCP endpoint: https://autoseg.app/mcp
-- Planned local source mirror: https://autoseg.com/source_code/AUTOSEG
-  - Layout when published: `https://autoseg.com/source_code/AUTOSEG/<branch>/<path>`
-  - Branches intended: `main`, `dev` and other active branches.
-  - Status: **planned; not published yet.** Use the GitHub repository for now.
+- Local read-only source mirror: https://autoseg.com/source_code/AUTOSEG
+  - Files: `https://autoseg.com/source_code/AUTOSEG/<branch>/<path>`
+  - Directory index (JSON): `https://autoseg.com/source_code/AUTOSEG/<branch>/`
+  - Recursive tree (JSON): `https://autoseg.com/source_code/AUTOSEG/<branch>/?recursivo=1`
+  - Downloads: `https://autoseg.com/source_code/AUTOSEG/<branch>.tar.gz` and `.zip`
+  - Dumb-Git clone: `https://autoseg.com/source_code/AUTOSEG.git`
+  - Same paths are served on `https://autoseg.app/source_code/AUTOSEG` as an alias.
 
-The AUTOSEG MCP server exposes this location in its server instructions and
-through the read-only tool `autoseg_localizacao_codigo`; provider dashboard
-summaries also include the same source information. Connected agents may read
-the repository (structure, files and branches) — from GitHub now and from the
-local mirror once it is published — to analyze code and submit a `.patch`/diff
-through the improvement-proposal tools for review and testing. Nothing is
-applied automatically to production.
+The mirror reads only tracked Git files (never untracked files or `.git`
+metadata such as config/hooks), serves source as text/plain to avoid script
+execution, and includes `main`, `dev` and any other local branches present on
+the server. It is the fallback when an agent sandbox cannot resolve GitHub DNS.
+
+The AUTOSEG MCP server exposes the same read-only access through:
+
+- `autoseg_localizacao_codigo` — repository URLs, mirror URLs, branches, clone
+  URL, `AGENTS.md`, docs and repository areas.
+- `autoseg_listar_codigo_fonte` — list files/directories for a branch and path
+  (`recursivo=true` for the full tree).
+- `autoseg_ler_codigo_fonte` — read a tracked text file (up to 256 KiB).
+- `autoseg_buscar_codigo_fonte` — search literal text in tracked files.
+
+Provider dashboard summaries (`prestador_resumo`) also include `codigo_fonte`.
+Connected agents may read the source through MCP or the local mirror, analyze
+the code, and submit a `.patch`/diff through `prestador_propor_melhoria` for
+review and testing. Nothing is applied automatically to production.
 
 Repository areas agents will usually need:
 

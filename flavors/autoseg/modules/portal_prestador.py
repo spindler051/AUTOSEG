@@ -52,6 +52,7 @@ from flavors.autoseg.modules import public_accounts
 from flavors.autoseg.modules import service_locations
 from flavors.autoseg.modules import mcp_api
 from flavors.autoseg.modules import mcp_oauth
+from flavors.autoseg.modules import mcp_source
 import socket
 from officina.core.versao_app import versao_local
 from officina.core import runtime_config
@@ -4587,6 +4588,12 @@ class PortalPrestador:
 
             def do_GET(self):
                 path=urlparse(self.path).path.rstrip('/') or '/'
+                if (path == '/source_code/AUTOSEG'
+                        or path.startswith('/source_code/AUTOSEG/')
+                        or path.startswith('/source_code/AUTOSEG.git')):
+                    if mcp_source.serve_http(self, path, mirror_url=''):
+                        return
+                    return self.erro('Arquivo não encontrado.',404)
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'GET')
                 if (path.startswith('/.well-known/oauth')
