@@ -1416,7 +1416,16 @@ class PortalPrestador:
                 pagina=officina_web.render_page(page)
                 if titulo=='Ordens de serviço ativas':
                     pagina=pagina.replace('</head>','<meta name="autoseg-auto-refresh" content="20"></head>')
-                return self.responder(pagina,status)
+                refresh_cookie=None
+                if s is not None:
+                    tok_cookie=web_cookie.token_from_headers(self.headers)
+                    if tok_cookie:
+                        try:
+                            refresh_cookie=web_cookie.set_cookie(
+                                tok_cookie, secure=web_cookie.secure_request(self.headers))
+                        except ValueError:
+                            refresh_cookie=None
+                return self.responder(pagina,status,cookie=refresh_cookie)
 
             def cookie(self,tok,delete=False):
                 attrs='Path=/; HttpOnly; SameSite=Strict; '
