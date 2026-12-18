@@ -406,13 +406,14 @@ def _authorization_server_metadata():
 
 def handle_get(handler, path, banco):
     path = path.rstrip('/') or '/'
+    cors = {'Access-Control-Allow-Origin': '*'}
     if path in ('/.well-known/oauth-protected-resource',
                 '/.well-known/oauth-protected-resource/mcp'):
-        _json(handler, 200, _protected_resource_metadata())
+        _json(handler, 200, _protected_resource_metadata(), headers=cors)
         return True
     if path in ('/.well-known/oauth-authorization-server',
                 '/.well-known/openid-configuration'):
-        _json(handler, 200, _authorization_server_metadata())
+        _json(handler, 200, _authorization_server_metadata(), headers=cors)
         return True
     if path == '/oauth/authorize':
         _authorize(handler, banco)

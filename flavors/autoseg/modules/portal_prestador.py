@@ -4562,7 +4562,9 @@ class PortalPrestador:
                 path=urlparse(self.path).path.rstrip('/') or '/'
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'OPTIONS')
-                if (path.startswith('/.well-known/oauth') or path.startswith('/oauth/')):
+                if (path.startswith('/.well-known/oauth')
+                        or path == '/.well-known/openid-configuration'
+                        or path.startswith('/oauth/')):
                     self.send_response(204)
                     self.send_header('Allow','GET, POST, OPTIONS')
                     self.send_header('Content-Length','0')
@@ -4578,7 +4580,9 @@ class PortalPrestador:
                 path=urlparse(self.path).path.rstrip('/') or '/'
                 if path in ('/mcp','/api/mcp'):
                     return mcp_api.handle(self,path,banco,'GET')
-                if (path.startswith('/.well-known/oauth') or path.startswith('/oauth/')):
+                if (path.startswith('/.well-known/oauth')
+                        or path == '/.well-known/openid-configuration'
+                        or path.startswith('/oauth/')):
                     return mcp_oauth.handle_get(self,path,banco) or self.erro('Página não encontrada.',404)
                 if path in _RETIRED_LOGIN_PATHS:
                     return self.erro('Página não encontrada.', 404)
