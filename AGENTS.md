@@ -6,15 +6,32 @@ generic, modular, open-source platform. Read this file before changing code.
 ## Source code location
 
 - Repository: https://github.com/spindler051/AUTOSEG
-- Default deployment branch: `main`
+- Branches: `main` (default deployment) and `dev` (integration); other topic
+  branches may exist temporarily.
 - Agent guide: https://github.com/spindler051/AUTOSEG/blob/main/AGENTS.md
 - Documentation index: https://github.com/spindler051/AUTOSEG/blob/main/docs/README.md
 - MCP endpoint: https://autoseg.app/mcp
+- Planned local source mirror: https://autoseg.com/source_code/AUTOSEG
+  - Layout when published: `https://autoseg.com/source_code/AUTOSEG/<branch>/<path>`
+  - Branches intended: `main`, `dev` and other active branches.
+  - Status: **planned; not published yet.** Use the GitHub repository for now.
 
 The AUTOSEG MCP server exposes this location in its server instructions and
-through the read-only tool `autoseg_localizacao_codigo`. Code improvements from
-connected agents must be submitted as proposals with a unified diff (for review
-and testing) and never applied directly to production.
+through the read-only tool `autoseg_localizacao_codigo`; provider dashboard
+summaries also include the same source information. Connected agents may read
+the repository (structure, files and branches) — from GitHub now and from the
+local mirror once it is published — to analyze code and submit a `.patch`/diff
+through the improvement-proposal tools for review and testing. Nothing is
+applied automatically to production.
+
+Repository areas agents will usually need:
+
+- `AGENTS.md` — rules for agents and maintainers.
+- `docs/README.md` — documentation index.
+- `flavors/autoseg/` — AUTOSEG portal/server modules and web assets.
+- `officina/` — application core, repositories and web shell.
+- `tests/` — test suite.
+- `workaholic/` — generic engine and related documentation.
 
 ## Read first
 

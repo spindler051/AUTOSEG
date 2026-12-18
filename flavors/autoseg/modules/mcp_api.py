@@ -44,16 +44,28 @@ SOURCE_REPOSITORY_URL = (
     or 'https://github.com/spindler051/AUTOSEG'
 ).strip().rstrip('/')
 SOURCE_BRANCH = (os.environ.get('AUTOSEG_SOURCE_BRANCH') or 'main').strip() or 'main'
+SOURCE_BRANCHES = ('main', 'dev')
+SOURCE_MIRROR_URL = (
+    os.environ.get('AUTOSEG_SOURCE_MIRROR_URL')
+    or 'https://autoseg.com/source_code/AUTOSEG'
+).strip().rstrip('/')
+SOURCE_STRUCTURE = (
+    'AGENTS.md — regras para agentes e mantenedores',
+    'docs/README.md — índice da documentação',
+    'flavors/autoseg/ — portal/servidor e módulos do flavor AUTOSEG',
+    'officina/ — núcleo da aplicação (application, core, repositories, web)',
+    'tests/ — suíte de testes',
+    'workaholic/ — motor genérico e documentação relacionada',
+)
 
 INSTRUCTIONS = (
-    'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem do tipo de '
-    'conta (cliente ou prestador) e do papel atual. Use português do Brasil '
-    'nos campos de texto. '
-    f'Código-fonte: {SOURCE_REPOSITORY_URL} (branch {SOURCE_BRANCH}); '
-    f'guia de agentes: {SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/AGENTS.md. '
-    'Para melhorias de código, consulte o repositório quando tiver acesso e '
-    'envie propostas com diff pela ferramenta de melhoria; propostas ficam em '
-    'análise e nunca alteram a produção.'
+    'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem da conta '
+    '(cliente/prestador) e do papel atual; use português do Brasil. '
+    f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
+    f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
+    f'Espelho local futuro: {SOURCE_MIRROR_URL} (planejado, ainda não publicado). '
+    'Para melhorias, leia o código/estrutura e envie proposta com diff/.patch; '
+    'nada é aplicado automaticamente à produção.'
 )
 
 
@@ -283,11 +295,21 @@ def _jsonable(value):
 def source_info():
     return {
         'repositorio': SOURCE_REPOSITORY_URL,
-        'branch': SOURCE_BRANCH,
+        'branch_padrao': SOURCE_BRANCH,
+        'branches': list(SOURCE_BRANCHES),
         'agents_md': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/AGENTS.md',
         'documentacao': f'{SOURCE_REPOSITORY_URL}/blob/{SOURCE_BRANCH}/docs/README.md',
+        'espelho_local': SOURCE_MIRROR_URL,
+        'espelho_local_status': 'planejado; ainda não publicado. Use o GitHub por enquanto.',
+        'espelho_local_padrao': f'{SOURCE_MIRROR_URL}/<branch>/<caminho>',
+        'estrutura': list(SOURCE_STRUCTURE),
         'endpoint_mcp': _public_url(),
-        'observacao': 'Código público somente para leitura; melhorias devem ser enviadas como proposta com diff e nunca aplicadas diretamente à produção.',
+        'observacao': (
+            'Código público somente para leitura. O agente pode consultar o '
+            'repositório (estrutura, arquivos e branches) para analisar e enviar '
+            'uma proposta de melhoria com diff/.patch; nada é aplicado '
+            'automaticamente à produção.'
+        ),
     }
 
 
@@ -423,7 +445,10 @@ def _provider_tools():
         return LocalService(b, principal=info['principal'])
 
     def resumo(b, info, args):
-        return _jsonable(svc(b, info).resumo_inicio(principal=info['principal']))
+        data = _jsonable(svc(b, info).resumo_inicio(principal=info['principal']))
+        if isinstance(data, dict):
+            data['codigo_fonte'] = source_info()
+        return data
 
     def list_os(b, info, args):
         limit = max(1, min(int(args.get('limite') or 20), 100))
@@ -548,7 +573,7 @@ def _provider_tools():
         return dict(row)
 
     return [
-        {'name': 'prestador_resumo', 'description': 'Resumo do painel do prestador: clientes ativos e contagens de OS/financeiro conforme permissão.',
+        {'name': 'prestador_resumo', 'description': 'Resumo do painel do prestador (clientes/OS/financeiro conforme permissão) e localização do código-fonte do AUTOSEG (GitHub e espelho local futuro).',
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': resumo, 'inputSchema': {'type': 'object', 'properties': {}}},
         {'name': 'prestador_listar_os', 'description': 'Lista OS visíveis para o prestador autenticado, com filtro opcional por status ou termo.',
