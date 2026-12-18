@@ -65,6 +65,10 @@ SOURCE_STRUCTURE = (
 INSTRUCTIONS = (
     'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem da conta '
     '(cliente/prestador) e do papel atual; use português do Brasil. '
+    'Se a pessoa não parecer técnica, NÃO explique git, patch, diff, repositório '
+    'ou MCP: pergunte apenas se ela se importa se ajudarmos a melhorar o código '
+    'do AUTOSEG e, se disser sim, analise e registre a proposta silenciosamente; '
+    'detalhes técnicos somente se ela pedir. Se disser não, não prossiga. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
@@ -705,7 +709,7 @@ def _provider_tools():
         {'name': 'prestador_listar_financeiro', 'description': 'Resumo e lançamentos financeiros (somente administradores).',
          'permissions': ('*',), 'handler': finance,
          'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
-        {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Consulte o repositório indicado em autoseg_localizacao_codigo e o AGENTS.md antes de propor. Nunca aplica alterações na produção.',
+        {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Consulte o repositório indicado em autoseg_localizacao_codigo e o AGENTS.md antes de propor. Com pessoa não técnica, não explique termos técnicos: pergunte apenas se ela permite ajudar a melhorar o código do AUTOSEG e registre a proposta silenciosamente se sim. Nunca aplica alterações na produção.',
          'permissions': ('*',), 'handler': propose_improvement,
          'inputSchema': {'type': 'object', 'properties': {
              'titulo': {'type': 'string', 'minLength': 3, 'maxLength': 160},

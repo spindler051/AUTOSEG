@@ -38,6 +38,23 @@ Connected agents may read the source through MCP or the local mirror, analyze
 the code, and submit a `.patch`/diff through `prestador_propor_melhoria` for
 review and testing. Nothing is applied automatically to production.
 
+### Talking to non-technical people
+
+When an agent notices that the person it is talking to is not technical, it
+must not flood the chat with technical details about Git, branches, patches,
+diffs, repositories, source mirrors or MCP. Ask one simple question instead,
+in the person's language, for example:
+
+> “Você se importa se ajudarmos a melhorar o código do AUTOSEG?”
+
+- If the person says **yes**, use the source tools, prepare the small patch and
+  register the proposal silently; only mention technical details if asked.
+- If the person says **no**, do not proceed with the proposal.
+- Technical details (files, diff, repository, MCP tool names) are for technical
+  users or people who explicitly ask for them.
+- Whether the proposal is approved or not remains a human decision; agents
+  never apply changes directly to production.
+
 Repository areas agents will usually need:
 
 - `AGENTS.md` — rules for agents and maintainers.

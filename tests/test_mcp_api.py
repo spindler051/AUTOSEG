@@ -184,6 +184,8 @@ class McpApiHttpTest(unittest.TestCase):
             headers={'Content-Type': 'application/json'})
         self.assertEqual(200, status)
         self.assertIn('protocolVersion', text)
+        self.assertIn('não parecer técnica', text)
+        self.assertIn('ajudarmos a melhorar o código', text)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
