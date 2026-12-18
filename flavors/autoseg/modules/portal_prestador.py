@@ -1047,111 +1047,73 @@ body.ui-app .os-layout.wide .os-rail{display:none}
 @media(max-width:520px){body.ui-app .field-grid{grid-template-columns:1fr}}
 """
 
-SERVICO_EDIT_SCRIPT = r"""
-<script>
-(() => {
-  'use strict';
-  const $ = (s, r = document) => r.querySelector(s);
-  const tabs = Array.from(document.querySelectorAll('#svc-tabs .os-tab'));
-  const panels = tabs.map(t => document.getElementById(t.getAttribute('aria-controls')));
-  const layout = $('#svc-layout'), actions = $('#svc-actions'), form = $('#form-servico');
-  if (!tabs.length || !form) return;
-  const KEY = 'autoseg:svc-aba:' + location.pathname;
-  const slugs = ['servico', 'catalogo', 'valores', 'relatorio', 'opcoes'];
-  let atual = 0;
+SERVICO_EDIT_SCRIPT = '<script src="/static/servico-editor.js?v=1"></script>'
 
-  function ativar(i, foco) {
-    atual = i;
-    panels.forEach((p, k) => {
-      if (!p) return;
-      p.hidden = k !== i;
-      p.setAttribute('aria-hidden', k === i ? 'false' : 'true');
-    });
-    tabs.forEach((t, k) => {
-      t.classList.toggle('active', k === i);
-      t.setAttribute('aria-selected', k === i ? 'true' : 'false');
-      t.tabIndex = k === i ? 0 : -1;
-    });
-    const opcoes = tabs[i] && tabs[i].getAttribute('aria-controls') === 'svc-panel-5';
-    layout.classList.toggle('wide', opcoes);
-    actions.hidden = opcoes;
-    try { sessionStorage.setItem(KEY, String(i)); } catch (_) {}
-    if (foco) tabs[i].focus();
-  }
-  tabs.forEach((t, i) => t.addEventListener('click', () => ativar(i)));
-  $('#svc-tabs').addEventListener('keydown', e => {
-    const i = tabs.indexOf(document.activeElement);
-    if (i < 0) return;
-    let d = null;
-    if (e.key === 'ArrowRight') d = (i + 1) % tabs.length;
-    else if (e.key === 'ArrowLeft') d = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === 'Home') d = 0;
-    else if (e.key === 'End') d = tabs.length - 1;
-    if (d === null) return;
-    e.preventDefault(); ativar(d, true);
-  });
-  let ini = slugs.indexOf(location.hash.slice(1));
-  if (ini < 0) { try { const s = parseInt(sessionStorage.getItem(KEY), 10); if (s >= 0 && s < tabs.length) ini = s; } catch (_) {} }
-  ativar(ini < 0 ? 0 : ini);
 
-  form.addEventListener('invalid', e => {
-    const p = e.target.closest && e.target.closest('.os-panel');
-    const i = panels.indexOf(p);
-    if (i >= 0 && i !== atual) ativar(i);
-  }, true);
 
-  const note = $('#svc-note');
-  const base = note ? note.textContent : '';
-  form.addEventListener('input', () => {
-    if (actions) actions.classList.add('dirty');
-    if (note) note.textContent = 'Alterações não salvas · ' + base.replace(/^.*? · /, '');
-  });
 
-  const val = id => (document.getElementById(id) || {}).value || '';
-  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
-  const brl = v => {
-    const n = Number(String(v).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
-    return isNaN(n) ? 'R$ 0,00' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  };
-  function atualizar() {
-    const nome = val('c_nome').trim() || 'Sem nome';
-    const cat = val('public_category').trim();
-    const fixo = val('c_public_price_mode') === 'fixo';
-    const un = val('c_quantity_unit').trim() || 'un';
-    const qtd = `${val('c_min_quantity') || 1} – ${val('c_max_quantity') || 1} ${un}`;
-    set('tk-nome', nome); set('tk-cat', cat || 'Sem categoria');
-    set('tk-modo', fixo ? 'Preço fixo' : 'Sob orçamento');
-    set('tk-preco', brl(val('c_preco_servico'))); set('tk-qtd', qtd);
-    const pubEl = $('#c_published');
-    const pub = Boolean(pubEl && pubEl.checked);
-    const st = $('#tk-status');
-    if (st) {
-      st.className = 'os-status ' + (pub ? 'status--concluida' : 'status--pendente');
-      st.innerHTML = '<i class="dot"></i>' + (pub ? 'Publicado' : 'Rascunho');
-    }
-    set('pv-nome', nome); set('pv-cat', cat); set('pv-desc', val('c_descricao'));
-    set('pv-preco', fixo ? 'Preço fixo' : 'Sob orçamento'); set('pv-qtd', qtd);
-  }
-  ['c_nome','c_descricao','public_category','c_public_price_mode','c_quantity_unit','c_min_quantity','c_max_quantity','c_preco_servico','c_published','c_public_visit_fee_included']
-    .forEach(id => { const el = document.getElementById(id); if (el) { el.addEventListener('input', atualizar); el.addEventListener('change', atualizar); } });
-  atualizar();
+CSS_CLIENTE_REDESIGN = """
+/* ===== Editar cliente — complementos (apenas tokens --u-*) ===== */
+body.ui-app .cl-ticket .os-ticket-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.ui-app .cl-ticket .os-ticket-actions .btn,body.ui-app .cl-ticket .os-ticket-actions button{gap:8px}
+body.ui-app .os-main>.os-tabs{margin-bottom:24px}
+body.ui-app .os-main>.os-panel{margin:0}
+body.ui-app .os-main>.os-panel[hidden],body.ui-app .os-form-app>.os-panel[hidden]{display:none}
+body.ui-app .col2>div>label,body.ui-app .g12>div>label{margin-top:0}
+body.ui-app .col2.gap-t{margin-top:16px}
+body.ui-app .hint,body.ui-app small.hint{display:block;margin:8px 0 0;color:var(--u-muted);font:400 12px/1.55 var(--u-font)}
+body.ui-app [data-required="true"]>label::after{content:" *";color:var(--u-accent)}
+body.ui-app .fs-block{margin-top:28px;padding-top:24px;border-top:1px solid var(--u-line)}
+body.ui-app .fs-block>h3,body.ui-app .sec-h{margin:0 0 14px}
+body.ui-app .g12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+body.ui-app .g12>div{grid-column:span 12;min-width:0}
+body.ui-app .g12>.s2{grid-column:span 2}body.ui-app .g12>.s3{grid-column:span 3}body.ui-app .g12>.s4{grid-column:span 4}body.ui-app .g12>.s7{grid-column:span 7}
+body.ui-app .col2>div:empty{display:block}
+body.ui-app details.ajuda{margin-top:28px;border:1px solid var(--u-line);border-radius:14px;background:var(--u-card-2);overflow:clip}
+body.ui-app details.ajuda>summary{display:flex;align-items:center;gap:12px;min-height:48px;padding:12px 16px;list-style:none;cursor:pointer;color:var(--u-text);font:500 14px/1.35 var(--u-font)}
+body.ui-app details.ajuda>summary::-webkit-details-marker{display:none}
+body.ui-app details.ajuda>summary::before{content:"";flex:0 0 1em;inline-size:1em;block-size:1em;background:currentColor;rotate:-90deg;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center/contain}
+body.ui-app details.ajuda[open]>summary::before{rotate:0deg}
+body.ui-app details.ajuda>summary:hover{background:var(--u-raised)}
+body.ui-app details.ajuda .og-meta{margin-left:auto;color:var(--u-muted);font:400 12px/1.2 var(--u-mono)}
+body.ui-app details.ajuda[open]>summary{border-bottom:1px solid var(--u-line)}
+body.ui-app .ajuda-body{padding:16px}
+body.ui-app #cl-actions[hidden]{display:none}
+body.ui-app #cl-actions.dirty .actions-note{color:var(--u-warn)}
+body.ui-app #cl-actions.dirty .actions-note::before{content:"● "}
 
-  const foto = $('#foto-publica'), box = $('#pv-photo');
-  if (foto && box) foto.addEventListener('change', () => {
-    const f = foto.files && foto.files[0];
-    if (!f || !f.type.startsWith('image/')) { box.style.backgroundImage = ''; box.classList.remove('has-img'); return; }
-    box.style.backgroundImage = 'url("' + URL.createObjectURL(f) + '")'; box.classList.add('has-img');
-  });
-  const removerFoto = document.querySelector('[name="remover_foto_publica"]');
-  if (removerFoto && box) removerFoto.addEventListener('change', () => {
-    if (removerFoto.checked && !(foto && foto.files && foto.files.length)) {
-      box.style.backgroundImage = ''; box.classList.remove('has-img');
-    }
-  });
-})();
-</script>
+/* avançado */
+body.ui-app .mg-list{display:flex;flex-direction:column;gap:12px}
+body.ui-app .mg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;margin:0;padding:20px;border:1px solid var(--u-line);border-radius:14px;background:var(--u-card-2)}
+body.ui-app .mg-row h3{margin:0 0 4px}
+body.ui-app .mg-row .hint{margin:0}
+body.ui-app .mg-merge{align-items:end}
+body.ui-app .mg-merge h3{margin-bottom:12px}
+body.ui-app .mg-merge label{margin:0 0 6px}
+body.ui-app .mg-merge .hint{margin-top:8px}
+body.ui-app .mg-row:has(button.danger:last-child) { }
+
+/* resumo */
+body.ui-app .cl-sum .sum-nome{margin:0;color:var(--u-text);font:500 16px/1.3 var(--u-font);overflow-wrap:anywhere}
+body.ui-app .cl-sum .sum-sub{margin:2px 0 0;color:var(--u-muted);font-size:12px}
+body.ui-app .cl-sum .sum-sub:empty{display:none}
+body.ui-app .cl-sum dl{margin:16px 0 0;display:flex;flex-direction:column}
+body.ui-app .cl-sum dl>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--u-line)}
+body.ui-app .cl-sum dt{color:var(--u-muted);font:400 12px/1.5 var(--u-mono);flex:0 0 auto}
+body.ui-app .cl-sum dd{margin:0;min-width:0;color:var(--u-text-2);font-size:13px;text-align:right;overflow-wrap:anywhere}
+body.ui-app .cl-sum dd.mono{font-family:var(--u-mono)}
+
+@media(max-width:900px){body.ui-app .g12>.s2,body.ui-app .g12>.s3,body.ui-app .g12>.s4,body.ui-app .g12>.s7{grid-column:span 6}}
+@media(max-width:720px){
+  body.ui-app .cl-ticket .os-ticket-stats{grid-template-columns:1fr 1fr}
+  body.ui-app .mg-row{grid-template-columns:1fr}
+  body.ui-app .mg-row button{width:100%;white-space:normal}
+  body.ui-app details.ajuda .og-meta{display:none}
+}
+@media(max-width:520px){body.ui-app .g12>div{grid-column:span 12!important}}
 """
 
+CLIENTE_EDIT_SCRIPT = '<script src="/static/cliente-editor.js?v=1"></script>'
 
 def layout_app(titulo,corpo,usuario=None,nonce=None,path='/',cliente=False,banco=None,
                page_context=None,navigation=None):
@@ -1171,7 +1133,7 @@ def layout_app(titulo,corpo,usuario=None,nonce=None,path='/',cliente=False,banco
     login=not usuario
     body_class='ui-app'+(' ui-login' if login else '')
     base=base.replace('<body>',f'<body class="{body_class}">',1)
-    base=base.replace('</style>',CSS_APP+CSS_SERVICO_REDESIGN+'</style>',1)
+    base=base.replace('</style>',CSS_APP+CSS_SERVICO_REDESIGN+CSS_CLIENTE_REDESIGN+'</style>',1)
     sidebar=''
     if usuario:
         grupos=_grupos_navegacao(usuario, navigation)
@@ -2421,14 +2383,16 @@ class PortalPrestador:
                 if cid and not x: return self.erro('Cliente não encontrado.',404,s)
                 d=dict(x) if x else {}
                 if cid is None and preenchimento:d.update(preenchimento)
-                erro_html=card('YAML não aplicado',f'<p class="bad">{esc(erro)}</p>') if erro else ''
                 from flavors.autoseg.modules.autoseg_form_contracts import customer_fields
                 from officina.application.live_provider import resolve as live_provider
                 current_actor = live_provider(banco, os_commands._provider_context(banco,s))
                 visible_fields = customer_fields(banco, current_actor, customer_id=cid)
                 can_manage_customer_credentials = current_actor.role == 'admin'
-                fields=[]
-                for field in visible_fields:
+                fields_by_id = {field.id: field for field in visible_fields}
+                def field_box(field_id, extra=''):
+                    field = fields_by_id.get(field_id)
+                    if field is None:
+                        return ''
                     value = d.get(field.id, field.default)
                     if field.id == 'documento':
                         value = cad9.formatar_documento(value)
@@ -2444,48 +2408,208 @@ class PortalPrestador:
                             required=field.required,
                             kind='email' if field.id.endswith('email') else 'text')
                     hint = field.help or field.hint
-                    helper = f'<small class="muted">{esc(hint)}</small>' if hint else ''
-                    fields.append(f'<div data-form-field="{esc(field.id)}" '
-                                  f'data-required="{str(field.required).lower()}">'
-                                  +control+helper+'</div>')
-                corpo=(f'<div class="page-actions">{botao("← Clientes","/clientes","secondary")}'
-                    + (botao("Novo orçamento",f"/orcamento?cliente_id={cid}","secondary") if cid else '')
-                    + f'</div><form method="post" action="/clientes/{cid if cid else "novo"}/salvar">{self.hidden(s)}'
-                    + '<div class="col2">'+''.join(fields)+'</div>'
-                    +(('<details class="ajuda"><summary>Acesso histórico (opcional, não usado no login CPF)</summary><p>Somente administradores podem redefinir a senha legada. A ação será auditada.</p>'
-                        +campos_escuros('Senha do cliente (opcional)','senha_cliente',kind='password')
-                        +campos_escuros('Confirmar senha','confirmar_senha_cliente',kind='password')+'</details>') if can_manage_customer_credentials else '')
-                    +'<button type="submit">Salvar cliente</button></form>')
+                    helper = f'<small class="hint">{esc(hint)}</small>' if hint else ''
+                    classe = f' class="{extra}"' if extra else ''
+                    return (f'<div{classe} data-form-field="{esc(field.id)}" '
+                            f'data-required="{str(field.required).lower()}">'
+                            + control + helper + '</div>')
+                def wrap_col2(*items, gap=False):
+                    content = ''.join(i for i in items if i)
+                    if not content:
+                        return ''
+                    cls = 'col2 gap-t' if gap else 'col2'
+                    return f'<div class="{cls}">' + content + '</div>'
+                # Identificação
+                row_id_1 = wrap_col2(field_box('tipo_pessoa'), field_box('documento'))
+                row_id_2 = wrap_col2(field_box('nome'), field_box('nome_fantasia'), gap=True)
+                row_id_3 = wrap_col2(field_box('status'), gap=True)
+                known = {'tipo_pessoa','documento','nome','nome_fantasia','status','cep','endereco',
+                         'numero','complemento','bairro','cidade','uf','telefone','email',
+                         'sindico_nome','sindico_telefone','sindico_email','administradora',
+                         'administradora_telefone','administradora_email','observacoes'}
+                extras = ''.join(field_box(f.id) for f in visible_fields if f.id not in known)
+                panel1_body = row_id_1 + row_id_2 + row_id_3 + (f'<div class="fs-block">{extras}</div>' if extras else '')
+                # Endereço
+                addr_fields = ''.join(field_box(fid, cls) for fid, cls in (
+                    ('cep','s3'),('endereco','s7'),('numero','s2'),
+                    ('complemento','s3'),('bairro','s4'),('cidade','s3'),('uf','s2')))
+                panel2_body = f'<div class="g12">{addr_fields}</div>' if addr_fields else '<p class="hint">Sem campos de endereço disponíveis.</p>'
+                # Contatos
+                main_contact = wrap_col2(field_box('telefone'), field_box('email'))
+                sind_fields = ''.join(field_box(fid, 's4') for fid in
+                                      ('sindico_nome','sindico_telefone','sindico_email'))
+                adm_fields = ''.join(field_box(fid, 's4') for fid in
+                                     ('administradora','administradora_telefone','administradora_email'))
+                contact_parts = []
+                if main_contact:
+                    contact_parts.append('<h3 class="sec-h">Contato principal</h3>' + main_contact)
+                if sind_fields:
+                    contact_parts.append('<div class="fs-block"><h3>Síndico / responsável</h3>'
+                                         f'<div class="g12">{sind_fields}</div></div>')
+                if adm_fields:
+                    contact_parts.append('<div class="fs-block"><h3>Imobiliária / administradora</h3>'
+                                         f'<div class="g12">{adm_fields}</div></div>')
+                panel3_body = ''.join(contact_parts) or '<p class="hint">Sem campos de contato disponíveis.</p>'
+                # Observações e acesso
+                panel4_body = field_box('observacoes')
+                if can_manage_customer_credentials:
+                    panel4_body += (
+                        '<details class="ajuda fs-gap"><summary>Acesso histórico '
+                        '<span class="og-meta">opcional · não usado no login CPF</span></summary>'
+                        '<div class="ajuda-body">'
+                        '<p class="hint" style="margin:0 0 4px">Somente administradores podem redefinir a senha legada. A ação será auditada.</p>'
+                        '<div class="col2">'
+                        '<div><label for="c_senha_cliente">Senha do cliente (opcional)</label>'
+                        '<input id="c_senha_cliente" type="password" name="senha_cliente" value="" autocomplete="new-password"></div>'
+                        '<div><label for="c_confirmar_senha_cliente">Confirmar senha</label>'
+                        '<input id="c_confirmar_senha_cliente" type="password" name="confirmar_senha_cliente" value="" autocomplete="new-password"></div>'
+                        '</div></div></details>')
+                nome_val = str(d.get('nome') or '')
+                tipo_val = str(d.get('tipo_pessoa') or 'Física')
+                tipo_txt = 'Pessoa jurídica' if tipo_val == 'Jurídica' else 'Pessoa física'
+                status_val = str(d.get('status') or 'Ativo')
+                status_class = {'Ativo':'status--concluida','Inativo':'status--cancelada',
+                                'Prospect':'status--pendente'}.get(status_val, '')
+                doc_val = cad9.formatar_documento(d.get('documento')) if d.get('documento') else '—'
+                tel_val = str(d.get('telefone') or '') or '—'
+                cid_val = '/'.join(v for v in (str(d.get('cidade') or '').strip(), str(d.get('uf') or '').strip()) if v) or '—'
+                svc_path = f'/clientes/{cid}' if cid else '/clientes/novo'
+                # Resumo / rail
+                rua = ', '.join(v for v in (str(d.get('endereco') or '').strip(), str(d.get('numero') or '').strip()) if v)
+                end_val = ' · '.join(v for v in (rua, str(d.get('complemento') or '').strip(),
+                    str(d.get('bairro') or '').strip(),
+                    '/'.join(v for v in (str(d.get('cidade') or '').strip(), str(d.get('uf') or '').strip()) if v),
+                    str(d.get('cep') or '').strip()) if v) or '—'
+                sind_val = ' · '.join(v for v in (str(d.get('sindico_nome') or '').strip(),
+                    str(d.get('sindico_telefone') or '').strip()) if v) or '—'
+                adm_val = ' · '.join(v for v in (str(d.get('administradora') or '').strip(),
+                    str(d.get('administradora_telefone') or '').strip()) if v) or '—'
+                summary = (
+                    '<section class="card cl-sum"><h2>Resumo</h2>'
+                    f'<p class="sum-nome" id="sm-nome">{esc(nome_val or "Sem nome")}</p>'
+                    f'<p class="sum-sub" id="sm-fant">{esc(str(d.get("nome_fantasia") or ""))}</p>'
+                    '<dl>'
+                    f'<div><dt>Tipo</dt><dd id="sm-tipo">{esc(tipo_txt)}</dd></div>'
+                    f'<div><dt>Documento</dt><dd id="sm-doc" class="mono">{esc(doc_val)}</dd></div>'
+                    f'<div><dt>Telefone</dt><dd id="sm-tel" class="mono">{esc(tel_val)}</dd></div>'
+                    f'<div><dt>E-mail</dt><dd id="sm-mail">{esc(str(d.get("email") or "—"))}</dd></div>'
+                    f'<div><dt>Endereço</dt><dd id="sm-end">{esc(end_val)}</dd></div>'
+                    f'<div><dt>Síndico</dt><dd id="sm-sind">{esc(sind_val)}</dd></div>'
+                    f'<div><dt>Administradora</dt><dd id="sm-adm">{esc(adm_val)}</dd></div>'
+                    '</dl></section>')
+                # Importação assistida (novo cliente)
+                importar_rail = ''
                 if not cid:
-                    importar=(f'<form method="post" action="/clientes/yaml" enctype="multipart/form-data" data-no-ajax>{self.hidden(s)}'
-                       '<label for="importar-cliente-yaml">Preencher cadastro com arquivo YAML (até 64 KB)</label>'
-                       '<input type="file" id="importar-cliente-yaml" name="yaml" accept=".yaml,.yml,.txt,text/yaml,text/plain" required>'
-                       '<button type="submit" class="secondary">Pré-visualizar cadastro YAML</button></form>'
-                       '<p class="muted">Use o modelo pronto: <a href="/modelos/cadastro.yaml">Baixar YAML de cliente</a>. '
-                       'O nome do arquivo não importa; o conteúdo precisa ser YAML válido. '
-                       'Se o navegador mostrar ERR_UPLOAD_FILE_CHANGED, selecione o arquivo novamente sem movê-lo ou renomeá-lo.</p>')
-                    corpo=card('Importação assistida — apenas prestador',importar)+erro_html+corpo
-                    if preenchimento:
-                        corpo='<p class="notice">Dados importados para revisão. Confira nome, documento, vínculos e endereço antes de salvar.</p>'+corpo
+                    importar_rail = (
+                        '<section class="card"><h2>Importação assistida — apenas prestador</h2>'
+                        '<form method="post" action="/clientes/yaml" enctype="multipart/form-data" data-no-ajax>'
+                        + self.hidden(s) +
+                        '<label for="importar-cliente-yaml">Preencher cadastro com arquivo YAML (até 64 KB)</label>'
+                        '<input type="file" id="importar-cliente-yaml" name="yaml" accept=".yaml,.yml,.txt,text/yaml,text/plain" required>'
+                        '<button type="submit" class="secondary">Pré-visualizar cadastro YAML</button></form>'
+                        '<p class="hint">Use o modelo pronto: <a href="/modelos/cadastro.yaml">Baixar YAML de cliente</a>. '
+                        'O nome do arquivo não importa; o conteúdo precisa ser YAML válido. '
+                        'Se o navegador mostrar ERR_UPLOAD_FILE_CHANGED, selecione o arquivo novamente sem movê-lo ou renomeá-lo.</p></section>')
+                # Ações administrativas (Avançado)
+                avancado_html = ''
                 if cid:
+                    actions_list = []
                     if s.get('admin'):
-                        corpo+=f'<form method="post" action="/clientes/{cid}/desativar">{self.hidden(s)}<button class="secondary">Desativar (preservar histórico)</button></form>'
-                        corpo+=f'<form method="post" action="/clientes/{cid}/excluir" data-confirm="Confirma a exclusão deste cliente sem ordens de serviço?">{self.hidden(s)}<button class="danger" type="submit">Excluir cliente sem OS vinculadas</button></form>'
-                    if s.get('admin'):
+                        actions_list.append(
+                            f'<form method="post" action="/clientes/{cid}/desativar" class="mg-row">'
+                            + self.hidden(s) +
+                            '<div><h3>Desativar cliente</h3><p class="hint">Some das listas e buscas, mas ordens de serviço e financeiro continuam preservados.</p></div>'
+                            '<button class="secondary">Desativar (preservar histórico)</button></form>')
                         with ext.db(banco) as c:
-                            outros=c.execute(
+                            outros = c.execute(
                                 "SELECT id,nome FROM clientes WHERE id<>? AND status!='Inativo' "
-                                "ORDER BY nome",(cid,)).fetchall()
+                                "ORDER BY nome", (cid,)).fetchall()
                         if outros:
-                            corpo+=card('Mesclar cliente duplicado',
-                                f'<form method="post" action="/clientes/{cid}/mesclar" '
+                            opcoes_outros = ''.join(
+                                f'<option value="{int(y["id"])}">{esc(y["nome"])}</option>'
+                                for y in outros)
+                            actions_list.append(
+                                f'<form method="post" action="/clientes/{cid}/mesclar" class="mg-row mg-merge" '
                                 'data-confirm="Mesclar este cliente no destino? A origem ficará inativa.">'
-                                +self.hidden(s)
-                                +select('Mesclar este cliente em','destino_id',
-                                        [(str(x['id']),x['nome']) for x in outros],'')
-                                +'<p class="muted">As OS e o financeiro da origem passam para o destino; '
-                                'a origem fica inativa e o histórico é preservado.</p>'
-                                +'<button class="danger" type="submit">Mesclar clientes</button></form>')
+                                + self.hidden(s) +
+                                '<div><h3>Mesclar cliente duplicado</h3>'
+                                '<label for="c_destino_id">Mesclar este cliente em</label>'
+                                '<select id="c_destino_id" name="destino_id" required>'
+                                '<option value="" selected disabled>Selecione o cliente de destino…</option>'
+                                + opcoes_outros + '</select>'
+                                '<p class="hint">As OS e o financeiro da origem passam para o destino; '
+                                'a origem fica inativa e o histórico é preservado.</p></div>'
+                                '<button class="danger" type="submit">Mesclar clientes</button></form>')
+                        actions_list.append(
+                            f'<form method="post" action="/clientes/{cid}/excluir" class="mg-row" '
+                            'data-confirm="Confirma a exclusão deste cliente sem ordens de serviço?">'
+                            + self.hidden(s) +
+                            '<div><h3>Excluir cliente</h3><p class="hint">Só é possível quando não há ordens de serviço vinculadas. Esta ação não pode ser desfeita.</p></div>'
+                            '<button class="danger" type="submit">Excluir cliente sem OS vinculadas</button></form>')
+                    if actions_list:
+                        avancado_html = '<div class="mg-list">' + ''.join(actions_list) + '</div>'
+                    else:
+                        avancado_html = '<p class="hint">Nenhuma ação administrativa disponível para este cliente.</p>'
+                # Montagem das abas
+                tabs_specs = [
+                    ('1','Identificação','cl-panel-1','<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
+                    ('2','Endereço','cl-panel-2','<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>'),
+                    ('3','Contatos','cl-panel-3','<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'),
+                    ('4','Observações','cl-panel-4','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'),
+                ]
+                if cid:
+                    tabs_specs.append(('5','Avançado','cl-panel-5','<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>'))
+                tabs_html = '<div class="os-tabs" id="cl-tabs" role="tablist" aria-label="Seções do cliente">'
+                for i, (num, label, control, svg) in enumerate(tabs_specs):
+                    active = ' active' if i == 0 else ''
+                    selected = 'true' if i == 0 else 'false'
+                    tabindex = '0' if i == 0 else '-1'
+                    tabs_html += (
+                        f'<button type="button" class="os-tab{active}" id="cl-tab-{num}" role="tab" '
+                        f'aria-controls="{control}" aria-selected="{selected}" tabindex="{tabindex}">'
+                        f'<span class="tab-icon"><svg viewBox="0 0 24 24" aria-hidden="true">{svg}</svg></span>'
+                        f'<span>{esc(label)}</span></button>')
+                tabs_html += '</div>'
+                panel5 = ''
+                if cid:
+                    panel5 = (f'<section id="cl-panel-5" class="os-panel" role="tabpanel" '
+                              f'aria-labelledby="cl-tab-5" hidden aria-hidden="true">{avancado_html}</section>')
+                form_html = (
+                    f'<form method="post" action="/clientes/{cid if cid else "novo"}/salvar" id="form-cliente" class="os-form-app">'
+                    + self.hidden(s) +
+                    f'<fieldset id="cl-panel-1" class="os-panel" role="tabpanel" aria-labelledby="cl-tab-1"><legend>Identificação</legend>{panel1_body}</fieldset>'
+                    f'<fieldset id="cl-panel-2" class="os-panel" role="tabpanel" aria-labelledby="cl-tab-2" hidden aria-hidden="true"><legend>Endereço</legend>{panel2_body}</fieldset>'
+                    f'<fieldset id="cl-panel-3" class="os-panel" role="tabpanel" aria-labelledby="cl-tab-3" hidden aria-hidden="true"><legend>Contatos</legend>{panel3_body}</fieldset>'
+                    f'<fieldset id="cl-panel-4" class="os-panel" role="tabpanel" aria-labelledby="cl-tab-4" hidden aria-hidden="true"><legend>Observações e acesso</legend>{panel4_body}</fieldset>'
+                    '<div class="actions" id="cl-actions">'
+                    f'<div class="actions-note" id="cl-note">Cliente {"#"+str(cid) if cid else "novo"} · {esc(nome_val or "Sem nome")}</div>'
+                    '<div class="actions-buttons"><a class="btn secondary" href="/clientes">Cancelar</a>'
+                    '<button type="submit">Salvar cliente</button></div></div></form>')
+                ticket_actions = ('<a class="btn secondary" href="/clientes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Clientes</a>')
+                if cid:
+                    ticket_actions += f'<a class="btn secondary" href="/orcamento?cliente_id={cid}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Novo orçamento</a>'
+                ticket_actions += ('<button type="submit" form="form-cliente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>Salvar cliente</button>')
+                ticket = (
+                    '<section class="os-ticket cl-ticket">'
+                    '<div class="os-ticket-stub"><p class="os-kicker">Ficha do cliente</p>'
+                    f'<h2>{"#"+str(cid) if cid else "#Novo"}</h2>'
+                    f'<span class="os-status {status_class}" id="tk-status"><i class="dot"></i>{esc(status_val)}</span></div>'
+                    '<div class="os-ticket-body">'
+                    f'<p class="os-ticket-client" id="tk-nome">{esc(nome_val or "Sem nome")}</p>'
+                    f'<p class="os-ticket-meta"><span id="tk-tipo">{esc(tipo_txt)}</span> · {esc(svc_path)}</p>'
+                    '<div class="os-ticket-stats">'
+                    f'<div><span>Documento</span><strong id="tk-doc">{esc(doc_val)}</strong></div>'
+                    f'<div><span>Telefone</span><strong id="tk-tel">{esc(tel_val)}</strong></div>'
+                    f'<div><span>Cidade</span><strong id="tk-cid">{esc(cid_val)}</strong></div>'
+                    '</div></div>'
+                    f'<div class="os-ticket-actions">{ticket_actions}</div></section>')
+                erro_html = f'<section class="card"><p class="bad">{esc(erro)}</p></section>' if erro else ''
+                review_notice = ''
+                if not cid and preenchimento:
+                    review_notice = ('<p class="notice">Dados importados para revisão. Confira nome, '
+                                     'documento, vínculos e endereço antes de salvar.</p>')
+                rail = f'<aside class="os-rail">{summary}{importar_rail}</aside>'
+                layout_html = (f'<div class="os-layout"><div class="os-main">{tabs_html}{form_html}{panel5}</div>{rail}</div>')
                 conta_semi = public_accounts.by_client(banco, cid) if cid else None
                 upgrade_card = ''
                 if conta_semi and conta_semi['status'] == 'semi':
@@ -2530,9 +2654,6 @@ class PortalPrestador:
                                                  +esc(loc.get('contact_phone') or '')+'</p>')
                             checked = ' checked' if loc.get('is_condominium') else ''
                             selected_type = str(loc.get('location_type') or 'Condomínio')
-                            options = ''.join(
-                                f'<option value="{esc(opt)}"{" selected" if opt == selected_type else ""}>{esc(opt)}</option>'
-                                for opt in ('Condomínio','Empresa'))
                             edit_form = (
                                 f'<details style="margin-top:10px"><summary>Editar endereço / condomínio</summary>'
                                 f'<form method="post" action="/clientes/{cid}/enderecos/{int(loc["id"])}" style="margin-top:12px">'
@@ -2567,14 +2688,8 @@ class PortalPrestador:
                                 + (f'<p class="muted">{esc(detail)}</p>' if detail else '')
                                 + ''.join(extra) + edit_form + '</div>')
                         addresses_card = card('Endereços e condomínios', ''.join(blocks))
-                return self.pagina('Novo cliente' if cid is None else 'Editar cliente',
-                    card('Dados cadastrais',corpo)+upgrade_card+addresses_card,s)
-
-
-
-
-
-
+                corpo = ticket + erro_html + review_notice + layout_html + upgrade_card + addresses_card + CLIENTE_EDIT_SCRIPT
+                return self.pagina('Novo cliente' if cid is None else 'Editar cliente', corpo, s)
             def _os_duplicada_recente(self, cliente_id):
                 """OS do mesmo cliente criada nos últimos 2 minutos."""
                 limite=(datetime.now()-timedelta(minutes=2)).strftime('%Y-%m-%d %H:%M:%S')
@@ -4449,6 +4564,16 @@ class PortalPrestador:
                     if not asset.is_file():
                         return self.erro('Recurso não encontrado.',404)
                     return self.send_bytes(asset.read_bytes(),'application/javascript; charset=utf-8')
+                if path == '/static/servico-editor.js':
+                    asset=Path(__file__).resolve().parent.parent/'web'/'servico-editor.js'
+                    if not asset.is_file():
+                        return self.erro('Recurso não encontrado.',404)
+                    return self.send_bytes(asset.read_bytes(),'application/javascript; charset=utf-8')
+                if path == '/static/cliente-editor.js':
+                    asset=Path(__file__).resolve().parent.parent/'web'/'cliente-editor.js'
+                    if not asset.is_file():
+                        return self.erro('Recurso não encontrado.',404)
+                    return self.send_bytes(asset.read_bytes(),'application/javascript; charset=utf-8')
                 if path == '/api/health':
                     return self.send_bytes(b'{"ok":true,"site":"officina"}',
                                            'application/json; charset=utf-8')
@@ -4571,7 +4696,7 @@ class PortalPrestador:
                                     '/favicon-32x32.png','/apple-touch-icon.png',
                                     '/icon-192.png','/icon-512.png',
                                     '/icon-maskable-512.png','/manifest.webmanifest',
-                                    '/static/portal.js','/static/theme-init.js','/login'):
+                                    '/static/portal.js','/static/theme-init.js','/static/servico-editor.js','/static/cliente-editor.js','/login'):
                         return self.erro('Acesso não autorizado.',403)
                 if path.startswith('/os/'):
                     try:
@@ -4613,6 +4738,10 @@ class PortalPrestador:
                         return self.send_bytes((Path(__file__).resolve().parent.parent/'web'/'portal.js').read_bytes(),'application/javascript; charset=utf-8')
                     if path=='/static/theme-init.js':
                         return self.send_bytes((Path(__file__).resolve().parent.parent/'web'/'theme-init.js').read_bytes(),'application/javascript; charset=utf-8')
+                    if path=='/static/servico-editor.js':
+                        return self.send_bytes((Path(__file__).resolve().parent.parent/'web'/'servico-editor.js').read_bytes(),'application/javascript; charset=utf-8')
+                    if path=='/static/cliente-editor.js':
+                        return self.send_bytes((Path(__file__).resolve().parent.parent/'web'/'cliente-editor.js').read_bytes(),'application/javascript; charset=utf-8')
                     if path in ('/logo.png','/icone.png','/favicon.ico',
                                 '/favicon-32x32.png','/apple-touch-icon.png',
                                 '/icon-192.png','/icon-512.png',

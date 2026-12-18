@@ -1939,6 +1939,48 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         self.assertEqual((item['price_mode_snapshot'], item['unit_price_cents'],
                           item['total_cents']), ('orcamento', None, None))
 
+    def test_client_editor_uses_ticket_tabs_summary_and_external_script(self):
+        status, _headers, body = self.request(
+            '/clientes/novo', token=self.provider_token)
+        self.assertEqual(200, status)
+        for marker in ('class="os-ticket cl-ticket"', 'id="cl-tabs"',
+                       'id="cl-panel-1"', 'id="cl-panel-4"',
+                       'class="card cl-sum"', 'id="sm-nome"',
+                       'Importação assistida', '/static/cliente-editor.js',
+                       'name="tipo_pessoa"', 'name="nome"', 'name="endereco"'):
+            self.assertIn(marker, body)
+        self.assertNotIn('id="cl-panel-5"', body)
+        status, _headers, script = self.request('/static/cliente-editor.js')
+        self.assertEqual(200, status)
+        self.assertIn('autoseg:cl-aba:', script)
+        self.assertIn("querySelectorAll('#cl-tabs .os-tab')", script)
+        with ext.db(self.database) as connection:
+            cols = {r['name'] for r in connection.execute('PRAGMA table_info(clientes)')}
+            row = {k: v for k, v in {
+                'nome': 'Cliente Redesign', 'tipo_pessoa': 'Física',
+                'status': 'Ativo', 'documento': '', 'telefone': '51999999999',
+                'cidade': 'Porto Alegre', 'uf': 'RS', 'endereco': 'Rua A',
+                'numero': '10', 'bairro': 'Centro', 'cep': '90000-000',
+                'criado_em': '2026-01-01', 'atualizado_em': '2026-01-01',
+            }.items() if k in cols}
+            cid = connection.execute(
+                'INSERT INTO clientes(' + ','.join(row) + ') VALUES(' +
+                ','.join('?' * len(row)) + ')', tuple(row.values())).lastrowid
+            other = dict(row, nome='Destino Redesign')
+            connection.execute(
+                'INSERT INTO clientes(' + ','.join(other) + ') VALUES(' +
+                ','.join('?' * len(other)) + ')', tuple(other.values()))
+        status, _headers, edit = self.request(
+            f'/clientes/{cid}', token=self.provider_token)
+        self.assertEqual(200, status)
+        self.assertIn('class="os-ticket cl-ticket"', edit)
+        self.assertIn('id="cl-panel-5"', edit)
+        self.assertIn('Mesclar cliente duplicado', edit)
+        self.assertIn('Desativar cliente', edit)
+        self.assertIn('Excluir cliente', edit)
+        self.assertIn(f'/clientes/{cid}/desativar', edit)
+        self.assertIn(f'/clientes/{cid}/mesclar', edit)
+
     def test_service_editor_uses_tabbed_ticket_redesign_and_keeps_new_fields(self):
         with ext.db(self.database) as connection:
             option = connection.execute(
@@ -1955,12 +1997,16 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
         for marker in ('class="os-ticket svc-ticket"', 'id="svc-tabs"',
                        'id="svc-panel-1"', 'id="svc-panel-5"', 'id="svc-layout"',
                        'Prévia na loja', 'id="pv-photo"', 'Pré-visualizar YAML',
-                       'Arquivar serviço', 'autoseg:svc-aba:',
+                       'Arquivar serviço', '/static/servico-editor.js',
                        'Opções e variantes no site', 'name="foto_opcao"',
                        'name="remover_foto_opcao"', 'class="opcao-media"',
                        'id="c_public_visit_fee_included"',
                        'name="public_visit_fee_included"'):
             self.assertIn(marker, form)
+        status, headers, script = self.request('/static/servico-editor.js')
+        self.assertEqual(200, status)
+        self.assertIn('autoseg:svc-aba:', script)
+        self.assertIn("querySelectorAll('#svc-tabs .os-tab')", script)
         status, _headers, new_form = self.request(
             '/servicos/novo', token=self.provider_token)
         self.assertEqual(200, status)
