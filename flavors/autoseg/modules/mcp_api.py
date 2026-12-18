@@ -878,7 +878,13 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
     if method == 'tools/list':
         tools = []
         if info is None:
-            defs = _client_tools() + _provider_tools()
+            seen = set()
+            defs = []
+            for tool in _client_tools() + _provider_tools():
+                if tool['name'] in seen:
+                    continue
+                seen.add(tool['name'])
+                defs.append(tool)
         else:
             defs = [t for t in _tool_defs(info) if _allowed(info, t.get('permissions'))]
         for t in defs:

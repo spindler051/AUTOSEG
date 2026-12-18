@@ -189,7 +189,9 @@ class McpApiHttpTest(unittest.TestCase):
             data={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
             headers={'Content-Type': 'application/json'})
         self.assertEqual(200, status)
-        names = {item['name'] for item in json.loads(text)['result']['tools']}
+        raw_tools = json.loads(text)['result']['tools']
+        names = {item['name'] for item in raw_tools}
+        self.assertEqual(len(names), len(raw_tools))
         self.assertIn('cliente_meus_dados', names)
         self.assertIn('prestador_resumo', names)
         self.assertIn('autoseg_localizacao_codigo', names)
