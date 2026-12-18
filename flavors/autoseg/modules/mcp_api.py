@@ -775,6 +775,81 @@ def _provider_tools():
         dados = {k: v for k, v in args.items() if k != 'cliente_id' and v is not None}
         return _jsonable(svc(b, info).salvar_cliente(cid, dados, principal=info['principal']))
 
+    def _resolve_assign_os_id(b, args):
+        raw_id = args.get('os_id')
+        numero = str(args.get('numero_os') or '').strip()
+        oid = None
+        if raw_id not in (None, ''):
+            try:
+                oid = int(raw_id)
+            except (TypeError, ValueError):
+                raise ValueError('os_id inválido.') from None
+            if oid <= 0:
+                raise ValueError('Informe numero_os (preferido) ou os_id de uma OS.')
+        if numero:
+            with ext.db(b) as c:
+                row = c.execute(
+                    'SELECT id FROM ordens_servico WHERE numero_os=?',
+                    (numero,)).fetchone()
+            if row is None:
+                raise ValueError('OS não encontrada para o numero_os informado.')
+            found = int(row['id'])
+            if oid is not None and found != oid:
+                raise ValueError('numero_os e os_id não correspondem à mesma OS.')
+            oid = found
+        if not oid:
+            raise ValueError('Informe numero_os (preferido) ou os_id de uma OS.')
+        return oid
+
+    def _resolve_assign_prestador(b, args):
+        raw_id = args.get('prestador_id')
+        email = str(args.get('prestador_email') or '').strip().casefold()
+        pid = None
+        if raw_id not in (None, ''):
+            try:
+                pid = int(raw_id)
+            except (TypeError, ValueError):
+                raise ValueError('prestador_id inválido.') from None
+        with ext.db(b) as c:
+            if email:
+                row = c.execute(
+                    "SELECT id FROM prestadores WHERE lower(trim(email))=? "
+                    "AND COALESCE(excluido,0)=0",
+                    (email,)).fetchone()
+                if row is None:
+                    raise ValueError('Prestador não encontrado.')
+                found = int(row['id'])
+                if pid is not None and found != pid:
+                    raise ValueError(
+                        'prestador_id e prestador_email não correspondem.')
+                pid = found
+            if pid is None or pid <= 0:
+                raise ValueError(
+                    'Informe prestador_email (preferido) ou prestador_id '
+                    'de um prestador ativo.')
+            row = c.execute(
+                "SELECT nome,email,ativo,COALESCE(excluido,0) AS excluido "
+                "FROM prestadores WHERE id=?", (pid,)).fetchone()
+            if row is None or row['excluido']:
+                raise ValueError('Prestador não encontrado.')
+            if not row['ativo']:
+                raise ValueError('Prestador inativo não pode receber OS.')
+            return pid, str(row['nome'] or ''), str(row['email'] or '')
+
+    def assign_os(b, info, args):
+        oid = _resolve_assign_os_id(b, args)
+        pid, nome, email = _resolve_assign_prestador(b, args)
+        changed = svc(b, info).atribuir_os(oid, pid, principal=info['principal'])
+        with ext.db(b) as c:
+            row = c.execute(
+                'SELECT numero_os FROM ordens_servico WHERE id=?',
+                (oid,)).fetchone()
+        return {
+            'numero_os': str(row['numero_os']) if row and row['numero_os'] else '',
+            'atribuida': bool(changed),
+            'responsavel': {'nome': nome, 'email': email},
+        }
+
     def create_os(b, info, args):
         from officina.application.contracts import OSInput
         valor = float(args.get('valor_mao_obra') or 0)
@@ -1085,6 +1160,14 @@ def _provider_tools():
              'urgencia': {'type': 'string', 'enum': ['Baixa', 'Normal', 'Alta'], 'default': 'Normal'},
              'tecnico': {'type': 'string'}, 'observacoes': {'type': 'string'}},
              'required': ['cliente_id', 'descricao']}},
+        {'name': 'prestador_atribuir_os',
+         'description': 'Atribui ou transfere uma OS ativa para outro prestador ativo; somente administradores. Prefira numero_os e prestador_email (também aceita os_id e prestador_id). Não altera o campo tecnico.',
+         'permissions': ('*',), 'handler': assign_os,
+         'inputSchema': {'type': 'object', 'properties': {
+             'numero_os': {'type': 'string', 'description': 'Número público da OS, ex.: 261216003.'},
+             'os_id': {'type': 'integer', 'description': 'Alternativa legada ao numero_os.'},
+             'prestador_email': {'type': 'string', 'description': 'E-mail cadastrado do prestador responsável.'},
+             'prestador_id': {'type': 'integer', 'description': 'Alternativa legada ao prestador_email.'}}}},
         {'name': 'prestador_acao_os', 'description': 'Executa uma ação permitida em uma OS: iniciar, assumir, em_rota, arquivar ou reabrir.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': action_os,
          'inputSchema': {'type': 'object', 'properties': {

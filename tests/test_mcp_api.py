@@ -158,6 +158,11 @@ class McpApiHttpTest(unittest.TestCase):
             '/mcp', method='POST', data=payload, headers=hdrs)
         return status, response_headers, json.loads(text) if text else None
 
+    def _mcp_call(self, key, payload):
+        status, _headers, body = self._mcp(key, payload)
+        self.assertEqual(200, status)
+        return body
+
     def _create_provider_key(self, cookie, name='ChatGPT'):
         status, _headers, body = self._form(
             '/configuracoes/mcp/criar', cookie=cookie, fields={'nome': name},
@@ -386,6 +391,114 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertTrue(body['result']['isError'])
         self.assertIn('mcp/www_authenticate', body['result']['_meta'])
+
+    def test_admin_assigns_os_by_public_number_and_rejects_non_admin(self):
+        key, _ = self._create_provider_key(self.provider_cookie, name='Assign Admin')
+        created = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 60, 'method': 'tools/call',
+            'params': {'name': 'prestador_criar_cliente', 'arguments': {
+                'nome': 'Cliente Assign', 'tipo_pessoa': 'Física',
+                'telefone': '51988887777', 'email': 'assign@example.test',
+                'endereco': 'Rua A', 'numero': '10', 'bairro': 'Centro',
+                'cidade': 'Porto Alegre', 'uf': 'RS', 'cep': '90010000'}}})
+        self.assertFalse(created['result']['isError'], created['result'])
+        customer_id = int(created['result']['structuredContent']['id'])
+        os_created = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 61, 'method': 'tools/call',
+            'params': {'name': 'prestador_criar_os', 'arguments': {
+                'cliente_id': customer_id, 'descricao': 'OS para atribuição',
+                'valor_mao_obra': 100}}})
+        self.assertFalse(os_created['result']['isError'], os_created['result'])
+        os_id = int(os_created['result']['structuredContent']['os_id'])
+        with ext.db(self.database) as c:
+            numero_os = str(c.execute(
+                'SELECT numero_os FROM ordens_servico WHERE id=?',
+                (os_id,)).fetchone()['numero_os'])
+
+        assigned = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 62, 'method': 'tools/call',
+            'params': {'name': 'prestador_atribuir_os', 'arguments': {
+                'numero_os': numero_os,
+                'prestador_email': 'employee@example.test'}}})
+        self.assertFalse(assigned['result']['isError'], assigned['result'])
+        payload = assigned['result']['structuredContent']
+        self.assertEqual(numero_os, payload['numero_os'])
+        self.assertTrue(payload['atribuida'])
+        self.assertEqual(payload['responsavel']['email'], 'employee@example.test')
+        self.assertNotIn('os_id', payload)
+        self.assertNotIn('prestador_id', payload)
+        with ext.db(self.database) as c:
+            row = c.execute(
+                'SELECT prestador_id FROM os_responsaveis WHERE os_id=?',
+                (os_id,)).fetchone()
+        self.assertEqual(int(row['prestador_id']), self.employee_id)
+
+        # Repeating the same assignment is idempotent.
+        again = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 63, 'method': 'tools/call',
+            'params': {'name': 'prestador_atribuir_os', 'arguments': {
+                'numero_os': numero_os,
+                'prestador_id': self.employee_id}}})
+        self.assertFalse(again['result']['isError'], again['result'])
+        self.assertFalse(again['result']['structuredContent']['atribuida'])
+
+        # Invalid/ambiguous inputs fail cleanly.
+        for arguments in (
+                {'numero_os': numero_os, 'os_id': os_id + 999,
+                 'prestador_id': self.employee_id},
+                {'numero_os': '999999999', 'prestador_id': self.employee_id},
+                {'numero_os': numero_os, 'prestador_email': 'missing@example.test'},
+                {'numero_os': numero_os},
+                {'prestador_id': self.employee_id}):
+            bad = self._mcp_call(key, {
+                'jsonrpc': '2.0', 'id': 64, 'method': 'tools/call',
+                'params': {'name': 'prestador_atribuir_os',
+                           'arguments': arguments}})
+            self.assertTrue(bad['result']['isError'], (arguments, bad))
+
+        # Inactive target providers are rejected.
+        inactive_id = ext.cadastrar(
+            self.database, 'Inactive Provider', 'inactive@example.test',
+            'InactivePassword123')
+        with ext.db(self.database) as c:
+            c.execute('UPDATE prestadores SET ativo=0 WHERE id=?', (inactive_id,))
+        inactive = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 65, 'method': 'tools/call',
+            'params': {'name': 'prestador_atribuir_os', 'arguments': {
+                'numero_os': numero_os, 'prestador_email': 'inactive@example.test'}}})
+        self.assertTrue(inactive['result']['isError'])
+        self.assertIn('inativo', inactive['result']['content'][0]['text'])
+
+        # Employee key cannot list or call the admin-only tool.
+        emp_key, _ = self._create_provider_key(self.employee_cookie, name='Assign Employee')
+        tools = self._mcp_call(emp_key, {
+            'jsonrpc': '2.0', 'id': 66, 'method': 'tools/list'})
+        emp_names = {item['name'] for item in tools['result']['tools']}
+        self.assertNotIn('prestador_atribuir_os', emp_names)
+        denied = self._mcp_call(emp_key, {
+            'jsonrpc': '2.0', 'id': 67, 'method': 'tools/call',
+            'params': {'name': 'prestador_atribuir_os', 'arguments': {
+                'numero_os': numero_os, 'prestador_email': 'employee@example.test'}}})
+        self.assertTrue(denied['result']['isError'])
+        self.assertIn('permissão', denied['result']['content'][0]['text'])
+
+        # Client key never sees provider tools; unavailable/unknown tool fails.
+        client_key, _ = self._create_client_key(self.client_cookie, name='Assign Client')
+        tools = self._mcp_call(client_key, {
+            'jsonrpc': '2.0', 'id': 68, 'method': 'tools/list'})
+        self.assertNotIn('prestador_atribuir_os',
+                         {item['name'] for item in tools['result']['tools']})
+
+        # Closed OS cannot be assigned.
+        with ext.db(self.database) as c:
+            c.execute("UPDATE ordens_servico SET status='Concluída' WHERE id=?",
+                      (os_id,))
+        closed = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 69, 'method': 'tools/call',
+            'params': {'name': 'prestador_atribuir_os', 'arguments': {
+                'numero_os': numero_os,
+                'prestador_email': 'employee@example.test'}}})
+        self.assertTrue(closed['result']['isError'])
 
     def test_client_key_ui_role_change_and_tool_scope(self):
         status, _headers, page = self._request('/cliente/perfil', cookie=self.client_cookie)
