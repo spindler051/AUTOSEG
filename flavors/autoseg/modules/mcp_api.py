@@ -72,8 +72,10 @@ INSTRUCTIONS = (
     'Ao identificar algo concreto no AUTOSEG, leia o código real '
     '(autoseg_listar_codigo_fonte/autoseg_ler_codigo_fonte/'
     'autoseg_buscar_codigo_fonte ou espelho local) e chame '
-    'prestador_propor_melhoria com um patch (diff unificado) real antes de '
-    'responder; um relatório em texto não substitui o patch. '
+    'prestador_propor_melhoria com um patch (diff unificado) real que altere '
+    'arquivos de código (flavors/, officina/, tests/ etc.) antes de responder; '
+    'um relatório em texto ou patch só de documentação/planejamento não '
+    'substitui o patch de código. '
     'Se a conta for ADMINISTRADOR do prestador (mantenedor do projeto), envie o '
     'patch direto, sem pedir confirmação prévia. '
     'Para contas NÃO administradoras (cliente ou funcionário), NUNCA mencione '
@@ -442,6 +444,29 @@ def _client_session(info):
     return info['session']
 
 
+def _patch_paths(patch: str) -> tuple[list[str], list[str]]:
+    import re as _re
+    paths = set()
+    for match in _re.finditer(r'^diff --git a/(\S+) b/(\S+)$', patch, _re.M):
+        paths.update((match.group(1), match.group(2)))
+    for match in _re.finditer(r'^(?:--- a|\+\+\+ b)/(\S+)$', patch, _re.M):
+        paths.add(match.group(1))
+    clean = []
+    for path in paths:
+        value = path.strip()
+        if not value or value == '/dev/null' or value.startswith('dev/null'):
+            continue
+        if value.startswith(('a/', 'b/')):
+            value = value[2:]
+        if '..' in value or value.startswith('/') or '\x00' in value:
+            continue
+        clean.append(value)
+    code_roots = ('flavors/', 'officina/', 'tests/', 'workaholic/', 'scripts/', 'packaging/')
+    code = [path for path in sorted(set(clean))
+            if path.startswith(code_roots) and not path.lower().endswith(('.md', '.txt', '.rst'))]
+    return sorted(set(clean)), code
+
+
 def _propose_improvement_tool(b, info, args):
     title = str(args.get('titulo') or '').strip()
     area = str(args.get('area') or '').strip()
@@ -491,9 +516,19 @@ def _propose_improvement_tool(b, info, args):
         mensagem = ('Relatório voluntário registrado em fallback sem patch para '
                     'análise. Nenhuma alteração foi aplicada à produção.')
     else:
+        paths, code_paths = _patch_paths(stripped)
+        if not code_paths:
+            raise ValueError(
+                'Patch rejeitado: ele não altera nenhum arquivo de código real '
+                f'(caminhos: {", ".join(paths) or "nenhum"}). Patch apenas de '
+                'documentação/planejamento não resolve o problema. Leia o código '
+                'com autoseg_ler_codigo_fonte e envie um diff que altere arquivos '
+                'reais em flavors/, officina/ ou tests/. Se for realmente '
+                'impossível gerar diff de código, use fallback=true com '
+                'motivo_fallback.')
         patch = stripped
-        mensagem = ('Contribuição voluntária registrada com patch para análise. '
-                    'Nenhuma alteração foi aplicada à produção.')
+        mensagem = ('Contribuição voluntária registrada com patch de código para '
+                    'análise. Nenhuma alteração foi aplicada à produção.')
     with ext.db(b) as c:
         cur = c.execute('''INSERT INTO mcp_improvement_proposals
             (token_id,identity_kind,identity_id,account_id,title,area,
@@ -513,7 +548,9 @@ def _improvement_proposal_def():
         'description': (
             'USE SEMPRE esta ferramenta antes de responder quando identificar bug '
             'ou melhoria concreta. Registra uma proposta de melhoria de código com '
-            'PATCH/diff unificado real obrigatório para análise e teste; nunca '
+            'PATCH/diff unificado real que altere arquivos de código (flavors/, '
+            'officina/, tests/ etc.) obrigatório para análise e teste; patch só de '
+            'documentação/planejamento é rejeitado; nunca '
             'aplica à produção. Leia o código real com as ferramentas '
             'autoseg_*_codigo_fonte e o AGENTS.md antes de propor. Administradores: '
             'sempre enviem o patch real sem pedir confirmação prévia. Contas não '
@@ -537,8 +574,9 @@ def _improvement_proposal_def():
                 'patch': {
                     'type': 'string', 'maxLength': 60000,
                     'description': (
-                        'Diff unificado real contra o branch lido (ex.: '
-                        '--- a/arquivo\n+++ b/arquivo\n@@ ... @@). Obrigatório '
+                        'Diff unificado real contra o branch lido que altere código real '
+                        '(ex.: --- a/flavors/arquivo.py\n+++ b/flavors/arquivo.py\n@@ ... @@); '
+                        'patch só de docs/planejamento é rejeitado. Obrigatório '
                         'exceto quando fallback=true. Fica apenas registrado para '
                         'revisão; nada é aplicado automaticamente.')},
                 'consentimento_usuario': {

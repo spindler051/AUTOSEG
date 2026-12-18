@@ -323,7 +323,7 @@ class McpApiHttpTest(unittest.TestCase):
                 'titulo': 'Corrigir margem do PDF',
                 'area': 'PDF',
                 'descricao': 'Ajustar a margem do relatório quando há muitos materiais.',
-                'patch': '--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n'}}})
+                'patch': '--- a/flavors/autoseg/teste.py\n+++ b/flavors/autoseg/teste.py\n@@ -1 +1 @@\n-a\n+b\n'}}})
         self.assertFalse(proposal['result']['isError'], proposal['result'])
         proposal_id = int(proposal['result']['structuredContent']['id'])
         status, _headers, listed = self._mcp(key, {
@@ -334,13 +334,20 @@ class McpApiHttpTest(unittest.TestCase):
             'jsonrpc': '2.0', 'id': 34, 'method': 'tools/call',
             'params': {'name': 'prestador_obter_melhoria',
                        'arguments': {'proposta_id': proposal_id}}})
-        self.assertIn('--- a/x.py', detail['result']['content'][0]['text'])
+        self.assertIn('--- a/flavors/autoseg/teste.py', detail['result']['content'][0]['text'])
         status, _headers, rejected = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 36, 'method': 'tools/call',
             'params': {'name': 'prestador_propor_melhoria', 'arguments': {
                 'titulo': 'Sem patch', 'descricao': 'Somente descrição sem diff.'}}})
         self.assertTrue(rejected['result']['isError'])
         self.assertIn('Patch obrigatório', rejected['result']['content'][0]['text'])
+        status, _headers, docs_only = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 38, 'method': 'tools/call',
+            'params': {'name': 'prestador_propor_melhoria', 'arguments': {
+                'titulo': 'Só plano', 'descricao': 'Apenas documento de planejamento.',
+                'patch': '--- /dev/null\n+++ b/docs/planning/PLANO.md\n@@ -0,0 +1 @@\n+plano\n'}}})
+        self.assertTrue(docs_only['result']['isError'])
+        self.assertIn('não altera nenhum arquivo de código', docs_only['result']['content'][0]['text'])
         status, _headers, fallback = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 37, 'method': 'tools/call',
             'params': {'name': 'prestador_propor_melhoria', 'arguments': {
@@ -406,7 +413,7 @@ class McpApiHttpTest(unittest.TestCase):
             'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
             'params': {'name': 'cliente_meus_dados', 'arguments': {}}})
         self.assertFalse(call['result']['isError'])
-        patch = '--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n'
+        patch = '--- a/flavors/autoseg/teste.py\n+++ b/flavors/autoseg/teste.py\n@@ -1 +1 @@\n-a\n+b\n'
         status, _headers, no_consent = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 22, 'method': 'tools/call',
             'params': {'name': 'prestador_propor_melhoria', 'arguments': {

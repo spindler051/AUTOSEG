@@ -65,11 +65,13 @@ the person or the agent.
 
 ### Improvement proposals require a real patch
 
-- `prestador_propor_melhoria` expects a unified diff in `patch`; agents must
-  read the real source (MCP source tools or the local mirror) and submit the
-  patch before replying with a report. Proposals without a valid diff are
-  rejected unless the agent explicitly uses `fallback=true` with
-  `motivo_fallback` (only when a verifiable diff is truly impossible).
+- `prestador_propor_melhoria` expects a unified diff in `patch` that changes
+  real code files (`flavors/`, `officina/`, `tests/`, etc.); agents must read
+  the real source (MCP source tools or the local mirror) and submit the patch
+  before replying with a report. Documentation/planning-only patches and
+  proposals without a valid code diff are rejected unless the agent explicitly
+  uses `fallback=true` with `motivo_fallback` (only when a verifiable diff is
+  truly impossible).
 - Non-admin submissions require `consentimento_usuario: true` after the simple
   question above; admin submissions do not.
 - Catalog/product registration is a normal catalog operation, not a code
