@@ -59,6 +59,7 @@ def install(banco):
             provider_id INTEGER,
             name TEXT NOT NULL,
             token_hash TEXT NOT NULL UNIQUE,
+            token_secret TEXT,
             created_at TEXT NOT NULL,
             last_used_at TEXT,
             revoked_at TEXT
@@ -88,6 +89,14 @@ def install(banco):
                 CHECK(status IN ('recebida','em_analise','aceita','recusada')),
             created_at TEXT NOT NULL
         )''')
+
+
+def install_secret_column(banco):
+    """Keep active keys recoverable in the account UI (schema v9)."""
+    with ext.db(banco) as c:
+        columns = {row[1] for row in c.execute('PRAGMA table_info(mcp_tokens)')}
+        if 'token_secret' not in columns:
+            c.execute('ALTER TABLE mcp_tokens ADD COLUMN token_secret TEXT')
 
 
 def _now():
@@ -135,16 +144,18 @@ def create_token(banco, owner, name):
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     with ext.db(banco) as c:
         cur = c.execute('''INSERT INTO mcp_tokens
-            (account_id,identity_kind,identity_id,client_id,provider_id,name,token_hash,created_at)
-            VALUES(?,?,?,?,?,?,?,?)''',
+            (account_id,identity_kind,identity_id,client_id,provider_id,name,
+             token_hash,token_secret,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?)''',
             (owner.get('account_id'), owner['identity_kind'], int(owner['identity_id']),
-             owner.get('client_id'), owner.get('provider_id'), nome, _hash(token), _now()))
+             owner.get('client_id'), owner.get('provider_id'), nome,
+             _hash(token), token, _now()))
         return int(cur.lastrowid), token
 
 
 def list_tokens(banco, owner):
     with ext.db(banco) as c:
-        rows = c.execute('''SELECT id,name,created_at,last_used_at,revoked_at
+        rows = c.execute('''SELECT id,name,token_secret,created_at,last_used_at,revoked_at
             FROM mcp_tokens WHERE identity_kind=? AND identity_id=?
             ORDER BY id DESC''', (owner['identity_kind'], int(owner['identity_id']))).fetchall()
     return [dict(r) for r in rows]
@@ -152,7 +163,7 @@ def list_tokens(banco, owner):
 
 def revoke_token(banco, owner, token_id):
     with ext.db(banco) as c:
-        cur = c.execute('''UPDATE mcp_tokens SET revoked_at=?
+        cur = c.execute('''UPDATE mcp_tokens SET revoked_at=?,token_secret=NULL
             WHERE id=? AND identity_kind=? AND identity_id=? AND revoked_at IS NULL''',
             (_now(), int(token_id), owner['identity_kind'], int(owner['identity_id'])))
         if cur.rowcount != 1:
@@ -890,46 +901,84 @@ def handle(handler, path, banco, method='POST'):
 
 
 def render_card(banco, owner, *, action_base, csrf_html, new_token=''):
-    """Small shared HTML card used in provider settings and client profile."""
+    """Shared HTML card and popup for MCP key management."""
+    eye_button = (
+        '<button type="button" class="secondary mcp-eye" data-mcp-toggle '
+        'aria-label="Mostrar chave" aria-pressed="false" title="Mostrar chave">'
+        '<svg class="mcp-eye-show" width="18" height="18" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
+        '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/>'
+        '<circle cx="12" cy="12" r="2.5"/></svg>'
+        '<svg class="mcp-eye-hide" width="18" height="18" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
+        '<path d="M3 3l18 18"/><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7'
+        'a18 18 0 0 1-3.1 4.1"/><path d="M6.5 6.7A17.6 17.6 0 0 0 2 12s3.5 7 10 7'
+        'c1.6 0 3-.4 4.3-1"/><circle cx="12" cy="12" r="2.5"/></svg>'
+        '</button>')
+
+    def secret_field(value, *, field_id='', label='Chave MCP'):
+        id_attr = f' id="{escape(field_id)}"' if field_id else ''
+        return (
+            '<div class="mcp-key-field">'
+            f'<input{id_attr} type="password" readonly value="{escape(str(value))}" '
+            f'data-mcp-secret aria-label="{escape(label)}" title="Selecione e copie a chave" '
+            'autocomplete="off">' + eye_button + '</div>')
+
     items = list_tokens(banco, owner)
     rows = []
     for item in items:
         state = 'Revogada' if item['revoked_at'] else 'Ativa'
         last = item.get('last_used_at') or '—'
+        secret = item.get('token_secret') if not item['revoked_at'] else None
+        if secret:
+            key_html = ('<div class="mcp-key-cell">'
+                        + secret_field(secret) + '</div>')
+        elif not item['revoked_at']:
+            key_html = '<span class="muted">Chave antiga — revogue e crie outra para exibir.</span>'
+        else:
+            key_html = '—'
         action = ''
         if not item['revoked_at']:
             action = (f'<form method="post" action="{escape(action_base)}/revogar/{int(item["id"])}" '
-                      'style="display:inline">' + csrf_html +
+                      'data-no-ajax style="display:inline">' + csrf_html +
                       '<button type="submit" class="secondary">Revogar</button></form>')
         rows.append(
-            f'<tr><td>{escape(str(item["name"]))}</td><td>{escape(state)}</td>'
+            f'<tr><td>{escape(str(item["name"]))}</td><td>{key_html}</td><td>{escape(state)}</td>'
             f'<td>{escape(str(item["created_at"] or ""))}</td><td>{escape(str(last))}</td>'
             f'<td>{action}</td></tr>')
-    table = ('<table><thead><tr><th>Nome</th><th>Status</th><th>Criada</th>'
+    table = ('<table><thead><tr><th>Nome</th><th>Chave</th><th>Status</th><th>Criada</th>'
              '<th>Último uso</th><th>Ação</th></tr></thead><tbody>'
-             + (''.join(rows) or '<tr><td colspan="5">Nenhuma chave MCP criada.</td></tr>')
+             + (''.join(rows) or '<tr><td colspan="6">Nenhuma chave MCP criada.</td></tr>')
              + '</tbody></table>')
     created = ''
     if new_token:
         url = _public_url()
-        prompt = (f'Use o servidor MCP AUTOSEG em {url} com a chave {new_token} '
-                  '(Authorization: Bearer). Consulte e execute somente o que esta conta permite. '
-                  'Para melhorias de código, consulte o GitHub se tiver acesso e registre '
-                  'propostas com diff pelas ferramentas de melhoria; nunca altere a produção diretamente.')
+        prompt = (
+            f'Use o servidor MCP AUTOSEG em {url}. Consulte e execute somente o que esta '
+            'conta permite. Para melhorias de código, consulte o GitHub se tiver acesso e '
+            'registre propostas com diff pelas ferramentas de melhoria; nunca altere a '
+            'produção diretamente.')
         created = (
-            '<div class="notice" style="margin:0 0 16px">'
-            '<p><strong>Chave criada. Copie agora: ela não será exibida novamente.</strong></p>'
+            '<dialog class="feedback-dialog mcp-key-dialog" id="dialogo-mcp-chave" '
+            'data-mcp-key-dialog aria-labelledby="mcp-chave-titulo">'
+            '<form method="dialog">'
+            '<h2 id="mcp-chave-titulo">Chave MCP criada</h2>'
+            '<p class="muted">Copie a chave pelo botão de olho. Ela também fica disponível '
+            'na tabela abaixo pelo botão de olho enquanto estiver ativa.</p>'
+            '<label for="mcp-chave-popup">Chave</label>'
+            + secret_field(new_token, field_id='mcp-chave-popup') +
             f'<p><strong>URL do conector:</strong> <code>{escape(url)}</code></p>'
-            f'<p><strong>Chave:</strong> <code>{escape(new_token)}</code></p>'
             '<p><strong>Prompt para o ChatGPT:</strong></p>'
             f'<textarea readonly rows="4" style="width:100%">{escape(prompt)}</textarea>'
             '<p class="muted">No ChatGPT, crie um conector MCP apontando para a URL acima e use '
             'a chave no cabeçalho Authorization: Bearer. Se a interface pedir apenas URL, '
-            f'use <code>{escape(url)}?key={escape(new_token)}</code>. '
+            f'use a URL acima com <code>?key=</code> e a chave. '
             'As permissões são as da sua conta atual e podem ser revogadas aqui a qualquer momento.</p>'
-            '</div>')
+            '<div class="feedback-actions"><button type="submit">Fechar</button></div>'
+            '</form></dialog>')
     form = (
-        f'<form method="post" action="{escape(action_base)}/criar" style="margin:0 0 16px">'
+        f'<form method="post" action="{escape(action_base)}/criar" data-no-ajax '
+        'style="margin:0 0 16px">'
         + csrf_html +
         '<label for="mcp-key-name">Nome da chave</label>'
         '<input id="mcp-key-name" name="nome" maxlength="100" required placeholder="Ex.: ChatGPT">'
@@ -939,6 +988,7 @@ def render_card(banco, owner, *, action_base, csrf_html, new_token=''):
         '<p class="muted">Conecte o ChatGPT a esta conta por prompts. Cada chave MCP herda as '
         'permissões atuais do seu tipo de conta e papel (cliente ou prestador) e pode ser revogada '
         'a qualquer momento. O conector usa o endpoint <code>/mcp</code>. '
+        'A chave completa fica disponível na tabela pelo botão de olho enquanto estiver ativa. '
         'Contas administradoras também podem registrar propostas de melhoria com diff '
         '(inclusive a partir de análise do GitHub) para revisão e teste; nada é aplicado '
         'automaticamente à produção.</p>'

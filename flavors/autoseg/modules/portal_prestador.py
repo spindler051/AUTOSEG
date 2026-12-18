@@ -163,6 +163,15 @@ CSS_FEEDBACK = """
 .feedback-dialog .feedback-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
 .feedback-dialog .feedback-actions button{margin:0}
 .feedback-dialog .feedback-privacidade{font-size:13px;line-height:1.5;color:#c9c9c9}
+.mcp-key-field{display:flex;gap:8px;align-items:center}
+.mcp-key-field input{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.mcp-eye{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:38px;padding:8px 10px}
+.mcp-eye svg{width:18px;height:18px}
+.mcp-eye .mcp-eye-hide{display:none}
+.mcp-eye[aria-pressed="true"] .mcp-eye-show{display:none}
+.mcp-eye[aria-pressed="true"] .mcp-eye-hide{display:inline}
+.mcp-key-cell{min-width:280px;max-width:460px}
+.mcp-key-dialog textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .cancel-dialog .cancel-step{padding:22px}
 .cancel-dialog .cancel-step h2{margin:0 0 8px}
 .cancel-dialog .cancel-step p{margin:0 0 12px}

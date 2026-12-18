@@ -2903,6 +2903,28 @@ body.ui-app .finance-item .good{color:#d9ffe9;background:rgba(124,199,162,.14);b
       if (alvo) alvo.hidden = true;
     });
   });
+  document.querySelectorAll('[data-mcp-toggle]').forEach(botao => {
+    botao.addEventListener('click', () => {
+      const campo = botao.closest('.mcp-key-field')?.querySelector('[data-mcp-secret]');
+      if (!campo) return;
+      const mostrar = campo.type === 'password';
+      campo.type = mostrar ? 'text' : 'password';
+      botao.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+      const rotulo = mostrar ? 'Ocultar chave' : 'Mostrar chave';
+      botao.setAttribute('aria-label', rotulo);
+      botao.setAttribute('title', rotulo);
+    });
+  });
+  const dialogoMcp = document.querySelector('[data-mcp-key-dialog]');
+  if (dialogoMcp) {
+    if (typeof dialogoMcp.showModal === 'function') {
+      if (!dialogoMcp.open) {
+        try { dialogoMcp.showModal(); } catch (_erro) { dialogoMcp.setAttribute('open', ''); }
+      }
+    } else {
+      dialogoMcp.setAttribute('open', '');
+    }
+  }
   registrarUi();
 }());
 // Formulário de encerramento: somente confirmação explícita; sem salvamento automático.

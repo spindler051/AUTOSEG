@@ -147,10 +147,14 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('MCP / ChatGPT', page)
         key, body = self._create_provider_key(self.provider_cookie)
-        self.assertIn('Chave criada', body)
-        self.assertIn(key, body)
+        self.assertIn('Chave MCP criada', body)
+        self.assertIn('data-mcp-key-dialog', body)
+        self.assertIn('data-mcp-toggle', body)
+        self.assertNotIn(f'value="{key}"', body.split('data-mcp-key-dialog', 1)[0])
+        self.assertIn(f'value="{key}"', body)
         status, _headers, listed = self._request('/configuracoes', cookie=self.provider_cookie)
         self.assertIn('ChatGPT', listed)
+        self.assertIn(key, listed)
 
         status, _headers, init = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
@@ -237,7 +241,12 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertIn('MCP / ChatGPT', page)
         key, body = self._create_client_key(self.client_cookie)
-        self.assertIn(key, body)
+        self.assertIn('Chave MCP criada', body)
+        self.assertIn('data-mcp-key-dialog', body)
+        self.assertIn('data-mcp-toggle', body)
+        self.assertIn(f'value="{key}"', body)
+        status, _headers, listed = self._request('/cliente/perfil', cookie=self.client_cookie)
+        self.assertIn(key, listed)
 
         status, _headers, tools = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})

@@ -56,7 +56,7 @@ class SharedSchemaBootstrapTests(unittest.TestCase):
     def test_newer_schema_is_rejected_before_any_installation(self):
         Path(self.database).touch()
         with sqlite3.connect(self.database) as connection:
-            connection.execute("PRAGMA user_version = 9")
+            connection.execute("PRAGMA user_version = 10")
 
         with self.assertRaisesRegex(RuntimeError, "newer"):
             schema_bootstrap.preparar_esquema_compartilhado(self.database)
@@ -69,7 +69,7 @@ class SharedSchemaBootstrapTests(unittest.TestCase):
 
     def test_server_readiness_requires_explicit_bootstrap(self):
         Path(self.database).touch()
-        with self.assertRaisesRegex(RuntimeError, "expected 8"):
+        with self.assertRaisesRegex(RuntimeError, "expected 9"):
             schema_bootstrap.assert_schema_ready(self.database)
 
 
