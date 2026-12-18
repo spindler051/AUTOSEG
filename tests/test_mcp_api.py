@@ -177,10 +177,31 @@ class McpApiHttpTest(unittest.TestCase):
         return token.group(0), body
 
     def test_route_auth_and_origin(self):
-        status, headers, _body = self._request('/mcp', method='POST', data={},
-                                                headers={'Content-Type': 'application/json'})
-        self.assertEqual(401, status)
-        self.assertIn('Bearer', headers.get('WWW-Authenticate', ''))
+        status, _headers, text = self._request(
+            '/mcp', method='POST',
+            data={'jsonrpc': '2.0', 'id': 1, 'method': 'initialize',
+                  'params': {'protocolVersion': '2025-06-18'}},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(200, status)
+        self.assertIn('protocolVersion', text)
+        status, _headers, text = self._request(
+            '/mcp', method='POST',
+            data={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(200, status)
+        names = {item['name'] for item in json.loads(text)['result']['tools']}
+        self.assertIn('cliente_meus_dados', names)
+        self.assertIn('prestador_resumo', names)
+        status, _headers, text = self._request(
+            '/mcp', method='POST',
+            data={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+                  'params': {'name': 'prestador_resumo', 'arguments': {}}},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(200, status)
+        challenge = json.loads(text)['result']
+        self.assertTrue(challenge['isError'])
+        self.assertIn('resource_metadata=', challenge['_meta']['mcp/www_authenticate'][0])
+        self.assertIn('error_description=', challenge['_meta']['mcp/www_authenticate'][0])
         status, _headers, _body = self._request('/mcp', method='GET')
         self.assertEqual(405, status)
         status, _headers, _body = self._request('/mcp', method='OPTIONS')
@@ -283,9 +304,12 @@ class McpApiHttpTest(unittest.TestCase):
             f'/configuracoes/mcp/revogar/{active["id"]}',
             cookie=self.provider_cookie, fields={}, page='/configuracoes')
         self.assertEqual(200, status)
-        status, _headers, _body = self._mcp(key, {
-            'jsonrpc': '2.0', 'id': 6, 'method': 'ping'})
-        self.assertEqual(401, status)
+        status, _headers, body = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 6, 'method': 'tools/call',
+            'params': {'name': 'prestador_resumo', 'arguments': {}}})
+        self.assertEqual(200, status)
+        self.assertTrue(body['result']['isError'])
+        self.assertIn('mcp/www_authenticate', body['result']['_meta'])
 
     def test_client_key_ui_role_change_and_tool_scope(self):
         status, _headers, page = self._request('/cliente/perfil', cookie=self.client_cookie)
@@ -353,9 +377,12 @@ class McpApiHttpTest(unittest.TestCase):
             f'/cliente/perfil/mcp/revogar/{token_row["id"]}',
             cookie=self.client_cookie, fields={}, page='/cliente/perfil')
         self.assertEqual(200, status)
-        status, _headers, _body = self._mcp(key, {
-            'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
-        self.assertEqual(401, status)
+        status, _headers, body = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call',
+            'params': {'name': 'cliente_meus_dados', 'arguments': {}}})
+        self.assertEqual(200, status)
+        self.assertTrue(body['result']['isError'])
+        self.assertIn('mcp/www_authenticate', body['result']['_meta'])
 
     def test_modern_stateless_protocol(self):
         key, _ = self._create_provider_key(self.provider_cookie)
@@ -448,12 +475,18 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('S256', server['code_challenge_methods_supported'])
         self.assertTrue(server['authorization_response_iss_parameter_supported'])
 
-        status, headers, text = self._request('/mcp', method='POST', data={},
-                                               headers={'Content-Type': 'application/json'})
-        self.assertEqual(401, status)
-        challenge = headers.get('WWW-Authenticate', '')
-        self.assertIn('resource_metadata=', challenge)
-        self.assertIn('.well-known/oauth-protected-resource', challenge)
+        status, _headers, text = self._request(
+            '/mcp', method='POST',
+            data={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call',
+                  'params': {'name': 'cliente_meus_dados', 'arguments': {}}},
+            headers={'Content-Type': 'application/json'})
+        self.assertEqual(200, status)
+        result = json.loads(text)['result']
+        self.assertTrue(result['isError'])
+        challenge = result['_meta']['mcp/www_authenticate'][0]
+        self.assertIn('resource_metadata="' + self.base + '/.well-known/oauth-protected-resource"', challenge)
+        self.assertIn('error="invalid_token"', challenge)
+        self.assertIn('error_description=', challenge)
 
         client = self._oauth_client()
         status, _headers, text = self._request(
@@ -537,9 +570,12 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertEqual(200, status, text)
         new_tokens = json.loads(text)
         self.assertNotEqual(access, new_tokens['access_token'])
-        status, _headers, _body = self._mcp(access, {
-            'jsonrpc': '2.0', 'id': 3, 'method': 'ping'})
-        self.assertEqual(401, status)
+        status, _headers, body = self._mcp(access, {
+            'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+            'params': {'name': 'cliente_meus_dados', 'arguments': {}}})
+        self.assertEqual(200, status)
+        self.assertTrue(body['result']['isError'])
+        self.assertIn('mcp/www_authenticate', body['result']['_meta'])
         status, _headers, _body = self._mcp(new_tokens['access_token'], {
             'jsonrpc': '2.0', 'id': 4, 'method': 'ping'})
         self.assertEqual(200, status)

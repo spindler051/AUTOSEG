@@ -749,9 +749,11 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
         return _rpc_response(req_id, {}, modern=modern)
     if method == 'tools/list':
         tools = []
-        for t in _tool_defs(info):
-            if not _allowed(info, t.get('permissions')):
-                continue
+        if info is None:
+            defs = _client_tools() + _provider_tools()
+        else:
+            defs = [t for t in _tool_defs(info) if _allowed(info, t.get('permissions'))]
+        for t in defs:
             tools.append({'name': t['name'], 'description': t['description'],
                           'inputSchema': t.get('inputSchema') or {'type': 'object', 'properties': {}},
                           '_meta': {'securitySchemes': [{'type': 'oauth2', 'scopes': ['mcp:use']}]}})
@@ -760,6 +762,17 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
         if not isinstance(params, dict) or not params.get('name'):
             return _rpc_response(req_id, error={'code': -32602, 'message': 'Informe o nome da ferramenta.'},
                                  modern=modern)
+        if info is None:
+            challenge = (
+                f'Bearer resource_metadata="{_oauth_metadata_url()}", '
+                'error="invalid_token", scope="mcp:use", '
+                'error_description="Autenticação OAuth necessária para usar o AUTOSEG."')
+            return _rpc_response(req_id, {
+                'content': [{'type': 'text',
+                             'text': 'Autenticação necessária: conecte sua conta AUTOSEG via OAuth.'}],
+                'isError': True,
+                '_meta': {'mcp/www_authenticate': [challenge]},
+            }, modern=modern)
         name = str(params.get('name'))
         try:
             result = _call_tool(banco, info, name, params.get('arguments') or {})
@@ -852,12 +865,10 @@ def handle(handler, path, banco, method='POST'):
             'code': -32601, 'message': 'Use POST para o MCP Streamable HTTP.'}))
         return True
     info = authenticate(banco, handler)
-    if info is None:
-        _log(banco, None, method, '', 401, handler)
-        _send(handler, 401, _rpc_response(None, error={
-            'code': -32001, 'message': 'Informe uma chave MCP válida (Authorization: Bearer).'}))
-        return True
-    if not _rate_ok(info['token_hash']):
+    client_ip = str(handler.headers.get('CF-Connecting-IP') or
+                    (handler.client_address[0] if handler.client_address else 'unknown'))
+    rate_key = info['token_hash'] if info else 'anonymous:' + client_ip[:100]
+    if not _rate_ok(rate_key):
         _log(banco, info, method, '', 429, handler)
         _send(handler, 429, _rpc_response(None, error={
             'code': 429, 'message': 'Limite temporário de requisições MCP atingido.'}))
