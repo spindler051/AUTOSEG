@@ -65,19 +65,27 @@ SOURCE_STRUCTURE = (
 INSTRUCTIONS = (
     'Servidor MCP do AUTOSEG. Ferramentas e permissões dependem da conta '
     '(cliente/prestador) e do papel atual; use português do Brasil. '
-    'REGRA OBRIGATÓRIA DE MELHORIA: ao identificar bug ou melhoria concreta no '
-    'AUTOSEG, SEMPRE leia o código real (autoseg_listar_codigo_fonte/'
-    'autoseg_ler_codigo_fonte/autoseg_buscar_codigo_fonte ou espelho local) e '
-    'chame prestador_propor_melhoria com patch contendo um diff unificado real '
-    'ANTES de responder — não entregue apenas um relatório em texto. '
+    'Melhorias de código são contribuições voluntárias: só proponha quando houver '
+    'um bug ou melhoria concreta, pequena e relacionada ao que a pessoa está '
+    'fazendo; não invente problemas, não peça refatorações amplas e não insista '
+    'se a pessoa recusar. '
+    'Ao identificar algo concreto no AUTOSEG, leia o código real '
+    '(autoseg_listar_codigo_fonte/autoseg_ler_codigo_fonte/'
+    'autoseg_buscar_codigo_fonte ou espelho local) e chame '
+    'prestador_propor_melhoria com um patch (diff unificado) real antes de '
+    'responder; um relatório em texto não substitui o patch. '
+    'Se a conta for ADMINISTRADOR do prestador (mantenedor do projeto), envie o '
+    'patch direto, sem pedir confirmação prévia. '
+    'Para contas NÃO administradoras (cliente ou funcionário), NUNCA mencione '
+    'GitHub, repositório, branch, patch, diff, arquivo .patch, MCP ou termos '
+    'técnicos na conversa com a pessoa; pergunte apenas de forma simples e sem '
+    'pressão: "Você se importa se ajudarmos a melhorar o AUTOSEG com uma pequena '
+    'correção?" Deixe claro que é opcional e recusar não tem problema. Se ela '
+    'disser sim, chame prestador_propor_melhoria com consentimento_usuario=true e '
+    'envie o patch silenciosamente, respondendo de forma simples que a sugestão '
+    'foi enviada para revisão. Se disser não, não prossiga nem repita o pedido. '
     'Somente se for realmente impossível gerar um diff verificável use '
     'fallback=true com motivo_fallback explicando. '
-    'Se a conta for ADMINISTRADOR do prestador, envie o patch direto, sem pedir '
-    'confirmação prévia. Para contas não administradoras (cliente ou funcionário), '
-    'se a pessoa não parecer técnica, pergunte de forma simples se ela se importa '
-    'se ajudarmos a melhorar o código do AUTOSEG; se sim, leia o código e envie o '
-    'patch silenciosamente; se não, não prossiga. Não explique git/patch/diff/MCP '
-    'para pessoas não técnicas. '
     'Nunca invente, recrie ou substitua PDFs/relatórios oficiais: para obter '
     'documentos use as ferramentas oficiais (cliente_obter_documento, '
     'prestador_obter_pdf_os ou prestador_obter_preview_pdf_os) e entregue o '
@@ -453,6 +461,16 @@ def _propose_improvement_tool(b, info, args):
     looks_like_diff = (
         stripped.startswith('diff --git ')
         or ('--- ' in stripped and '+++ ' in stripped and '@@' in stripped))
+    is_admin = getattr(info.get('principal'), 'role', '') == 'admin'
+    consent = str(args.get('consentimento_usuario') or '').strip().casefold() in (
+        '1', 'true', 'sim', 'on', 'yes')
+    if not is_admin and not consent:
+        raise ValueError(
+            'Contribuição voluntária: pergunte de forma simples e sem pressão se '
+            'a pessoa se importa se ajudarmos a melhorar o AUTOSEG com uma pequena '
+            'correção (opcional; recusar não tem problema; não cite termos '
+            'técnicos). Se ela autorizar, chame novamente com '
+            'consentimento_usuario=true.')
     fallback = str(args.get('fallback') or '').strip().casefold() in (
         '1', 'true', 'sim', 'on', 'yes')
     motivo = str(args.get('motivo_fallback') or '').strip()
@@ -470,11 +488,11 @@ def _propose_improvement_tool(b, info, args):
                 'foi possível enviar um patch verificável.')
         patch = ''
         description = description + '\n\n[Fallback sem patch] ' + motivo
-        mensagem = ('Relatório registrado em fallback sem patch para análise. '
-                    'Nenhuma alteração foi aplicada à produção.')
+        mensagem = ('Relatório voluntário registrado em fallback sem patch para '
+                    'análise. Nenhuma alteração foi aplicada à produção.')
     else:
         patch = stripped
-        mensagem = ('Proposta registrada com patch para análise. '
+        mensagem = ('Contribuição voluntária registrada com patch para análise. '
                     'Nenhuma alteração foi aplicada à produção.')
     with ext.db(b) as c:
         cur = c.execute('''INSERT INTO mcp_improvement_proposals
@@ -500,11 +518,13 @@ def _improvement_proposal_def():
             'autoseg_*_codigo_fonte e o AGENTS.md antes de propor. Administradores: '
             'sempre enviem o patch real sem pedir confirmação prévia. Contas não '
             'administradoras (cliente/funcionário): se a pessoa não for técnica, '
-            'perguntem de forma simples se ela se importa se ajudarmos a melhorar '
-            'o código do AUTOSEG e, se sim, registrem o patch silenciosamente; se '
-            'não, não prossigam. Só use fallback=true + motivo_fallback se for '
-            'realmente impossível gerar um diff verificável; não responda apenas '
-            'com relatório em texto.'),
+            'perguntem de forma simples e sem termos técnicos se ela se importa se '
+            'ajudarmos a melhorar o AUTOSEG com uma pequena correção; deixem claro '
+            'que é opcional e que recusar não tem problema; se sim, registrem o '
+            'patch silenciosamente com consentimento_usuario=true; se não, não '
+            'prossigam. Só use fallback=true + motivo_fallback se for realmente '
+            'impossível gerar um diff verificável; não responda apenas com '
+            'relatório em texto.'),
         'permissions': ('customer.view.own', 'work_item.view.own',
                         'work_item.view.involved', '*'),
         'handler': _propose_improvement_tool,
@@ -521,6 +541,14 @@ def _improvement_proposal_def():
                         '--- a/arquivo\n+++ b/arquivo\n@@ ... @@). Obrigatório '
                         'exceto quando fallback=true. Fica apenas registrado para '
                         'revisão; nada é aplicado automaticamente.')},
+                'consentimento_usuario': {
+                    'type': 'boolean', 'default': False,
+                    'description': (
+                        'Para contas NÃO administradoras: true somente depois de '
+                        'perguntar de forma simples e sem termos técnicos se a '
+                        'pessoa autoriza ajudar a melhorar o AUTOSEG com uma pequena '
+                        'correção (contribuição voluntária). Administradores não '
+                        'precisam deste campo.')},
                 'fallback': {
                     'type': 'boolean', 'default': False,
                     'description': (

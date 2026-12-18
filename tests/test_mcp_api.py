@@ -184,8 +184,9 @@ class McpApiHttpTest(unittest.TestCase):
             headers={'Content-Type': 'application/json'})
         self.assertEqual(200, status)
         self.assertIn('protocolVersion', text)
-        self.assertIn('não parecer técnica', text)
-        self.assertIn('ajudarmos a melhorar o código', text)
+        self.assertIn('contribuições voluntárias', text)
+        self.assertIn('Você se importa se ajudarmos a melhorar o AUTOSEG', text)
+        self.assertIn('NUNCA mencione GitHub', text)
         self.assertIn('Nunca invente, recrie ou substitua PDFs', text)
         status, _headers, text = self._request(
             '/mcp', method='POST',
@@ -405,6 +406,20 @@ class McpApiHttpTest(unittest.TestCase):
             'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
             'params': {'name': 'cliente_meus_dados', 'arguments': {}}})
         self.assertFalse(call['result']['isError'])
+        patch = '--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n'
+        status, _headers, no_consent = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 22, 'method': 'tools/call',
+            'params': {'name': 'prestador_propor_melhoria', 'arguments': {
+                'titulo': 'Ajuste de teste', 'descricao': 'Ajuste pequeno de teste.',
+                'patch': patch}}})
+        self.assertTrue(no_consent['result']['isError'])
+        self.assertIn('consentimento_usuario', no_consent['result']['content'][0]['text'])
+        status, _headers, consent = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 23, 'method': 'tools/call',
+            'params': {'name': 'prestador_propor_melhoria', 'arguments': {
+                'titulo': 'Ajuste de teste', 'descricao': 'Ajuste pequeno de teste.',
+                'patch': patch, 'consentimento_usuario': True}}})
+        self.assertFalse(consent['result']['isError'], consent['result'])
 
         self._form('/cliente/perfil', cookie=self.client_cookie, page='/cliente/perfil',
                    fields={'nome': 'Client Person', 'telefone': '51999999999',

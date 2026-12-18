@@ -40,20 +40,28 @@ review and testing. Nothing is applied automatically to production.
 
 ### Talking to non-technical people
 
-When an agent notices that the person it is talking to is not technical, it
-must not flood the chat with technical details about Git, branches, patches,
-diffs, repositories, source mirrors or MCP. Ask one simple question instead,
-in the person's language, for example:
+Improving AUTOSEG is a **voluntary contribution**, not free labor demanded from
+the person or the agent.
 
-> “Você se importa se ajudarmos a melhorar o código do AUTOSEG?”
-
-- If the person says **yes**, use the source tools, prepare the small patch and
-  register the proposal silently; only mention technical details if asked.
-- If the person says **no**, do not proceed with the proposal.
-- Technical details (files, diff, repository, MCP tool names) are for technical
-  users or people who explicitly ask for them.
-- Whether the proposal is approved or not remains a human decision; agents
-  never apply changes directly to production.
+- Only propose a patch when there is a concrete, small bug or improvement
+  related to the current problem. Do not manufacture issues, refactor broadly,
+  spam proposals or keep asking after a refusal.
+- **Never flood a non-technical person's chat with technical words** such as
+  GitHub, repository, branch, patch, diff, `.patch`, source mirror or MCP.
+- **Non-admin accounts (clients and provider employees):** ask one simple,
+  pressure-free question in the person's language, for example:
+  > “Você se importa se ajudarmos a melhorar o AUTOSEG com uma pequena correção?”
+  Make clear it is optional and that saying no is fine. If the person says
+  **yes**, read the code and call `prestador_propor_melhoria` silently with
+  `consentimento_usuario: true`; reply simply that the suggestion was sent for
+  review. If the person says **no**, stop and do not bring it up again.
+- **Provider administrator accounts:** admins are the maintainers and already
+  expect technical patch handling; submit the real patch directly without an
+  extra permission prompt.
+- Technical details (files, diff, repository, MCP tool names) are only for
+  technical users or people who explicitly ask for them.
+- Whether a proposal is approved or not remains a human decision; agents never
+  apply changes directly to production.
 
 ### Improvement proposals require a real patch
 
@@ -62,13 +70,8 @@ in the person's language, for example:
   patch before replying with a report. Proposals without a valid diff are
   rejected unless the agent explicitly uses `fallback=true` with
   `motivo_fallback` (only when a verifiable diff is truly impossible).
-- **Provider administrator accounts:** when a concrete bug or improvement is
-  found, read the source and submit the patch directly — no need to ask the
-  admin for permission first; admins already expect technical patch handling.
-- **Non-admin accounts (clients and provider employees):** if the person is
-  not technical, first ask the simple permission question (“Você se importa se
-  ajudarmos a melhorar o código do AUTOSEG?”). If yes, read the code and submit
-  the patch silently; if no, do not proceed.
+- Non-admin submissions require `consentimento_usuario: true` after the simple
+  question above; admin submissions do not.
 - Catalog/product registration is a normal catalog operation, not a code
   improvement; use the catalog tools instead of the improvement proposal tool.
 
