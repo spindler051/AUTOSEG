@@ -1881,7 +1881,7 @@ def login_page_markup(error: str = '', identifier: str = '', next: str = '') -> 
                   '<p class="pub-request-error login-erro" id="login-erro" role="alert" hidden></p>')
     form = (
         error_html +
-        '<form method="post" action="/login" class="pub-auth-form" data-login-form="1">'
+        '<form method="post" action="/login" class="pub-auth-form" data-login-form="1" data-no-ajax>'
         + next_input +
         '<div class="pub-request-fields pub-auth-fields">'
         '<label for="c_identificador">E-mail, CPF ou telefone'

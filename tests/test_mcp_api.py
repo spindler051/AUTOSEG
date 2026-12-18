@@ -613,6 +613,7 @@ class McpApiHttpTest(unittest.TestCase):
         status, _headers, page = self._request(login_location)
         self.assertEqual(200, status)
         self.assertIn('name="next"', page)
+        self.assertIn('data-no-ajax', page)
         status, headers, _body = self._post_form_raw('/login', {
             'identificador': 'client@example.test',
             'senha': self.client_password,
