@@ -72,7 +72,8 @@ INSTRUCTIONS = (
     'Nunca invente, recrie ou substitua PDFs/relatórios oficiais: para obter '
     'documentos use as ferramentas oficiais (cliente_obter_documento, '
     'prestador_obter_pdf_os ou prestador_obter_preview_pdf_os) e entregue o '
-    'arquivo original; se o original não existir, informe que não está disponível. '
+    'arquivo PDF como anexo/resource para download — não responda apenas com um '
+    'link do portal; se o original não existir, informe que não está disponível. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
@@ -459,16 +460,13 @@ def _client_tools():
             raise ValueError('Documento não encontrado ou sem permissão para esta OS.') from None
         if len(data) > 15 * 1024 * 1024:
             raise ValueError('Documento grande demais para envio pelo MCP.')
-        url = (f'{_public_origin()}/cliente/nota/{doc_id}' if doc_id > 0
-               else f'{_public_origin()}/cliente/os/{oid}/pdf')
         return {
             'os_id': oid, 'documento_id': doc_id, 'nome': filename,
             'mime': mime, 'tamanho': len(data),
             'sha256': hashlib.sha256(data).hexdigest(),
-            'url': url,
             'resource_uri': f'autoseg://documento/os/{oid}/{doc_id}',
             'arquivo_base64': base64.b64encode(data).decode('ascii'),
-            'aviso': 'Arquivo original do AUTOSEG. Use o resource/arquivo ou o link oficial; nunca recrie ou substitua o PDF.',
+            'aviso': 'Arquivo original do AUTOSEG entregue como resource para download. Entregue o arquivo ao usuário; nunca recrie ou substitua o PDF.',
         }
 
     def create_request(b, info, args):
@@ -525,7 +523,7 @@ def _client_tools():
          'permissions': ('work_item.view.own', 'work_item.view.organization'),
          'handler': get_os,
          'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
-        {'name': 'cliente_obter_documento', 'description': 'Baixa o documento oficial de uma OS visível (relatório PDF com id negativo ou nota fiscal com id positivo, conforme cliente_detalhar_os). Retorna o arquivo original em base64 e sha256; nunca invente ou recrie o PDF.',
+        {'name': 'cliente_obter_documento', 'description': 'Obtém o documento oficial de uma OS visível (relatório PDF com id negativo ou nota fiscal com id positivo, conforme cliente_detalhar_os) e o entrega como arquivo/resource MCP para download (não apenas link). Nunca invente ou recrie o PDF.',
          'permissions': ('work_item.view.own', 'work_item.view.organization'),
          'handler': get_document,
          'inputSchema': {'type': 'object', 'properties': {
@@ -665,16 +663,14 @@ def _provider_tools():
         with ext.db(b) as c:
             row = c.execute('SELECT numero_os FROM ordens_servico WHERE id=?', (oid,)).fetchone()
         numero_os = str(row['numero_os']) if row and row['numero_os'] else str(oid)
-        url = f'{_public_origin()}/os/{numero_os}/pdf'
         return {
-            'os_id': oid, 'numero_os': numero_os,
+            'os_id': oid, 'numero_os': numero_os, 'tipo': 'publicado',
             'nome': f'OS-{numero_os}.pdf',
             'mime': 'application/pdf', 'tamanho': len(data),
             'sha256': hashlib.sha256(data).hexdigest(),
-            'url': url,
             'resource_uri': f'autoseg://os/{numero_os}/pdf',
             'arquivo_base64': base64.b64encode(data).decode('ascii'),
-            'aviso': 'PDF original publicado pelo AUTOSEG. Use o resource/arquivo ou o link oficial; nunca recrie ou substitua o PDF.',
+            'aviso': 'PDF original publicado pelo AUTOSEG entregue como resource para download. Entregue o arquivo ao usuário; nunca recrie ou substitua o PDF.',
         }
 
     def get_os_pdf_preview(b, info, args):
@@ -707,10 +703,9 @@ def _provider_tools():
             'nome': f'OS-{numero_os}-preview.pdf',
             'mime': 'application/pdf', 'tamanho': len(data),
             'sha256': hashlib.sha256(data).hexdigest(),
-            'url': f'{_public_origin()}/os/{numero_os}/pdf-preview',
             'resource_uri': f'autoseg://os/{numero_os}/pdf-preview',
             'arquivo_base64': base64.b64encode(data).decode('ascii'),
-            'aviso': 'Preview ao vivo gerado pelo gerador oficial do AUTOSEG; não é o PDF publicado e não altera a OS.',
+            'aviso': 'Preview ao vivo gerado pelo gerador oficial do AUTOSEG, entregue como resource para download; não é o PDF publicado e não altera a OS.',
         }
 
     def catalog(b, info, args):
@@ -778,13 +773,13 @@ def _provider_tools():
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': get_os,
          'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
-        {'name': 'prestador_obter_pdf_os', 'description': 'Baixa o PDF original publicado de uma OS permitida (por os_id ou numero_os); se ainda não houver publicado, usa o gerador/publicação oficial do AUTOSEG. Retorna resource/arquivo, sha256 e link oficial; nunca invente ou recrie o PDF.',
+        {'name': 'prestador_obter_pdf_os', 'description': 'Obtém o PDF original publicado de uma OS permitida (por os_id ou numero_os) e o entrega como arquivo/resource MCP para download; se ainda não houver publicado, usa o gerador/publicação oficial do AUTOSEG. Entregue o arquivo, nunca apenas um link; nunca invente ou recrie o PDF.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
          'handler': get_os_pdf,
          'inputSchema': {'type': 'object', 'properties': {
              'os_id': {'type': 'integer'},
              'numero_os': {'type': 'string', 'description': 'Número público da OS, ex.: 261216002.'}}}},
-        {'name': 'prestador_obter_preview_pdf_os', 'description': 'Gera ao vivo e retorna o preview do PDF (rascunho não publicado) usando o gerador oficial do AUTOSEG, sem publicar nem alterar a OS. Aceita os_id ou numero_os; retorna resource/arquivo, sha256 e link oficial de preview.',
+        {'name': 'prestador_obter_preview_pdf_os', 'description': 'Gera ao vivo o preview do PDF (rascunho não publicado) pelo gerador oficial do AUTOSEG, sem publicar nem alterar a OS, e o entrega como arquivo/resource MCP para download (não apenas link). Aceita os_id ou numero_os.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
          'handler': get_os_pdf_preview,
          'inputSchema': {'type': 'object', 'properties': {
@@ -1046,9 +1041,12 @@ def _dispatch_rpc(banco, info, payload, *, modern=False):
                 text = json.dumps(public, ensure_ascii=False, indent=2)
                 content = {
                     'content': [
-                        {'type': 'text', 'text': text},
+                        {'type': 'text', 'text': (
+                            'Arquivo PDF oficial em anexo (resource MCP). '
+                            'Entregue o arquivo para download; não responda apenas com um link.\n'
+                            + text)},
                         {'type': 'resource', 'resource': {
-                            'uri': str(result.get('resource_uri') or result.get('url') or 'autoseg://documento'),
+                            'uri': str(result.get('resource_uri') or 'autoseg://documento'),
                             'mimeType': str(result.get('mime') or 'application/pdf'),
                             'blob': blob,
                         }},
