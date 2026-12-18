@@ -186,6 +186,7 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('protocolVersion', text)
         self.assertIn('não parecer técnica', text)
         self.assertIn('ajudarmos a melhorar o código', text)
+        self.assertIn('Nunca invente, recrie ou substitua PDFs', text)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
@@ -352,6 +353,7 @@ class McpApiHttpTest(unittest.TestCase):
         names = {item['name'] for item in tools['result']['tools']}
         self.assertIn('cliente_meus_dados', names)
         self.assertIn('cliente_abrir_solicitacao', names)
+        self.assertIn('cliente_obter_documento', names)
         self.assertIn('autoseg_localizacao_codigo', names)
         self.assertNotIn('cliente_listar_organizacoes', names)
         self.assertNotIn('prestador_resumo', names)

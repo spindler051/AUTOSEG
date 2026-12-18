@@ -69,6 +69,10 @@ INSTRUCTIONS = (
     'ou MCP: pergunte apenas se ela se importa se ajudarmos a melhorar o código '
     'do AUTOSEG e, se disser sim, analise e registre a proposta silenciosamente; '
     'detalhes técnicos somente se ela pedir. Se disser não, não prossiga. '
+    'Nunca invente, recrie ou substitua PDFs/relatórios oficiais: para obter '
+    'documentos use as ferramentas oficiais (cliente_obter_documento ou '
+    'prestador_obter_pdf_os) e entregue o arquivo original; se o original não '
+    'existir, informe que não está disponível. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
@@ -440,6 +444,25 @@ def _client_tools():
         docs = [_jsonable(x) for x in client_service.list_documents(b, _client_session(info), oid)]
         return {'os': _jsonable(item), 'documentos': docs}
 
+    def get_document(b, info, args):
+        from flavors.autoseg.modules import client_service
+        oid = int(args.get('os_id'))
+        doc_id = int(args.get('documento_id'))
+        try:
+            data, mime, filename = client_service.open_document(
+                b, _client_session(info), oid, doc_id)
+        except PermissionError:
+            raise ValueError('Documento não encontrado ou sem permissão para esta OS.') from None
+        if len(data) > 15 * 1024 * 1024:
+            raise ValueError('Documento grande demais para envio pelo MCP.')
+        return {
+            'os_id': oid, 'documento_id': doc_id, 'nome': filename,
+            'mime': mime, 'tamanho': len(data),
+            'sha256': hashlib.sha256(data).hexdigest(),
+            'arquivo_base64': base64.b64encode(data).decode('ascii'),
+            'aviso': 'Arquivo original do AUTOSEG. Salve estes bytes exatamente como estão; nunca recrie ou substitua o PDF.',
+        }
+
     def create_request(b, info, args):
         from flavors.autoseg.modules import client_service
         descricao = str(args.get('descricao') or '').strip()
@@ -494,6 +517,13 @@ def _client_tools():
          'permissions': ('work_item.view.own', 'work_item.view.organization'),
          'handler': get_os,
          'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
+        {'name': 'cliente_obter_documento', 'description': 'Baixa o documento oficial de uma OS visível (relatório PDF com id negativo ou nota fiscal com id positivo, conforme cliente_detalhar_os). Retorna o arquivo original em base64 e sha256; nunca invente ou recrie o PDF.',
+         'permissions': ('work_item.view.own', 'work_item.view.organization'),
+         'handler': get_document,
+         'inputSchema': {'type': 'object', 'properties': {
+             'os_id': {'type': 'integer'},
+             'documento_id': {'type': 'integer', 'description': 'ID do documento retornado por cliente_detalhar_os.'}},
+             'required': ['os_id', 'documento_id']}},
         {'name': 'cliente_abrir_solicitacao', 'description': 'Abre uma nova solicitação/OS para a conta autenticada, como no formulário Solicitar serviço.',
          'permissions': ('work_item.create.request',), 'handler': create_request,
          'inputSchema': {'type': 'object', 'properties': {
@@ -599,6 +629,35 @@ def _provider_tools():
             return {'ok': bool(service.reabrir_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
         raise ValueError('Ação inválida. Use iniciar, assumir, em_rota, arquivar ou reabrir.')
 
+    def get_os_pdf(b, info, args):
+        from pathlib import Path
+        service = svc(b, info)
+        oid = args.get('os_id')
+        numero = str(args.get('numero_os') or '').strip()
+        if not oid and numero:
+            with ext.db(b) as c:
+                row = c.execute('SELECT id FROM ordens_servico WHERE numero_os=?',
+                                (numero,)).fetchone()
+            if row is not None:
+                oid = int(row['id'])
+        if not oid:
+            raise ValueError('Informe os_id ou numero_os de uma OS visível.')
+        oid = int(oid)
+        path = service.pdf_publicado(oid, principal=info['principal'])
+        data = Path(path).read_bytes()
+        if len(data) > 15 * 1024 * 1024:
+            raise ValueError('PDF grande demais para envio pelo MCP.')
+        with ext.db(b) as c:
+            row = c.execute('SELECT numero_os FROM ordens_servico WHERE id=?', (oid,)).fetchone()
+        return {
+            'os_id': oid, 'numero_os': str(row['numero_os']) if row else '',
+            'nome': f'OS-{str(row["numero_os"]) if row else oid}.pdf',
+            'mime': 'application/pdf', 'tamanho': len(data),
+            'sha256': hashlib.sha256(data).hexdigest(),
+            'arquivo_base64': base64.b64encode(data).decode('ascii'),
+            'aviso': 'PDF original publicado pelo AUTOSEG. Salve estes bytes exatamente como estão; nunca recrie ou substitua o PDF.',
+        }
+
     def catalog(b, info, args):
         return [_jsonable(x) for x in svc(b, info).catalogo_listar(ativos=True)]
 
@@ -664,6 +723,12 @@ def _provider_tools():
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': get_os,
          'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
+        {'name': 'prestador_obter_pdf_os', 'description': 'Baixa o PDF original publicado de uma OS permitida (por os_id ou numero_os). Retorna o arquivo em base64 e sha256; nunca invente ou recrie o PDF.',
+         'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
+         'handler': get_os_pdf,
+         'inputSchema': {'type': 'object', 'properties': {
+             'os_id': {'type': 'integer'},
+             'numero_os': {'type': 'string', 'description': 'Número público da OS, ex.: 261216002.'}}}},
         {'name': 'prestador_listar_clientes', 'description': 'Lista clientes no escopo de acesso do prestador.',
          'permissions': ('customer.view.involved', '*'), 'handler': list_customers,
          'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
