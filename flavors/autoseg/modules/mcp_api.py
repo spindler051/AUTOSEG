@@ -717,6 +717,125 @@ def _provider_tools():
                 'lancamentos': [_jsonable(x) for x in service.listar_financeiro(
                     str(args.get('termo') or ''), principal=info['principal'])][:200]}
 
+    def _catalogo_dados(b, args, *, existing=None):
+        dados = {}
+        if existing:
+            dados['nome'] = existing.get('nome') or ''
+            dados['descricao'] = existing.get('descricao') or ''
+            dados['relatorio_padrao'] = existing.get('relatorio_padrao') or ''
+            dados['preco_servico'] = f"{float(existing.get('preco_servico_centavos') or 0) / 100:.2f}"
+            dados['tempo_horas'] = existing.get('tempo_horas') or 0
+            try:
+                mats = json.loads(existing.get('materiais_json') or '[]')
+            except Exception:
+                mats = []
+            dados['materiais'] = '\n'.join(
+                f"{m.get('nome','')} | {m.get('quantidade','1')} | "
+                f"{float(m.get('preco_centavos') or 0) / 100:.2f}" for m in mats if isinstance(m, dict))
+            dados['published'] = '1' if existing.get('published') else '0'
+            dados['public_category'] = existing.get('public_category') or ''
+            dados['public_price_mode'] = existing.get('public_price_mode') or 'orcamento'
+            dados['quantity_unit'] = existing.get('quantity_unit') or 'un'
+            dados['min_quantity'] = existing.get('min_quantity') or 1
+            dados['max_quantity'] = existing.get('max_quantity') or 1
+            dados['public_order'] = existing.get('public_order') if existing.get('public_order') is not None else 100
+            dados['public_visit_fee_included'] = '1' if existing.get('public_visit_fee_included') else '0'
+        if 'nome' in args:
+            dados['nome'] = str(args.get('nome') or '')
+        if 'descricao' in args:
+            dados['descricao'] = str(args.get('descricao') or '')
+        if 'relatorio_padrao' in args:
+            dados['relatorio_padrao'] = str(args.get('relatorio_padrao') or '')
+        if 'preco' in args or 'preco_servico' in args:
+            dados['preco_servico'] = str(args.get('preco_servico', args.get('preco')) or '0')
+        if 'tempo_horas' in args:
+            dados['tempo_horas'] = args.get('tempo_horas')
+        if 'materiais' in args:
+            dados['materiais'] = str(args.get('materiais') or '')
+        if 'published' in args:
+            dados['published'] = '1' if args.get('published') else '0'
+        if 'public_category' in args:
+            dados['public_category'] = str(args.get('public_category') or '')
+        if 'public_price_mode' in args:
+            dados['public_price_mode'] = str(args.get('public_price_mode') or 'fixo')
+        if 'quantity_unit' in args:
+            dados['quantity_unit'] = str(args.get('quantity_unit') or 'un')
+        if 'min_quantity' in args:
+            dados['min_quantity'] = args.get('min_quantity')
+        if 'max_quantity' in args:
+            dados['max_quantity'] = args.get('max_quantity')
+        if 'public_order' in args:
+            dados['public_order'] = args.get('public_order')
+        if 'public_visit_fee_included' in args:
+            dados['public_visit_fee_included'] = '1' if args.get('public_visit_fee_included') else '0'
+        return dados
+
+    def _catalogo_detalhe(b, service_id):
+        from officina.core import catalogo_servicos as catalogo
+        return {'servico': _jsonable(catalogo.obter(b, int(service_id))),
+                'grupos': _jsonable(catalogo.listar_grupos(b, int(service_id)))}
+
+    def create_catalog_service(b, info, args):
+        service = svc(b, info)
+        dados = _catalogo_dados(b, args)
+        if 'public_price_mode' not in dados:
+            dados['public_price_mode'] = 'fixo'
+        if 'published' not in dados:
+            dados['published'] = '1'
+        sid = service.catalogo_salvar(dados, principal=info['principal'])
+        return {'servico_id': int(sid), **_catalogo_detalhe(b, sid)}
+
+    def update_catalog_service(b, info, args):
+        from officina.core import catalogo_servicos as catalogo
+        sid = int(args.get('servico_id'))
+        existing = catalogo.obter(b, sid)
+        if existing is None:
+            raise ValueError('Serviço não encontrado.')
+        dados = _catalogo_dados(b, args, existing=existing)
+        service = svc(b, info)
+        service.catalogo_salvar(dados, sid, principal=info['principal'])
+        return {'servico_id': sid, **_catalogo_detalhe(b, sid)}
+
+    def save_catalog_group(b, info, args):
+        sid = int(args.get('servico_id'))
+        dados = {
+            'label': str(args.get('label') or args.get('nome') or ''),
+            'kind': str(args.get('kind') or 'unica'),
+            'required': args.get('required', True),
+            'force_quote': args.get('force_quote', False),
+            'sort_order': args.get('sort_order', 100),
+        }
+        group_id = svc(b, info).catalogo_salvar_grupo(
+            sid, dados, args.get('group_id'), principal=info['principal'])
+        return {'servico_id': sid, 'group_id': int(group_id), **_catalogo_detalhe(b, sid)}
+
+    def save_catalog_option(b, info, args):
+        sid = int(args.get('servico_id'))
+        gid = int(args.get('group_id'))
+        dados = {
+            'label': str(args.get('label') or args.get('nome') or ''),
+            'additional': str(args.get('adicional', args.get('additional', '0')) or '0'),
+            'requires_quote': args.get('requires_quote', False),
+            'sort_order': args.get('sort_order', 100),
+        }
+        if 'additional_cents' in args and args.get('additional_cents') is not None:
+            dados['additional_cents'] = args.get('additional_cents')
+        option_id = svc(b, info).catalogo_salvar_opcao(
+            sid, gid, dados, args.get('option_id'), principal=info['principal'])
+        return {'servico_id': sid, 'group_id': gid, 'option_id': int(option_id),
+                **_catalogo_detalhe(b, sid)}
+
+    def deactivate_catalog_group(b, info, args):
+        sid = int(args.get('servico_id')); gid = int(args.get('group_id'))
+        svc(b, info).catalogo_desativar_grupo(sid, gid, principal=info['principal'])
+        return {'ok': True, 'servico_id': sid, 'group_id': gid}
+
+    def deactivate_catalog_option(b, info, args):
+        sid = int(args.get('servico_id')); gid = int(args.get('group_id'))
+        oid = int(args.get('option_id'))
+        svc(b, info).catalogo_desativar_opcao(sid, gid, oid, principal=info['principal'])
+        return {'ok': True, 'servico_id': sid, 'group_id': gid, 'option_id': oid}
+
     def propose_improvement(b, info, args):
         title = str(args.get('titulo') or '').strip()
         area = str(args.get('area') or '').strip()
@@ -830,6 +949,64 @@ def _provider_tools():
         {'name': 'prestador_listar_financeiro', 'description': 'Resumo e lançamentos financeiros (somente administradores).',
          'permissions': ('*',), 'handler': finance,
          'inputSchema': {'type': 'object', 'properties': {'termo': {'type': 'string'}}}},
+        {'name': 'prestador_criar_servico_catalogo', 'description': 'Cria um serviço/produto no catálogo (somente administradores), com preço e publicação na loja. Para variações de marca/modelo, crie um grupo de opções e opções com acréscimo sobre o preço-base.',
+         'permissions': ('*',), 'handler': create_catalog_service,
+         'inputSchema': {'type': 'object', 'properties': {
+             'nome': {'type': 'string'}, 'descricao': {'type': 'string'},
+             'preco_servico': {'type': 'string', 'description': 'Preço em reais, ex.: 199,90.'},
+             'public_price_mode': {'type': 'string', 'enum': ['fixo', 'orcamento'], 'default': 'fixo'},
+             'published': {'type': 'boolean', 'default': True},
+             'public_category': {'type': 'string'},
+             'quantity_unit': {'type': 'string', 'default': 'un'},
+             'min_quantity': {'type': 'integer', 'default': 1},
+             'max_quantity': {'type': 'integer', 'default': 1},
+             'public_order': {'type': 'integer', 'default': 100},
+             'public_visit_fee_included': {'type': 'boolean', 'default': False},
+             'tempo_horas': {'type': 'number', 'default': 0},
+             'relatorio_padrao': {'type': 'string'}},
+             'required': ['nome', 'preco_servico']}},
+        {'name': 'prestador_atualizar_servico_catalogo', 'description': 'Atualiza um serviço/produto existente do catálogo (somente administradores); campos não enviados permanecem.',
+         'permissions': ('*',), 'handler': update_catalog_service,
+         'inputSchema': {'type': 'object', 'properties': {
+             'servico_id': {'type': 'integer'}, 'nome': {'type': 'string'},
+             'descricao': {'type': 'string'}, 'preco_servico': {'type': 'string'},
+             'public_price_mode': {'type': 'string', 'enum': ['fixo', 'orcamento']},
+             'published': {'type': 'boolean'}, 'public_category': {'type': 'string'},
+             'quantity_unit': {'type': 'string'}, 'min_quantity': {'type': 'integer'},
+             'max_quantity': {'type': 'integer'}, 'public_order': {'type': 'integer'},
+             'public_visit_fee_included': {'type': 'boolean'},
+             'tempo_horas': {'type': 'number'}, 'relatorio_padrao': {'type': 'string'}},
+             'required': ['servico_id']}},
+        {'name': 'prestador_salvar_grupo_opcoes_catalogo', 'description': 'Cria/atualiza um grupo de opções (ex.: Marca/modelo) em um serviço do catálogo; somente administradores. Use kind=unica para variações de marca/modelo.',
+         'permissions': ('*',), 'handler': save_catalog_group,
+         'inputSchema': {'type': 'object', 'properties': {
+             'servico_id': {'type': 'integer'}, 'group_id': {'type': 'integer'},
+             'label': {'type': 'string'}, 'kind': {'type': 'string', 'enum': ['unica', 'multipla', 'texto', 'inteiro'], 'default': 'unica'},
+             'required': {'type': 'boolean', 'default': True},
+             'force_quote': {'type': 'boolean', 'default': False},
+             'sort_order': {'type': 'integer', 'default': 100}},
+             'required': ['servico_id', 'label']}},
+        {'name': 'prestador_salvar_opcao_catalogo', 'description': 'Cria/atualiza uma opção/variação em um grupo do catálogo (ex.: Intelbras modelo X) com acréscimo de preço em reais sobre o preço-base; somente administradores.',
+         'permissions': ('*',), 'handler': save_catalog_option,
+         'inputSchema': {'type': 'object', 'properties': {
+             'servico_id': {'type': 'integer'}, 'group_id': {'type': 'integer'},
+             'option_id': {'type': 'integer'}, 'label': {'type': 'string'},
+             'adicional': {'type': 'string', 'description': 'Acréscimo em reais, ex.: 150,00.'},
+             'additional_cents': {'type': 'integer'},
+             'requires_quote': {'type': 'boolean', 'default': False},
+             'sort_order': {'type': 'integer', 'default': 100}},
+             'required': ['servico_id', 'group_id', 'label', 'adicional']}},
+        {'name': 'prestador_desativar_grupo_opcoes_catalogo', 'description': 'Desativa um grupo de opções do catálogo (somente administradores).',
+         'permissions': ('*',), 'handler': deactivate_catalog_group,
+         'inputSchema': {'type': 'object', 'properties': {
+             'servico_id': {'type': 'integer'}, 'group_id': {'type': 'integer'}},
+             'required': ['servico_id', 'group_id']}},
+        {'name': 'prestador_desativar_opcao_catalogo', 'description': 'Desativa uma opção/variação do catálogo (somente administradores).',
+         'permissions': ('*',), 'handler': deactivate_catalog_option,
+         'inputSchema': {'type': 'object', 'properties': {
+             'servico_id': {'type': 'integer'}, 'group_id': {'type': 'integer'},
+             'option_id': {'type': 'integer'}},
+             'required': ['servico_id', 'group_id', 'option_id']}},
         {'name': 'prestador_propor_melhoria', 'description': 'Registra uma proposta de melhoria de código ou produto (com diff opcional) para análise e teste. Consulte o repositório indicado em autoseg_localizacao_codigo e o AGENTS.md antes de propor. Com pessoa não técnica, não explique termos técnicos: pergunte apenas se ela permite ajudar a melhorar o código do AUTOSEG e registre a proposta silenciosamente se sim. Nunca aplica alterações na produção.',
          'permissions': ('*',), 'handler': propose_improvement,
          'inputSchema': {'type': 'object', 'properties': {

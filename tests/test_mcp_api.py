@@ -275,6 +275,30 @@ class McpApiHttpTest(unittest.TestCase):
             'https://github.com/spindler051/AUTOSEG',
             call['result']['structuredContent']['codigo_fonte']['repositorio'])
 
+        status, _headers, cat = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 40, 'method': 'tools/call',
+            'params': {'name': 'prestador_criar_servico_catalogo', 'arguments': {
+                'nome': 'Tag RFID Teste', 'descricao': 'Produto de teste',
+                'preco_servico': '10,00', 'public_price_mode': 'fixo',
+                'published': True, 'public_category': 'Controle de acesso'}}})
+        self.assertFalse(cat['result']['isError'], cat['result'])
+        service_id = int(cat['result']['structuredContent']['servico_id'])
+        status, _headers, grp = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 41, 'method': 'tools/call',
+            'params': {'name': 'prestador_salvar_grupo_opcoes_catalogo', 'arguments': {
+                'servico_id': service_id, 'label': 'Marca / modelo',
+                'kind': 'unica', 'required': True}}})
+        self.assertFalse(grp['result']['isError'], grp['result'])
+        group_id = int(grp['result']['structuredContent']['group_id'])
+        status, _headers, opt = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 42, 'method': 'tools/call',
+            'params': {'name': 'prestador_salvar_opcao_catalogo', 'arguments': {
+                'servico_id': service_id, 'group_id': group_id,
+                'label': 'Intelbras modelo teste', 'adicional': '150,00'}}})
+        self.assertFalse(opt['result']['isError'], opt['result'])
+        self.assertEqual('Intelbras modelo teste',
+                         opt['result']['structuredContent']['grupos'][0]['options'][0]['label'])
+
         status, _headers, created = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 30, 'method': 'tools/call',
             'params': {'name': 'prestador_criar_cliente', 'arguments': {

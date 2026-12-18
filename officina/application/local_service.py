@@ -890,6 +890,32 @@ class LocalService:
         acao = catalogo.reativar if ativo else catalogo.arquivar
         acao(self.banco, int(servico_id))
 
+    def catalogo_salvar_grupo(self, service_id: int, dados: Mapping[str, Any],
+                              group_id: int | None = None, *, principal=None) -> int:
+        self._company_admin(principal)
+        return int(catalogo.salvar_grupo(
+            self.banco, int(service_id), dict(dados),
+            None if group_id is None else int(group_id)))
+
+    def catalogo_salvar_opcao(self, service_id: int, group_id: int,
+                              dados: Mapping[str, Any],
+                              option_id: int | None = None, *, principal=None) -> int:
+        self._company_admin(principal)
+        return int(catalogo.salvar_opcao(
+            self.banco, int(service_id), int(group_id), dict(dados),
+            None if option_id is None else int(option_id)))
+
+    def catalogo_desativar_grupo(self, service_id: int, group_id: int, *,
+                                 principal=None) -> None:
+        self._company_admin(principal)
+        catalogo.desativar_grupo(self.banco, int(service_id), int(group_id))
+
+    def catalogo_desativar_opcao(self, service_id: int, group_id: int,
+                                 option_id: int, *, principal=None) -> None:
+        self._company_admin(principal)
+        catalogo.desativar_opcao(self.banco, int(service_id), int(group_id),
+                                 int(option_id))
+
     def estoque_cadastrar(self, dados: Mapping[str, Any],
                           produto_id: int | None = None, *, principal=None) -> int:
         self._company_admin(principal)
