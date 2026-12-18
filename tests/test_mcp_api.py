@@ -204,6 +204,7 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('cliente_obter_documento', names)
         self.assertIn('prestador_obter_pdf_os', names)
         self.assertIn('prestador_obter_preview_pdf_os', names)
+        self.assertIn('prestador_propor_melhoria', names)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
@@ -333,6 +334,12 @@ class McpApiHttpTest(unittest.TestCase):
             'params': {'name': 'prestador_obter_melhoria',
                        'arguments': {'proposta_id': proposal_id}}})
         self.assertIn('--- a/x.py', detail['result']['content'][0]['text'])
+        status, _headers, rejected = self._mcp(key, {
+            'jsonrpc': '2.0', 'id': 36, 'method': 'tools/call',
+            'params': {'name': 'prestador_propor_melhoria', 'arguments': {
+                'titulo': 'Sem patch', 'descricao': 'Somente descrição sem diff.'}}})
+        self.assertTrue(rejected['result']['isError'])
+        self.assertIn('Patch obrigatório', rejected['result']['content'][0]['text'])
 
         # Employee keys inherit live role permissions (no admin finance tool).
         emp_key, _ = self._create_provider_key(self.employee_cookie, name='Employee')
@@ -341,7 +348,8 @@ class McpApiHttpTest(unittest.TestCase):
         emp_names = {item['name'] for item in tools['result']['tools']}
         self.assertIn('prestador_resumo', emp_names)
         self.assertNotIn('prestador_listar_financeiro', emp_names)
-        self.assertNotIn('prestador_propor_melhoria', emp_names)
+        self.assertIn('prestador_propor_melhoria', emp_names)
+        self.assertNotIn('prestador_listar_melhorias', emp_names)
         status, _headers, call = self._mcp(emp_key, {
             'jsonrpc': '2.0', 'id': 5, 'method': 'tools/call',
             'params': {'name': 'prestador_listar_financeiro', 'arguments': {}}})

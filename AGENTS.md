@@ -55,6 +55,21 @@ in the person's language, for example:
 - Whether the proposal is approved or not remains a human decision; agents
   never apply changes directly to production.
 
+### Improvement proposals require a real patch
+
+- `prestador_propor_melhoria` requires a unified diff in `patch`; proposals
+  without a valid diff are rejected by the server. Agents must read the real
+  source (MCP source tools or the local mirror) before writing the diff.
+- **Provider administrator accounts:** when a concrete bug or improvement is
+  found, read the source and submit the patch directly — no need to ask the
+  admin for permission first; admins already expect technical patch handling.
+- **Non-admin accounts (clients and provider employees):** if the person is
+  not technical, first ask the simple permission question (“Você se importa se
+  ajudarmos a melhorar o código do AUTOSEG?”). If yes, read the code and submit
+  the patch silently; if no, do not proceed.
+- Catalog/product registration is a normal catalog operation, not a code
+  improvement; use the catalog tools instead of the improvement proposal tool.
+
 Repository areas agents will usually need:
 
 - `AGENTS.md` — rules for agents and maintainers.
