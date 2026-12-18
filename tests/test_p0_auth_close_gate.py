@@ -205,6 +205,30 @@ class CloseGateHTTPTests(unittest.TestCase):
         self.assertNotIn('@',payload)
 
 
+    def test_failed_manual_resend_can_retry_same_request(self):
+        with ext.db(self.db) as c:
+            c.execute("INSERT INTO os_documentos(os_id,tipo,versao,caminho,sha256,publicado_em) "
+                      "VALUES(?,'relatorio_pdf',1,'sample','digest','')",(self.oid,))
+        data={'reenviar_operacao':'retry-failed-request-12345',
+              'confirmar_duplicata':'1','destinatario_sel[]':['cliente']}
+        with patch.object(gmail_service,'enviar_operacao_outbox',
+                          side_effect=effects.PreDispatchError('no creds')):
+            with self.assertRaises(effects.PreDispatchError):
+                self.command('reenviar-email',data)
+        with ext.db(self.db) as c:
+            state=c.execute("SELECT state FROM os_effect_outbox "
+                            "WHERE action='send-manual'").fetchone()[0]
+        self.assertEqual(state,'failed')
+        with patch.object(gmail_service,'enviar_operacao_outbox',
+                          return_value='msg-ok') as sender:
+            self.command('reenviar-email',data)
+            self.assertEqual(sender.call_count,1)
+        with ext.db(self.db) as c:
+            row=c.execute("SELECT state,result_json FROM os_effect_outbox "
+                          "WHERE action='send-manual'").fetchone()
+        self.assertEqual(row['state'],'done')
+        self.assertEqual(json.loads(row['result_json'])['provider_message_id'],'msg-ok')
+
     def test_publish_attachment_on_closed_os(self):
         aid,_=self.photo()
         for state in ('Concluída','Pendente','Cancelada'):

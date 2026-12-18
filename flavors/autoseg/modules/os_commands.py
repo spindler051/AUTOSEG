@@ -1095,7 +1095,9 @@ def _write_action_reenviar_email(banco, principal, os_id, data, *, ui, session, 
         pending=c.execute('SELECT state FROM os_effect_outbox WHERE operation_key=?',
                           (key,)).fetchone()
     from flavors.autoseg.modules import gmail_service
-    if outbox.get(banco,key)['state']=='pending':
+    # A deterministic pre-dispatch failure is safe to retry with the same form;
+    # done/unknown operations stay non-retryable to avoid duplicate delivery.
+    if outbox.get(banco,key)['state'] in ('pending','failed'):
         outbox.deliver_email(banco,key,
             lambda oid,op: gmail_service.enviar_operacao_outbox(banco,oid,op))
     return ui.redir(f'{url_os(banco, oid)}')
