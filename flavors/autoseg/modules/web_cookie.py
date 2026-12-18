@@ -19,7 +19,7 @@ def set_cookie(token: str, secure: bool = False,
         raise ValueError("Invalid cookie token.")
     if not isinstance(max_age, int) or isinstance(max_age, bool) or not 0 <= max_age <= web_session.SESSION_TTL:
         raise ValueError("Invalid cookie lifetime.")
-    parts = [f"{COOKIE_NAME}={token}", "Path=/", "HttpOnly", "SameSite=Strict",
+    parts = [f"{COOKIE_NAME}={token}", "Path=/", "HttpOnly", "SameSite=Lax",
              f"Max-Age={max_age}"]
     if secure:
         parts.append("Secure")
@@ -27,7 +27,7 @@ def set_cookie(token: str, secure: bool = False,
 
 
 def clear_cookie(secure: bool = False) -> str:
-    parts = [f"{COOKIE_NAME}=", "Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0"]
+    parts = [f"{COOKIE_NAME}=", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"]
     if secure:
         parts.append("Secure")
     return "; ".join(parts)

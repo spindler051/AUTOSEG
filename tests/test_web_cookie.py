@@ -15,7 +15,7 @@ class WebCookieTest(unittest.TestCase):
 
     def test_cookie_attributes(self):
         cookie = web_cookie.set_cookie(self.token)
-        for attribute in ('autosseg_unified=', 'HttpOnly', 'SameSite=Strict',
+        for attribute in ('autosseg_unified=', 'HttpOnly', 'SameSite=Lax',
                           'Path=/', 'Max-Age=28800'):
             self.assertIn(attribute, cookie)
 

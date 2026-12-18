@@ -172,7 +172,7 @@ class OfficinaWebHttpTest(unittest.TestCase):
         self.assertEqual(status, 303)
         self.assertEqual(headers['Location'], '/')
         cookie = headers.get_all('Set-Cookie') or ()
-        self.assertTrue(any('autosseg_unified=' in c and 'SameSite=Strict' in c for c in cookie))
+        self.assertTrue(any('autosseg_unified=' in c and 'SameSite=Lax' in c for c in cookie))
         status, _, page = self.req(browser, '/')
         self.assertEqual(status, 200)
         self.assertIn(b'<span>Cliente</span>', page)

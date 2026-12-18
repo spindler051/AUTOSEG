@@ -314,7 +314,7 @@ class UnifiedLoginHttpTest(unittest.TestCase):
             self.assertEqual('/', headers['Location'])
             cookie = _unified_cookie(headers)
             self.assertIsNotNone(cookie)
-            for attribute in ('HttpOnly', 'SameSite=Strict', 'Path=/'):
+            for attribute in ('HttpOnly', 'SameSite=Lax', 'Path=/'):
                 self.assertIn(attribute, cookie)
             token = _cookie_token(cookie)
             status, _headers, body = _request(
