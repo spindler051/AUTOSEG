@@ -67,6 +67,14 @@ _CATALOG_COLUMNS = (
         "100",
         None,
     ),
+    (
+        "public_visit_fee_included",
+        "INTEGER NOT NULL DEFAULT 0 CHECK (public_visit_fee_included IN (0,1))",
+        "INTEGER",
+        1,
+        "0",
+        "CHECK (public_visit_fee_included IN (0,1))",
+    ),
 )
 
 _TABLE_DDL = {
@@ -99,6 +107,11 @@ _TABLE_DDL = {
         active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
         sort_order INTEGER NOT NULL DEFAULT 100,
         UNIQUE(group_id, key)
+    )""",
+    "service_option_media": """CREATE TABLE service_option_media (
+        option_id INTEGER PRIMARY KEY REFERENCES service_options(id) ON DELETE CASCADE,
+        image TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''
     )""",
     "public_catalog_settings": """CREATE TABLE public_catalog_settings (
         id INTEGER PRIMARY KEY CHECK (id=1),
@@ -334,6 +347,35 @@ def install_payment_fields(banco) -> str:
                 created_at TEXT NOT NULL
             )"""
         )
+        connection.commit()
+        return caminho
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def install_option_media_and_visit_fee(banco) -> str:
+    """Add per-option images and the per-service visit-fee inclusion flag (v7)."""
+    caminho = str(banco)
+    if not Path(caminho).is_file():
+        raise FileNotFoundError(
+            f"Banco AUTOSEG inexistente: {caminho}. Execute o bootstrap canônico."
+        )
+    connection = sqlite3.connect(caminho, timeout=20, isolation_level=None)
+    connection.row_factory = sqlite3.Row
+    try:
+        connection.execute("PRAGMA busy_timeout=20000")
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("BEGIN IMMEDIATE")
+        _exigir_tabela_base(connection, "catalogo_servicos", "id")
+        _exigir_tabela_base(connection, "service_options", "id")
+        _adicionar_colunas_catalogo(connection)
+        _criar_ou_validar(
+            connection, "service_option_media",
+            _TABLE_DDL["service_option_media"], "table")
         connection.commit()
         return caminho
     except Exception:

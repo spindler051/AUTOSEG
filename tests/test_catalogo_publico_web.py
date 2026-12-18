@@ -619,6 +619,45 @@ class CatalogoPublicoHttpTest(unittest.TestCase):
                 self.assertIn('data-request-visit-fee="30000"', card)
                 self.assertIn('data-request-total>R$ 1.299,99', card)
 
+    def test_request_skips_visit_fee_when_service_price_includes_it(self):
+        with ext.db(self.database) as connection:
+            connection.execute(
+                'UPDATE catalogo_servicos SET public_visit_fee_included=1 WHERE id=?',
+                (self.fixed_id,))
+        service_slug = self._service_detail_href(self.fixed_id).rsplit('/', 1)[-1]
+        status, _headers, detail = self.request(f'/servicos/{service_slug}')
+        self.assertEqual(200, status)
+        self.assertIn('Visita técnica inclusa no valor', detail)
+        status, _headers, body = self.request(f'/pedido/novo?item={service_slug}')
+        self.assertEqual(200, status)
+        card = body.split(f'data-selected-id="{self.fixed_id}"', 1)[1].split('</article>', 1)[0]
+        self.assertIn('data-request-visit-fee="0"', card)
+        self.assertIn('Visita técnica inclusa no valor', card)
+        self.assertIn('data-request-total>R$ 999,99', card)
+        self.assertNotIn('taxa mínima de visita', card)
+
+    def test_option_image_renders_and_is_served(self):
+        with ext.db(self.database) as connection:
+            option = connection.execute(
+                '''SELECT o.id FROM service_options o
+                     JOIN service_option_groups g ON g.id=o.group_id
+                    WHERE g.service_id=? AND o.key='reforcado' ''',
+                (self.fixed_id,)).fetchone()
+            connection.execute(
+                '''INSERT INTO service_option_media(option_id,image,updated_at)
+                   VALUES(?, 'opcoes/central-cerca-intelbras.webp', '2026-12-17')''',
+                (int(option['id']),))
+        service_slug = self._service_detail_href(self.fixed_id).rsplit('/', 1)[-1]
+        status, headers, detail = self.request(f'/servicos/{service_slug}')
+        self.assertEqual(200, status)
+        self.assertIn('/catalogo-publico/opcoes/central-cerca-intelbras.webp', detail)
+        self.assertIn('data-option-image="/catalogo-publico/opcoes/central-cerca-intelbras.webp"', detail)
+        self.assertIn('pub-option-thumb', detail)
+        status, headers, content = self.request('/catalogo-publico/opcoes/central-cerca-intelbras.webp')
+        self.assertEqual(200, status)
+        self.assertEqual(headers.get('Content-Type'), 'image/webp')
+        self.assertTrue(content.startswith('RIFF'))
+
     def test_condo_checkbox_has_no_extra_fields_for_anonymous_or_client(self):
         for token, path in ((None, f'/pedido/novo?item={self.fixed_id}'),
                             (self.client_token, '/pedido/novo')):

@@ -65,7 +65,9 @@ _LEGACY_DETAIL_PATH = re.compile(r'^/servicos/([0-9]{1,19})$')
 _RESERVED_SERVICE_SLUGS = frozenset({'novo'})
 _CATEGORY_PATH = re.compile(r'^/categorias/([a-z0-9-]{1,60})$')
 _PUBLIC_UPLOAD_PATH = re.compile(
-    r'^/catalogo-publico/servico-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
+    r'^/catalogo-publico/(?:servico|opcao)-[0-9]{1,19}-[a-f0-9]{12}\.(jpg|png|webp)$')
+_STATIC_OPTION_IMAGE = re.compile(
+    r'^/catalogo-publico/opcoes/[a-z0-9][a-z0-9._-]{0,80}\.(jpg|jpeg|png|webp)$')
 _ASSET_PATH = '/static/catalogo_publico.js'
 
 # Exact, same-origin image allowlist.  Do not turn this into a generic static
@@ -95,7 +97,9 @@ def is_category_path(path: str) -> bool:
 
 
 def is_public_asset(path: str) -> bool:
-    return path in _PUBLIC_IMAGES or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path))
+    return (path in _PUBLIC_IMAGES
+            or bool(_PUBLIC_UPLOAD_PATH.fullmatch(path))
+            or bool(_STATIC_OPTION_IMAGE.fullmatch(path)))
 
 
 def is_public_path(path: str) -> bool:
@@ -120,6 +124,22 @@ def switch_enabled(banco: str) -> bool:
         return False
 
 
+def _option_image_url(image: str) -> str:
+    texto = str(image or '').strip()
+    if not texto:
+        return ''
+    if texto.startswith('opcoes/'):
+        nome = texto.split('/', 1)[1]
+        if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,80}\.(jpg|jpeg|png|webp)', nome):
+            return ''
+        caminho = (Path(__file__).resolve().parent.parent / 'web'
+                   / 'catalogo_publico' / 'opcoes' / nome)
+        return '/catalogo-publico/opcoes/' + nome if caminho.is_file() else ''
+    if catalogo.caminho_imagem_opcao(texto) is not None:
+        return '/catalogo-publico/' + texto
+    return ''
+
+
 def _public_groups(connection, service_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
     if not service_ids:
         return {}
@@ -138,11 +158,12 @@ def _public_groups(connection, service_ids: list[int]) -> dict[int, list[dict[st
     if group_ids:
         group_markers = ','.join('?' for _ in group_ids)
         option_rows = connection.execute(
-            f'''SELECT id, group_id, key, label, additional_cents,
-                       requires_quote
-                  FROM service_options
-                 WHERE active=1 AND group_id IN ({group_markers})
-                 ORDER BY sort_order, id''', group_ids
+            f'''SELECT o.id, o.group_id, o.key, o.label, o.additional_cents,
+                       o.requires_quote, COALESCE(m.image, '') AS image
+                  FROM service_options o
+                  LEFT JOIN service_option_media m ON m.option_id=o.id
+                 WHERE o.active=1 AND o.group_id IN ({group_markers})
+                 ORDER BY o.sort_order, o.id''', group_ids
         ).fetchall()
         for option in option_rows:
             try:
@@ -152,6 +173,7 @@ def _public_groups(connection, service_ids: list[int]) -> dict[int, list[dict[st
                     'label': str(option['label'] or ''),
                     'additional_cents': int(option['additional_cents'] or 0),
                     'requires_quote': bool(option['requires_quote']),
+                    'image_url': _option_image_url(option['image']),
                 })
             except (TypeError, ValueError):
                 continue
@@ -192,7 +214,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     '''SELECT id, nome, descricao, ativo, published, public_category,
                               public_price_mode, quantity_unit,
                               min_quantity, max_quantity, public_order,
-                              public_image
+                              public_image, public_visit_fee_included
                          FROM catalogo_servicos
                         WHERE ativo=1 AND published=1
                         ORDER BY public_order, nome COLLATE NOCASE, id
@@ -203,7 +225,7 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     '''SELECT id, nome, descricao, ativo, published, public_category,
                               public_price_mode, quantity_unit,
                               min_quantity, max_quantity, public_order,
-                              public_image
+                              public_image, public_visit_fee_included
                          FROM catalogo_servicos
                         WHERE ativo=1 AND published=1 AND id=?
                         LIMIT 1''', (int(identifier),)
@@ -235,6 +257,18 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                 if public_image and catalogo.caminho_imagem_publica(public_image) is None:
                     image_url = _category_image_url(row['public_category'] or '', row['nome'] or '')
                 category_name = str(row['public_category'] or '').strip()
+                service_groups = groups.get(service_id, [])
+                service_image = image_url
+                if not public_image:
+                    for _group in service_groups:
+                        found_option_image = False
+                        for _option in _group.get('options') or []:
+                            if _option.get('image_url'):
+                                service_image = _option['image_url']
+                                found_option_image = True
+                                break
+                        if found_option_image:
+                            break
                 services.append({
                     'id': service_id,
                     'name': str(row['nome'] or ''),
@@ -245,8 +279,10 @@ def public_services(banco: str, identifier: int | None = None) -> list[dict[str,
                     'min_quantity': minimum,
                     'max_quantity': maximum,
                     'price_cents': price_cents,
-                    'groups': groups.get(service_id, []),
-                    'image_url': image_url,
+                    'groups': service_groups,
+                    'image_url': service_image,
+                    'visit_fee_included': bool(row['public_visit_fee_included'])
+                        if 'public_visit_fee_included' in row.keys() else False,
                     'description': str(row['descricao'] or '').strip(),
                 })
             except (KeyError, TypeError, ValueError, ArithmeticError):
@@ -806,6 +842,7 @@ body.ui-app .public-site .pub-option { display: flex; align-items: center; gap: 
 body.ui-app .public-site .pub-option:hover { border-color: var(--pub-accent); }
 body.ui-app .public-site .pub-option:has(input:checked) { border-color: var(--pub-accent); background: var(--pub-note); box-shadow: inset 0 0 0 1px var(--pub-accent); }
 body.ui-app .public-site .pub-option input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; accent-color: var(--pub-accent); }
+body.ui-app .public-site .pub-option-thumb { width: 50px; height: 50px; flex: 0 0 50px; object-fit: contain; padding: 2px; border: 1px solid var(--pub-line); border-radius: 8px; background: #fff; }
 body.ui-app .public-site .pub-option-label { min-width: 0; flex: 1 1 auto; color: var(--pub-ink); font-weight: 600; }
 body.ui-app .public-site .pub-option-price { flex: 0 0 auto; color: var(--pub-muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
 body.ui-app .public-site .pub-option:has(input:checked) .pub-option-price { color: var(--pub-ink); }
@@ -1239,7 +1276,7 @@ def _nav(active: str = '', semi: dict | None = None, search_query: str = '',
 
 
 def _script() -> str:
-    return f'<script src="{_ASSET_PATH}?v=39" defer></script>'
+    return f'<script src="{_ASSET_PATH}?v=40" defer></script>'
 
 
 def _family_cards(services: list[dict[str, Any]] | None = None) -> str:
@@ -1648,12 +1685,19 @@ def _option_group(group: dict[str, Any]) -> str:
                 price_text = 'Sob orçamento'
             else:
                 price_text = 'Sem acréscimo'
+            thumb = ''
+            option_image = str(option.get('image_url') or '')
+            if option_image:
+                thumb = (f'<img class="pub-option-thumb" src="{_e(option_image)}" '
+                         'alt="" loading="lazy" decoding="async">')
             controls.append(
                 '<label class="pub-option">'
                 f'<input type="{input_type}" name="pub-group-{group_id}" '
                 f'data-public-option="{int(option["id"])}" '
+                f'data-option-image="{_e(option_image)}" '
                 f'data-additional-cents="{int(option["additional_cents"])}" '
                 f'data-requires-quote="{1 if option["requires_quote"] else 0}"{checked}>'
+                + thumb +
                 f'<span class="pub-option-label">{_e(option["label"])}</span>'
                 f'<small class="pub-option-price">{price_text}</small></label>')
         body = ('<div class="pub-option-list">'
@@ -1708,12 +1752,15 @@ def _detail(service: dict[str, Any], authenticated: bool = False, semi: dict | N
         f'data-unit="{_e(service["unit"])}"><p class="pub-breadcrumb">'
         '<a href="/servicos">Serviços</a> / ' + category_crumb + 'Detalhes</p>'
         '<div class="pub-detail-shell"><div class="pub-detail-copy">'
-        f'<img class="pub-detail-image" src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" alt="" decoding="async">'
+        f'<img class="pub-detail-image" data-public-main-image src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" data-default-src="{_e(service.get("image_url") or _category_image_url(service.get("category") or "", service.get("name") or ""))}" alt="" decoding="async">'
         f'<p class="pub-kicker">{_e(service["category"] or "Serviço")}</p>'
         f'<h1>{_e(service["name"])}</h1>'
         + description_html +
         '<div class="pub-detail-meta">'
-        f'<span>Quantidade: {quantity_min}–{quantity_max} {_e(service["unit"])}</span></div>'
+        f'<span>Quantidade: {quantity_min}–{quantity_max} {_e(service["unit"])}</span>'
+        + ('<span>Visita técnica inclusa no valor</span>'
+           if service.get('visit_fee_included') else '')
+        + '</div>'
         '<p class="pub-help">Escolha as opções e adicione ao carrinho ou peça o serviço.</p></div>'
         '<aside class="pub-detail-summary" aria-label="Resumo do serviço">'
         '<div class="pub-buybox-head"><p class="pub-detail-summary-label">Valor</p>'
@@ -2286,7 +2333,8 @@ def _request_option_inputs(service: dict[str, Any], data: dict,
                 options_html.append(
                     f'<option value="{oid}" '
                     f'data-additional-cents="{int(option["additional_cents"])}" '
-                    f'data-requires-quote="{1 if option["requires_quote"] else 0}"'
+                    f'data-requires-quote="{1 if option["requires_quote"] else 0}" '
+                    f'data-option-image="{_e(option.get("image_url") or "")}"'
                     f'{" selected" if oid in selected_ids else ""}>'
                     f'{_e(option["label"])}{_e(suffix)}</option>')
             multiple_attr = ''
@@ -2348,16 +2396,20 @@ def _request_service_card(service: dict[str, Any], index: int, checked: bool) ->
 
 def _request_selected_card(service: dict[str, Any], hidden: bool,
                            data: dict | None = None, *,
-                           visit_fee_cents: int = 0) -> str:
+                           visit_fee_cents: int = 0,
+                           visit_fee_included: bool = False) -> str:
     fixed = service['mode'] == 'fixo' and service['price_cents'] is not None
     base_cents = int(service['price_cents'] or 0) if fixed else None
     label = _money(base_cents) if fixed else 'Sob orçamento'
-    total_label = (_money(base_cents + int(visit_fee_cents or 0))
+    effective_fee = 0 if visit_fee_included else int(visit_fee_cents or 0)
+    total_label = (_money(base_cents + effective_fee)
                    if fixed else 'Sob orçamento')
     fee_note = ''
-    if visit_fee_cents:
+    if visit_fee_included:
+        fee_note = '<span class="request-fee-note">Visita técnica inclusa no valor</span>'
+    elif effective_fee:
         fee_note = ('<span class="request-fee-note">+ '
-                    + _e(_money(int(visit_fee_cents)))
+                    + _e(_money(effective_fee))
                     + ' taxa mínima de visita</span>')
     image = service.get('image_url') or _category_image_url(
         service.get('category') or '', service.get('name') or '')
@@ -2367,10 +2419,10 @@ def _request_selected_card(service: dict[str, Any], hidden: bool,
         f'<article class="request-selected-card" data-selected-id="{int(service["id"])}" '
         f'data-request-mode="{_e(service["mode"])}" '
         f'data-request-base-cents="{base_cents if base_cents is not None else ""}" '
-        f'data-request-visit-fee="{int(visit_fee_cents or 0)}"'
+        f'data-request-visit-fee="{effective_fee}"'
         f'{hidden_attr}>'
         '<div class="request-selected-main">'
-        f'<img src="{_e(image)}" alt="" loading="lazy" decoding="async">'
+        f'<img src="{_e(image)}" data-default-src="{_e(image)}" alt="" loading="lazy" decoding="async">'
         '<div class="request-selected-copy"><span class="pub-category">'
         + _e(service['category'] or 'Serviço') + '</span>'
         f'<strong>{_e(service["name"])}</strong>'
@@ -2515,7 +2567,8 @@ def _request_page(services: list[dict[str, Any]], *, authenticated: bool = False
                  '<p>Descreva o que você precisa no campo acima.</p></div>')
     selected_cards = ''.join(
         _request_selected_card(service, int(service['id']) not in checked, data,
-                               visit_fee_cents=visit_fee_cents)
+                               visit_fee_cents=visit_fee_cents,
+                               visit_fee_included=bool(service.get('visit_fee_included')))
         for service in services
     )
     urgency_options = ''.join(
@@ -3438,8 +3491,21 @@ def dispatch(handler, banco: str, path: str, session=None) -> None:
             return handler.send_bytes(image_path.read_bytes(), image[1])
         except OSError:
             return handler.erro('Imagem não encontrada.', 404, None)
+    if _STATIC_OPTION_IMAGE.fullmatch(path):
+        nome = path.rsplit('/', 1)[-1]
+        arquivo = (Path(__file__).resolve().parent.parent / 'web'
+                   / 'catalogo_publico' / 'opcoes' / nome)
+        tipo = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+                'webp': 'image/webp'}[arquivo.suffix.lstrip('.').lower()]
+        try:
+            return handler.send_bytes(arquivo.read_bytes(), tipo)
+        except OSError:
+            return handler.erro('Imagem não encontrada.', 404, None)
     if _PUBLIC_UPLOAD_PATH.fullmatch(path):
-        arquivo = catalogo.caminho_imagem_publica(path.rsplit('/', 1)[-1])
+        nome = path.rsplit('/', 1)[-1]
+        arquivo = (catalogo.caminho_imagem_opcao(nome)
+                   if nome.startswith('opcao-')
+                   else catalogo.caminho_imagem_publica(nome))
         if arquivo is not None:
             tipo = {'jpg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp'}[
                 arquivo.suffix.lstrip('.').lower()]

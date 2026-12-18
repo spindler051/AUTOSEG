@@ -177,6 +177,17 @@
     return { extra, forceQuote };
   }
 
+  function updatePublicImage(root) {
+    const image = root.querySelector('[data-public-main-image]');
+    if (!image) return;
+    let chosen = '';
+    for (const input of root.querySelectorAll('[data-public-option]:checked')) {
+      if (input.dataset.optionImage) chosen = input.dataset.optionImage;
+    }
+    const next = chosen || image.dataset.defaultSrc || '';
+    if (next && image.getAttribute('src') !== next) image.src = next;
+  }
+
   function updatePublicPrice(root) {
     const target = root.querySelector('[data-public-price]');
     if (!target) return;
@@ -776,6 +787,18 @@
     for (const card of form.querySelectorAll('[data-selected-id]')) {
       const target = card.querySelector('[data-request-price]');
       const totalTarget = card.querySelector('[data-request-total]');
+      const image = card.querySelector('.request-selected-main img');
+      if (image) {
+        let chosenImage = '';
+        for (const field of card.querySelectorAll('[data-request-option]')) {
+          if (field.tagName !== 'SELECT') continue;
+          for (const option of field.selectedOptions) {
+            if (option.dataset.optionImage) chosenImage = option.dataset.optionImage;
+          }
+        }
+        const nextImage = chosenImage || image.dataset.defaultSrc || '';
+        if (nextImage && image.getAttribute('src') !== nextImage) image.src = nextImage;
+      }
       if (!target || card.hidden) continue;
       if ((card.dataset.requestMode || 'orcamento') !== 'fixo') {
         target.textContent = 'Sob orçamento';
@@ -1457,8 +1480,15 @@
     const addButton = document.querySelector('[data-public-add]');
     if (service) {
       updatePublicPrice(service);
-      service.addEventListener('change', () => updatePublicPrice(service));
-      service.addEventListener('input', () => updatePublicPrice(service));
+      updatePublicImage(service);
+      service.addEventListener('change', () => {
+        updatePublicPrice(service);
+        updatePublicImage(service);
+      });
+      service.addEventListener('input', () => {
+        updatePublicPrice(service);
+        updatePublicImage(service);
+      });
       if (addButton) {
         addButton.addEventListener('click', () => addCurrentService(service));
       }

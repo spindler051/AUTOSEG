@@ -36,6 +36,7 @@ def garantir_coluna_imagem_publica(banco):
 
 
 _PUBLIC_IMAGE_NAME = re.compile(r'^servico-([0-9]{1,19})-[a-f0-9]{12}\.(jpg|png|webp)$')
+_OPTION_IMAGE_NAME = re.compile(r'^opcao-([0-9]{1,19})-[a-f0-9]{12}\.(jpg|png|webp)$')
 
 
 def _public_image_dir():
@@ -52,6 +53,92 @@ def caminho_imagem_publica(nome):
     if arquivo.parent != pasta or not arquivo.is_file():
         return None
     return arquivo
+
+
+def caminho_imagem_opcao(nome):
+    if not isinstance(nome, str) or not _OPTION_IMAGE_NAME.fullmatch(nome):
+        return None
+    pasta = (ext.BASE / 'catalogo_publico').resolve()
+    arquivo = (pasta / nome).resolve()
+    if arquivo.parent != pasta or not arquivo.is_file():
+        return None
+    return arquivo
+
+
+def _imagem_opcao_atual(connection, option_id):
+    row = connection.execute(
+        'SELECT image FROM service_option_media WHERE option_id=?',
+        (int(option_id),)).fetchone()
+    return str(row['image'] or '') if row else ''
+
+
+def _opcao_pertence(connection, service_id, group_id, option_id):
+    row = connection.execute(
+        '''SELECT o.id FROM service_options o
+             JOIN service_option_groups g ON g.id=o.group_id
+            WHERE o.id=? AND g.id=? AND g.service_id=?''',
+        (int(option_id), int(group_id), int(service_id))).fetchone()
+    if row is None:
+        raise ValueError('Opção não encontrada.')
+
+
+def salvar_imagem_opcao(banco, service_id, group_id, option_id, arquivo):
+    if not isinstance(arquivo, tuple) or len(arquivo) != 2 or not arquivo[1]:
+        return ''
+    formato, extensao = ext.validar_imagem(arquivo[1])
+    with ext.db(banco) as connection:
+        _opcao_pertence(connection, service_id, group_id, option_id)
+        antigo = _imagem_opcao_atual(connection, option_id)
+    nome = f'opcao-{int(option_id)}-{secrets.token_hex(6)}{extensao}'
+    pasta = _public_image_dir()
+    (pasta / nome).write_bytes(arquivo[1])
+    with ext.db(banco) as connection:
+        connection.execute(
+            '''INSERT INTO service_option_media(option_id,image,updated_at)
+               VALUES(?,?,?)
+               ON CONFLICT(option_id) DO UPDATE SET
+                 image=excluded.image, updated_at=excluded.updated_at''',
+            (int(option_id), nome, ext.agora()))
+    if antigo and antigo != nome and _OPTION_IMAGE_NAME.fullmatch(antigo):
+        velho = caminho_imagem_opcao(antigo)
+        if velho is not None:
+            try: velho.unlink()
+            except OSError: pass
+    return nome
+
+
+def remover_imagem_opcao(banco, service_id, group_id, option_id):
+    with ext.db(banco) as connection:
+        _opcao_pertence(connection, service_id, group_id, option_id)
+        antigo = _imagem_opcao_atual(connection, option_id)
+        connection.execute(
+            'DELETE FROM service_option_media WHERE option_id=?',
+            (int(option_id),))
+    if antigo and _OPTION_IMAGE_NAME.fullmatch(antigo):
+        velho = caminho_imagem_opcao(antigo)
+        if velho is not None:
+            try: velho.unlink()
+            except OSError: pass
+
+
+def definir_imagem_opcao(banco, option_id, image):
+    """Store a curated static image path (ex.: ``opcoes/foo.png``) or clear it."""
+    with ext.db(banco) as connection:
+        if not connection.execute(
+                'SELECT 1 FROM service_options WHERE id=?', (int(option_id),)).fetchone():
+            raise ValueError('Opção não encontrada.')
+        texto = str(image or '').strip()
+        if not texto:
+            connection.execute(
+                'DELETE FROM service_option_media WHERE option_id=?',
+                (int(option_id),))
+        else:
+            connection.execute(
+                '''INSERT INTO service_option_media(option_id,image,updated_at)
+                   VALUES(?,?,?)
+                   ON CONFLICT(option_id) DO UPDATE SET
+                     image=excluded.image, updated_at=excluded.updated_at''',
+                (int(option_id), texto, ext.agora()))
 
 
 def salvar_imagem_publica(banco, identificador, arquivo):
@@ -155,7 +242,8 @@ def _materiais_entrada(d):
 
 
 _PUBLIC_FIELDS = ('published', 'public_category', 'public_price_mode',
-                  'quantity_unit', 'min_quantity', 'max_quantity', 'public_order')
+                  'quantity_unit', 'min_quantity', 'max_quantity', 'public_order',
+                  'public_visit_fee_included')
 
 
 def _inteiro_publico(d, chave, padrao, minimo, maximo):
@@ -185,6 +273,8 @@ def _config_publica(d, total_centavos):
     minimo = _inteiro_publico(d, 'min_quantity', 1, 1, 10000)
     maximo = _inteiro_publico(d, 'max_quantity', 1, minimo, 10000)
     ordem = _inteiro_publico(d, 'public_order', 100, 0, 999999)
+    taxa_incluida = 1 if str(d.get('public_visit_fee_included', '')).strip().casefold() in (
+        '1', 'on', 'true', 'sim') else 0
     if modo == 'fixo' and int(total_centavos) <= 0:
         raise ValueError('Serviço com preço fixo precisa ter valor maior que zero; use "Sob orçamento".')
     return {
@@ -195,6 +285,7 @@ def _config_publica(d, total_centavos):
         'min_quantity': minimo,
         'max_quantity': maximo,
         'public_order': ordem,
+        'public_visit_fee_included': taxa_incluida,
     }
 
 
@@ -250,11 +341,12 @@ def salvar(banco,d,identificador=None):
         if publico is not None:
             c.execute('''UPDATE catalogo_servicos SET published=?,public_category=?,
               public_price_mode=?,quantity_unit=?,min_quantity=?,max_quantity=?,
-              public_order=?,atualizado_em=? WHERE id=?''',
+              public_order=?,public_visit_fee_included=?,atualizado_em=? WHERE id=?''',
               (publico['published'], publico['public_category'],
                publico['public_price_mode'], publico['quantity_unit'],
                publico['min_quantity'], publico['max_quantity'],
-               publico['public_order'], ext.agora(), int(identificador)))
+               publico['public_order'], publico['public_visit_fee_included'],
+               ext.agora(), int(identificador)))
         return int(identificador)
 
 
@@ -292,6 +384,8 @@ def listar_grupos(banco, service_id, *, incluir_inativos=False):
             'SELECT * FROM service_option_groups WHERE service_id=? '
             + ('' if incluir_inativos else 'AND active=1 ')
             + 'ORDER BY sort_order,id', (int(service_id),)).fetchall()
+        media = {int(row['option_id']): str(row['image'] or '')
+                 for row in c.execute('SELECT option_id, image FROM service_option_media')}
         saida = []
         for grupo in grupos:
             item = dict(grupo)
@@ -299,7 +393,12 @@ def listar_grupos(banco, service_id, *, incluir_inativos=False):
                 'SELECT * FROM service_options WHERE group_id=? '
                 + ('' if incluir_inativos else 'AND active=1 ')
                 + 'ORDER BY sort_order,id', (int(grupo['id']),)).fetchall()
-            item['options'] = [dict(opcao) for opcao in opcoes]
+            itens = []
+            for opcao in opcoes:
+                d_opcao = dict(opcao)
+                d_opcao['image'] = media.get(int(d_opcao['id']), '')
+                itens.append(d_opcao)
+            item['options'] = itens
             saida.append(item)
         return saida
 

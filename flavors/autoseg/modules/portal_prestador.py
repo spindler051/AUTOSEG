@@ -1731,6 +1731,10 @@ class PortalPrestador:
                     '<label style="display:flex;align-items:center;gap:8px">'
                     f'<input type="checkbox" name="published" value="1"{" checked" if publicado else ""}> '
                     'Publicar no catálogo público</label>'
+                    + '<label style="display:flex;align-items:center;gap:8px">'
+                    + '<input type="checkbox" name="public_visit_fee_included" value="1" style="width:auto"'
+                    + (' checked' if str(dados.get('public_visit_fee_included', '')).strip().casefold() in ('1','true','on','sim') else '')
+                    + '> Taxa mínima de visita já incluída no preço</label>'
                     '<label for="public_category">Categoria no site (opcional)</label>'
                     f'<input id="public_category" name="public_category" list="categorias-publicas" '
                     f'maxlength="80" value="{esc(categoria_publica)}" placeholder="Sem categoria">'
@@ -1815,8 +1819,15 @@ class PortalPrestador:
                             oid = int(opcao['id'])
                             oat = bool(opcao['active'])
                             valor_extra = str((int(opcao['additional_cents'] or 0)) / 100).replace('.', ',')
+                            imagem_opcao = str(opcao.get('image') or '')
+                            preview_opcao = ''
+                            if imagem_opcao:
+                                preview_opcao = (
+                                    f'<img src="/catalogo-publico/{esc(imagem_opcao)}" alt="Foto atual da opção" '
+                                    'style="width:44px;height:44px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--u-line-2)">'
+                                    '<label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" name="remover_foto_opcao" value="1" style="width:auto"> Remover foto</label>')
                             opcoes_form.append(
-                                f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/salvar" class="option-row-form">'
+                                f'<form method="post" enctype="multipart/form-data" action="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/salvar" class="option-row-form">'
                                 + self.hidden(s)
                                 + f'<label>Opção<input name="label" maxlength="140" required value="{esc(opcao["label"])}"></label>'
                                 + f'<label>Valor adicional (R$)<input name="additional" value="{esc(valor_extra)}" placeholder="0,00"></label>'
@@ -1824,16 +1835,19 @@ class PortalPrestador:
                                 + (' checked' if opcao['requires_quote'] else '')
                                 + '> Sob orçamento</label>'
                                 + f'<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="{int(opcao["sort_order"] or 100)}"></label>'
+                                + '<label>Foto da opção<input type="file" name="foto_opcao" accept="image/jpeg,image/png,image/webp"></label>'
+                                + preview_opcao
                                 + '<button type="submit" class="secondary">Salvar opção</button>'
                                 + (f'<button type="submit" class="danger" formaction="/servicos/{identificador}/opcoes/{gid}/opcoes/{oid}/desativar" formnovalidate>Desativar</button>' if oat else '<span class="tag">Inativa</span>')
                                 + '</form>')
                         nova_opcao = (
-                            f'<form method="post" action="/servicos/{identificador}/opcoes/{gid}/opcoes/nova" class="option-row-form">'
+                            f'<form method="post" enctype="multipart/form-data" action="/servicos/{identificador}/opcoes/{gid}/opcoes/nova" class="option-row-form">'
                             + self.hidden(s)
                             + '<label>Nova opção<input name="label" maxlength="140" required placeholder="Ex.: Metal IP68"></label>'
                             + '<label>Valor adicional (R$)<input name="additional" value="0,00" placeholder="0,00"></label>'
                             + '<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="requires_quote" value="1" style="width:auto"> Sob orçamento</label>'
                             + '<label>Ordem<input name="sort_order" type="number" min="0" max="999999" value="100"></label>'
+                            + '<label>Foto da opção (opcional)<input type="file" name="foto_opcao" accept="image/jpeg,image/png,image/webp"></label>'
                             + '<button type="submit">Adicionar opção</button></form>')
                         grupos_html.append(
                             '<details class="option-group" open><summary>'
@@ -5102,12 +5116,21 @@ class PortalPrestador:
                                 catalogo.desativar_grupo(banco, sid_opcao, int(partes[3]))
                             elif (len(partes)==6 and partes[3].isdigit()
                                   and partes[4]=='opcoes' and partes[5]=='nova'):
-                                catalogo.salvar_opcao(banco, sid_opcao, int(partes[3]), d)
+                                novo_oid = catalogo.salvar_opcao(banco, sid_opcao, int(partes[3]), d)
+                                upload = d.get('foto_opcao')
+                                if isinstance(upload, tuple) and upload[1]:
+                                    catalogo.salvar_imagem_opcao(banco, sid_opcao, int(partes[3]), int(novo_oid), upload)
                             elif (len(partes)==7 and partes[3].isdigit()
                                   and partes[4]=='opcoes' and partes[5].isdigit()
                                   and partes[6]=='salvar'):
+                                oid_edit = int(partes[5])
                                 catalogo.salvar_opcao(banco, sid_opcao, int(partes[3]), d,
-                                                      int(partes[5]))
+                                                      oid_edit)
+                                if str(d.get('remover_foto_opcao','')) in ('1','on'):
+                                    catalogo.remover_imagem_opcao(banco, sid_opcao, int(partes[3]), oid_edit)
+                                upload = d.get('foto_opcao')
+                                if isinstance(upload, tuple) and upload[1]:
+                                    catalogo.salvar_imagem_opcao(banco, sid_opcao, int(partes[3]), oid_edit, upload)
                             elif (len(partes)==7 and partes[3].isdigit()
                                   and partes[4]=='opcoes' and partes[5].isdigit()
                                   and partes[6]=='desativar'):
