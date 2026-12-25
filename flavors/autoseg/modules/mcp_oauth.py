@@ -1,7 +1,7 @@
 """Minimal OAuth 2.1 authorization server for the AUTOSEG MCP endpoint.
 
-ChatGPT custom connectors support OAuth/no-auth rather than custom API-key
-headers. This module provides protected-resource and authorization-server
+Connectors can use OAuth without custom API-key headers. This module
+provides protected-resource and authorization-server
 metadata, dynamic client registration (public clients + PKCE S256),
 authorization-code and refresh-token grants, and a silent authorize step that
 reuses the existing AUTOSEG browser session instead of adding a separate

@@ -107,7 +107,7 @@ def _install_v9(banco: str) -> None:
 
 
 def _install_v10(banco: str) -> None:
-    """Install OAuth 2.1 tables for ChatGPT MCP connections."""
+    """Install OAuth 2.1 tables for MCP connections."""
     mcp_oauth.install(banco)
 
 
