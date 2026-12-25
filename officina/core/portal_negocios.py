@@ -159,7 +159,8 @@ def cliente_excluir(banco,cid,pid,*,principal=None):
         c.execute('DELETE FROM clientes WHERE id=?',(cid,))
 
 
-def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None,staged_attachments=False):
+def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None,
+              staged_attachments=False, preserve_pricing=False):
     """Insere/edita uma OS, materiais, relatório e estado numa transação SQLite."""
     try: cliente_id=int(d['cliente_id'])
     except (KeyError,ValueError,TypeError): raise ValueError('Selecione o cliente.')
@@ -215,7 +216,7 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
     for item in imagens:
         if len(item[1])>8*1024*1024:raise ValueError('Cada imagem deve ter no máximo 8 MB.')
         ext.validar_imagem(item[1])
-    materiais=lista_materiais(d)
+    materiais=[] if preserve_pricing else lista_materiais(d)
     mao_obra=numero(d.get('valor_mao_obra','0'),'Valor da mão de obra')
     total_mat=round(sum(m['valor_total'] for m in materiais),2) if materiais else numero(
         d.get('valor_materiais_manual','0'),'Valor de materiais')
@@ -251,7 +252,18 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
     cobrar_visita=str(d.get('cobrar_visita','1')).strip().lower() not in (
         '0','nao','não','false','off')
     comp_yaml=d.get('composicao_yaml')
-    if comp_yaml:
+    if preserve_pricing:
+        # A partial report edit must not reprice the order using today's
+        # configuration. Only the locked database can supply existing prices.
+        if oid is None or connection is None or not connection.in_transaction:
+            raise ValueError('Não foi possível preservar os valores da OS.')
+        saved = connection.execute('''SELECT valor_mao_obra,valor_materiais,
+            valor_total,tempo_horas,base_percentuais,composicao_json
+            FROM ordens_servico WHERE id=?''', (oid,)).fetchone()
+        if saved is None:
+            raise ValueError('OS indisponível.')
+        mao_obra, total_mat, total, tempo_horas, base_nome, comp_json = saved
+    elif comp_yaml:
         comp_yaml=composicao.parse_declarativa(comp_yaml)
         total=total_negociado if total_negociado is not None else soma
         comp=composicao.declarativa(
@@ -287,11 +299,12 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
             total_centavos=int(round(total*100)),materiais_centavos=int(round(total_mat*100)),
             horas=tempo_horas, mao_obra_centavos=int(round(mao_obra*100)))
         comp['simplificada']=True
-    if total_negociado is not None:
+    if not preserve_pricing and total_negociado is not None:
         # Persist the explicit negotiated total so reopening the form does not
         # discard it or mistake a modular composition for a frozen total.
         comp['valor_total_override']=round(float(total_negociado),2)
-    comp_json=composicao.para_json(comp)
+    if not preserve_pricing:
+        comp_json=composicao.para_json(comp)
     with (nullcontext(connection) if connection is not None else ext.db(banco)) as c:
         if connection is None:
             c.execute('BEGIN IMMEDIATE')
@@ -414,7 +427,8 @@ def os_salvar(banco,d,pid,oid=None,silent=False,*,connection=None,authorize=None
         old_mat=[(r['item'], None if r['quantidade'] is None else float(r['quantidade']),
                   r['unidade'] or '', float(r['valor_unitario'])) for r in
                  c.execute('SELECT item,quantidade,unidade,valor_unitario FROM materiais_os WHERE os_id=? ORDER BY id',(oid,))]
-        if oid is not None and 'material_item[]' not in d and old_mat and not d.get('materiais_presentes'):
+        if preserve_pricing or (oid is not None and 'material_item[]' not in d
+                                and old_mat and not d.get('materiais_presentes')):
             materiais=[dict(item=r[0], quantidade=r[1], unidade=r[2],
                             valor_unitario=r[3],
                             valor_total=round(r[3],2) if r[1] is None else round(r[1]*r[3],2))

@@ -743,6 +743,61 @@ def _client_tools():
     ] + [_improvement_proposal_def()] + _source_tool_defs()
 
 
+def _order_edit_tool():
+    from officina.application import order_edit
+    from officina.core.portal_negocios import OS_FORMAS
+
+    def edit(b, info, args):
+        fields = dict(args)
+        return order_edit.update(
+            b, info['principal'], number=fields.pop('numero_os', None),
+            revision=fields.pop('revisao', None), action=fields.pop('acao', None),
+            changes=fields)
+
+    amount = {'type': 'integer', 'minimum': 0, 'maximum': 10_000_000_000}
+    return {
+        'name': 'prestador_editar_os',
+        'description': (
+            'Edite uma OS ativa após prestador_detalhar_os. Envie só as alterações '
+            'e a revisão consultada. Valores em centavos. salvar mantém a situação; '
+            'pendente e concluir publicam o relatório oficial. Para concluir, confira '
+            'diagnóstico, execução, resultado, pagamento, nota fiscal e destinatários. '
+            'Escolha destinatarios para enviar e-mail ou sem_destinatario=true para '
+            'dispensar. Cancelar exige motivo e confirmação do número, sem edições. '
+            'Confira a situação e o relatório persistidos antes de confirmar o encerramento.'),
+        'permissions': ('work_item.edit.own', 'work_item.edit.involved', '*'),
+        'handler': edit,
+        'inputSchema': {'type': 'object', 'additionalProperties': False,
+            'required': ['numero_os', 'revisao', 'acao'], 'properties': {
+                'numero_os': {'type': 'string'},
+                'revisao': {'type': 'string', 'description': 'Copie a revisão da consulta mais recente.'},
+                'acao': {'type': 'string', 'enum': list(order_edit.ACTION)},
+                **{key: {'type': 'string'} for key in order_edit.REPORT},
+                'descricao': {'type': 'string'}, 'observacoes': {'type': 'string'},
+                'texto_adicional': {'type': 'string'},
+                'tecnico': {'type': 'string', 'description': 'Pessoa atendida no local. Não transfere a OS.'},
+                'urgencia': {'type': 'string', 'enum': ['Baixa', 'Normal', 'Alta']},
+                'forma_pagamento': {'type': 'string', 'enum': list(OS_FORMAS)},
+                'tempo_horas': {'type': 'number', 'minimum': 0},
+                'valor_mao_obra_centavos': amount, 'custo_materiais_centavos': amount,
+                'valor_materiais_centavos': {**amount, 'description': 'Valor manual sem materiais discriminados.'},
+                'valor_total_centavos': {**amount, 'description': 'Somente para fixar o total negociado.'},
+                'materiais': {'type': 'array', 'maxItems': 100,
+                    'description': 'Substitui a lista inteira. [] remove os materiais.',
+                    'items': {'type': 'object', 'additionalProperties': False,
+                        'required': ['item', 'valor_unitario_centavos'], 'properties': {
+                            'item': {'type': 'string'}, 'unidade': {'type': 'string'},
+                            'quantidade': {'type': ['number', 'null'], 'exclusiveMinimum': 0},
+                            'valor_unitario_centavos': amount}}},
+                'sem_nota_fiscal': {'type': 'boolean'},
+                'sem_destinatario': {'type': 'boolean'},
+                'destinatarios': {'type': 'array', 'uniqueItems': True, 'minItems': 1,
+                    'items': {'type': 'string', 'enum': ['cliente', 'sindico', 'administradora']}},
+                'motivo': {'type': 'string'}, 'confirmar_numero_os': {'type': 'string'},
+            }},
+    }
+
+
 def _provider_tools():
     def svc(b, info):
         from officina.application.local_service import LocalService
@@ -766,7 +821,13 @@ def _provider_tools():
         return rows
 
     def get_os(b, info, args):
-        return _jsonable(svc(b, info).contexto_os(int(args.get('os_id')), principal=info['principal']))
+        if set(args) not in ({'numero_os'}, {'os_id'}):
+            raise ValueError('Consulte por numero_os ou os_id, um de cada vez.')
+        if 'numero_os' in args:
+            from officina.application.order_edit import detail
+            return detail(b, info['principal'], args['numero_os'])
+        oid = _resolve_os_id(b, args)
+        return _jsonable(svc(b, info).contexto_os(oid, principal=info['principal']))
 
     def list_customers(b, info, args):
         return [_jsonable(x) for x in svc(b, info).listar_clientes(
@@ -787,15 +848,15 @@ def _provider_tools():
         dados = {k: v for k, v in args.items() if k != 'cliente_id' and v is not None}
         return _jsonable(svc(b, info).salvar_cliente(cid, dados, principal=info['principal']))
 
-    def _resolve_assign_os_id(b, args):
+    def _resolve_os_id(b, args):
         raw_id = args.get('os_id')
         numero = str(args.get('numero_os') or '').strip()
         oid = None
         if raw_id not in (None, ''):
-            try:
-                oid = int(raw_id)
-            except (TypeError, ValueError):
-                raise ValueError('os_id inválido.') from None
+            if type(raw_id) is not int and not (
+                    isinstance(raw_id, str) and raw_id.strip().isdecimal()):
+                raise ValueError('os_id inválido.')
+            oid = int(raw_id)
             if oid <= 0:
                 raise ValueError('Informe numero_os (preferido) ou os_id de uma OS.')
         if numero:
@@ -849,7 +910,7 @@ def _provider_tools():
             return pid, str(row['nome'] or ''), str(row['email'] or '')
 
     def assign_os(b, info, args):
-        oid = _resolve_assign_os_id(b, args)
+        oid = _resolve_os_id(b, args)
         pid, nome, email = _resolve_assign_prestador(b, args)
         changed = svc(b, info).atribuir_os(oid, pid, principal=info['principal'])
         with ext.db(b) as c:
@@ -1122,24 +1183,29 @@ def _provider_tools():
             texto_adicional='', dados_incompletos=0, tempo_horas=float(args.get('tempo_horas') or 0),
             composicao_json='', base_percentuais='total', materiais=(),
             acao='', relato='', motivo='')
-        return _jsonable(svc(b, info).salvar_os(dados, principal=info['principal']))
+        from officina.application.order_edit import public_reference
+        result = svc(b, info).salvar_os(dados, principal=info['principal'])
+        payload = _jsonable(result)
+        payload.pop('os_id', None)
+        payload.update(public_reference(b, info['principal'], result.os_id))
+        return payload
 
     def action_os(b, info, args):
-        oid = int(args.get('os_id'))
+        if args.keys() - {'os_id', 'numero_os', 'acao'}:
+            raise ValueError('Esta ação não aceita edição de campos ou relatório.')
+        oid = _resolve_os_id(b, args)
         acao = str(args.get('acao') or '').strip()
         service = svc(b, info)
         p = info['principal']
-        if acao == 'iniciar':
-            service.iniciar_os(oid, principal=p); return {'ok': True, 'os_id': oid, 'acao': acao}
-        if acao == 'assumir':
-            return {'ok': bool(service.assumir_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
-        if acao == 'em_rota':
-            return {'ok': bool(service.em_rota_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
-        if acao == 'arquivar':
-            return {'ok': bool(service.arquivar_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
-        if acao == 'reabrir':
-            return {'ok': bool(service.reabrir_os(oid, principal=p)), 'os_id': oid, 'acao': acao}
-        raise ValueError('Ação inválida. Use iniciar, assumir, em_rota, arquivar ou reabrir.')
+        actions = {'iniciar': service.iniciar_os, 'assumir': service.assumir_os,
+                   'em_rota': service.em_rota_os, 'arquivar': service.arquivar_os,
+                   'reabrir': service.reabrir_os}
+        if acao not in actions:
+            raise ValueError('Ação inválida. Use iniciar, assumir, em_rota, arquivar ou reabrir.')
+        from officina.application.order_edit import public_reference
+        changed = actions[acao](oid, principal=p)
+        return {'ok': acao == 'iniciar' or bool(changed), 'acao': acao,
+                **public_reference(b, p, oid)}
 
     def get_os_pdf(b, info, args):
         from pathlib import Path
@@ -1377,10 +1443,12 @@ def _provider_tools():
          'inputSchema': {'type': 'object', 'properties': {
              'limite': {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20},
              'status': {'type': 'string'}, 'termo': {'type': 'string'}}}},
-        {'name': 'prestador_detalhar_os', 'description': 'Abre o contexto detalhado de uma OS permitida ao prestador.',
+        {'name': 'prestador_detalhar_os', 'description': 'Consulte por numero_os para obter situação, relatório técnico, materiais, valores em centavos e revisão para prestador_editar_os. os_id é apenas para consultas legadas.',
          'permissions': ('work_item.view.own', 'work_item.view.involved'),
          'handler': get_os,
-         'inputSchema': {'type': 'object', 'properties': {'os_id': {'type': 'integer'}}, 'required': ['os_id']}},
+         'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
+             'numero_os': {'type': 'string'}, 'os_id': {'type': 'integer'}}}},
+        _order_edit_tool(),
         {'name': 'prestador_obter_pdf_os', 'description': 'Obtém o PDF original publicado de uma OS permitida (por os_id ou numero_os) e o entrega como arquivo/resource MCP para download; se ainda não houver publicado, usa o gerador/publicação oficial do AUTOSEG. Entregue o arquivo, nunca apenas um link; nunca invente ou recrie o PDF.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
          'handler': get_os_pdf,
@@ -1437,10 +1505,10 @@ def _provider_tools():
              'prestador_id': {'type': 'integer', 'description': 'Alternativa legada ao prestador_email.'}}}},
         {'name': 'prestador_acao_os', 'description': 'Somente iniciar, assumir, em_rota, arquivar ou reabrir. Não edita o relatório nem conclui ou cancela a OS. Arquivar não equivale a concluir.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': action_os,
-         'inputSchema': {'type': 'object', 'properties': {
-             'os_id': {'type': 'integer'},
+         'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
+             'numero_os': {'type': 'string'}, 'os_id': {'type': 'integer'},
              'acao': {'type': 'string', 'enum': ['iniciar', 'assumir', 'em_rota', 'arquivar', 'reabrir']}},
-             'required': ['os_id', 'acao']}},
+             'required': ['acao']}},
         {'name': 'prestador_listar_catalogo', 'description': 'Lista os serviços do catálogo.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'),
          'handler': catalog, 'inputSchema': {'type': 'object', 'properties': {}}},

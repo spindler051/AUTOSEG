@@ -214,6 +214,7 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('cliente_obter_documento', names)
         self.assertIn('prestador_obter_pdf_os', names)
         self.assertIn('prestador_obter_preview_pdf_os', names)
+        self.assertIn('prestador_editar_os', names)
         self.assertIn('prestador_propor_melhoria', names)
         status, _headers, text = self._request(
             '/mcp', method='POST',
@@ -423,11 +424,12 @@ class McpApiHttpTest(unittest.TestCase):
                 'cliente_id': customer_id, 'descricao': 'OS para atribuição',
                 'valor_mao_obra': 100}}})
         self.assertFalse(os_created['result']['isError'], os_created['result'])
-        os_id = int(os_created['result']['structuredContent']['os_id'])
+        numero_os = os_created['result']['structuredContent']['numero_os']
+        self.assertEqual('Aberta', os_created['result']['structuredContent']['status'])
+        self.assertNotIn('os_id', os_created['result']['structuredContent'])
         with ext.db(self.database) as c:
-            numero_os = str(c.execute(
-                'SELECT numero_os FROM ordens_servico WHERE id=?',
-                (os_id,)).fetchone()['numero_os'])
+            os_id = c.execute('SELECT id FROM ordens_servico WHERE numero_os=?',
+                              (numero_os,)).fetchone()['id']
 
         assigned = self._mcp_call(key, {
             'jsonrpc': '2.0', 'id': 62, 'method': 'tools/call',
@@ -513,6 +515,179 @@ class McpApiHttpTest(unittest.TestCase):
                 'numero_os': numero_os,
                 'prestador_email': 'employee@example.test'}}})
         self.assertTrue(closed['result']['isError'])
+
+    def _tool(self, key, name, *, error=False, **arguments):
+        result = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 90, 'method': 'tools/call',
+            'params': {'name': name, 'arguments': arguments}})['result']
+        self.assertEqual(error, result['isError'], result)
+        return result['content'][0]['text'] if error else result['structuredContent']
+
+    def _new_order(self, key):
+        self.enterContext(patch.object(ext, 'RELATORIOS', Path(self.tmp.name)))
+        with ext.db(self.database) as c:
+            customer = c.execute("""INSERT INTO clientes(nome,status,email)
+                VALUES('Oficina Teste','Ativo','customer@example.test')""").lastrowid
+        created = self._tool(key, 'prestador_criar_os', cliente_id=customer,
+                             descricao='Revisar portão', observacoes='Portaria',
+                             valor_mao_obra=80, valor_materiais=10)
+        return self._tool(key, 'prestador_detalhar_os', numero_os=created['numero_os'])
+
+    def _edit(self, key, state, action='salvar', **changes):
+        return self._tool(key, 'prestador_editar_os', numero_os=state['numero_os'],
+                          revisao=state['revisao'], acao=action, **changes)
+
+    def test_employee_edits_pending_then_concludes_with_official_report(self):
+        key, _ = self._create_provider_key(self.employee_cookie)
+        order = self._new_order(key)
+        self.assertEqual('Aberta', order['status'])
+        self.assertEqual(9000, order['valor_total_centavos'])
+        self.assertNotIn('os_id', json.dumps(order))
+        self.assertNotIn('clientes', order)
+        saved = self._edit(key, order, diagnostico='Cabo partido',
+                           valor_mao_obra_centavos=8123, custo_materiais_centavos=888,
+                           materiais=[{'item': 'Cabo', 'unidade': 'm', 'quantidade': 2,
+                                       'valor_unitario_centavos': 555}])
+        self.assertNotEqual(saved['revisao'], order['revisao'])
+        self.assertEqual('Aberta', saved['status'])
+        self.assertEqual(9233, saved['valor_total_centavos'])
+        self.assertIn('atualizada', self._edit(key, order, error=True, diagnostico='Antigo'))
+        self.assertIn('resultado', self._edit(key, saved, 'concluir', error=True,
+                                             execucao='Reparo', sem_destinatario=True))
+        with patch('flavors.autoseg.modules.gmail_service.enviar_operacao_outbox') as mail:
+            pending = self._edit(key, saved, 'pendente', execucao='Cabo trocado')
+            self.assertNotIn('aviso', pending)
+            self.assertEqual('Pendente', pending['status'])
+            self.assertEqual(saved['materiais'], pending['materiais'])
+            self.assertEqual(888, pending['custo_materiais_centavos'])
+            self.assertEqual('Portaria', pending['observacoes'])
+            self.assertEqual('Cabo partido', pending['diagnostico'])
+            close = dict(resultado='Teste aprovado', sem_destinatario=True)
+            self.assertIn('nota fiscal', self._edit(key, pending, 'concluir', error=True, **close))
+            closed = self._edit(key, pending, 'concluir', sem_nota_fiscal=True, **close)
+            self.assertNotIn('aviso', closed)
+            self.assertEqual('Concluída', closed['status'])
+            self.assertEqual('Cabo partido\nCabo trocado\nTeste aprovado',
+                             closed['encerramento']['relatorio'])
+            self.assertEqual(closed, self._tool(key, 'prestador_detalhar_os',
+                                                numero_os=order['numero_os']))
+            self._edit(key, closed, error=True, observacoes='Alterada')
+            self._edit(key, pending, 'concluir', sem_nota_fiscal=True, error=True, **close)
+            mail.assert_not_called()
+        with ext.db(self.database) as c:
+            oid = c.execute('SELECT id FROM ordens_servico WHERE numero_os=?',
+                            (order['numero_os'],)).fetchone()[0]
+            self.assertEqual([(92.33, 'Aguardando pagamento')], [tuple(r) for r in c.execute(
+                'SELECT valor,status FROM financeiro WHERE os_id=?', (oid,))])
+            self.assertEqual(2, c.execute(
+                'SELECT count(*) FROM os_documentos WHERE os_id=?', (oid,)).fetchone()[0])
+            stage = json.loads(c.execute(
+                "SELECT dados_json FROM produtividade_etapas WHERE os_id=? AND situacao='Concluída'",
+                (oid,)).fetchone()[0])
+            self.assertEqual(['Cabo'], stage['material_item[]'])
+            self.assertEqual('81.23', stage['valor_mao_obra'])
+
+    def test_order_update_rejects_other_accounts_and_invalid_fields(self):
+        key, _ = self._create_provider_key(self.provider_cookie)
+        order = self._new_order(key)
+        employee, _ = self._create_provider_key(self.employee_cookie)
+        client, _ = self._create_client_key(self.client_cookie)
+        for other in (employee, client):
+            self._tool(other, 'prestador_detalhar_os', error=True, numero_os=order['numero_os'])
+            self._edit(other, order, error=True, diagnostico='Negado')
+        for change in ({'cliente_id': 1}, {'os_id': 1}, {'acao_status': 'Concluída'},
+                       {'valor_mao_obra_centavos': True}, {'materiais': [{}]},
+                       {'valor_total_centavos': 5.1}, {'diagnostico': None},
+                       {'sem_nota_fiscal': True}, {'preserve_pricing': False}):
+            self._edit(key, order, error=True, **change)
+        self._tool(key, 'prestador_editar_os', error=True, numero_os=order['numero_os'],
+                   acao='salvar', diagnostico='Sem revisão')
+        self.assertEqual(order, self._tool(key, 'prestador_detalhar_os', numero_os=order['numero_os']))
+        with ext.db(self.database) as c:
+            c.execute('UPDATE ordens_servico SET arquivada=1 WHERE numero_os=?',
+                      (order['numero_os'],))
+        archived = self._tool(key, 'prestador_detalhar_os', numero_os=order['numero_os'])
+        self._edit(key, archived, error=True, diagnostico='Arquivada')
+
+    def test_order_revision_rechecked_under_write_lock(self):
+        from officina.application import os_write_service
+        key, _ = self._create_provider_key(self.provider_cookie)
+        state = self._new_order(key)
+        save = os_write_service.salvar
+
+        def concurrent_save(*args, **kwargs):
+            with ext.db(self.database) as c:
+                c.execute("UPDATE v9_detalhes_os SET diagnostico='Portal' WHERE os_id=?",
+                          (args[1].os_id,))
+            return save(*args, **kwargs)
+
+        with patch.object(os_write_service, 'salvar', side_effect=concurrent_save):
+            self.assertIn('atualizada', self._edit(key, state, error=True, resultado='MCP'))
+        latest = self._tool(key, 'prestador_detalhar_os', numero_os=state['numero_os'])
+        self.assertEqual('Portal', latest['diagnostico'])
+        self.assertEqual('', latest['resultado'])
+
+    def test_order_write_rechecks_live_provider_and_keeps_saved_prices(self):
+        from officina.application import os_write_service
+        key, _ = self._create_provider_key(self.employee_cookie)
+        state = self._new_order(key)
+        started = self._tool(key, 'prestador_acao_os', numero_os=state['numero_os'], acao='iniciar')
+        self.assertEqual('Iniciada', started['status'])
+        self.assertNotIn('os_id', started)
+        state = self._tool(key, 'prestador_detalhar_os', numero_os=started['numero_os'])
+        state = self._edit(key, state, valor_total_centavos=12501)
+        with patch('officina.core.composicao.calcular', side_effect=AssertionError('repriced')):
+            state = self._edit(key, state, observacoes='Recepção')
+        self.assertEqual(12501, state['valor_total_centavos'])
+        self.assertEqual(1000, state['valor_materiais_centavos'])
+        self.assertEqual('Iniciada', state['status'])
+        save = os_write_service.salvar
+
+        def revoke(*args, **kwargs):
+            with ext.db(self.database) as c:
+                c.execute('UPDATE prestadores SET ativo=0 WHERE id=?', (self.employee_id,))
+            return save(*args, **kwargs)
+
+        with patch.object(os_write_service, 'salvar', side_effect=revoke):
+            self.assertIn('inativo', self._edit(key, state, error=True, resultado='Negado'))
+        with ext.db(self.database) as c:
+            self.assertEqual('', c.execute('SELECT resultado FROM v9_detalhes_os').fetchone()[0])
+
+    def test_cancel_requires_reason_and_number_and_preserves_report(self):
+        key, _ = self._create_provider_key(self.provider_cookie)
+        state = self._edit(key, self._new_order(key), diagnostico='Sensor solto',
+                           valor_total_centavos=10555)
+        self._edit(key, state, 'cancelar', error=True, motivo='Duplicada',
+                   confirmar_numero_os='outra')
+        self._edit(key, state, 'cancelar', error=True, confirmar_numero_os=state['numero_os'])
+        result = self._edit(key, state, 'cancelar', motivo='Duplicada',
+                            confirmar_numero_os=state['numero_os'])
+        self.assertEqual('Cancelada', result['status'])
+        self.assertNotIn('aviso', result)
+        self.assertEqual('Duplicada', result['encerramento']['motivo'])
+        self.assertEqual('Sensor solto', result['diagnostico'])
+        self.assertEqual(10555, result['valor_total_centavos'])
+        with ext.db(self.database) as c:
+            self.assertEqual(0, c.execute('SELECT COUNT(*) FROM financeiro').fetchone()[0])
+
+    def test_closure_requires_explicit_delivery_and_reports_committed_effect_failure(self):
+        from officina.core import os_effect_outbox as effects
+        key, _ = self._create_provider_key(self.provider_cookie)
+        state = self._new_order(key)
+        close = dict(diagnostico='Falha', execucao='Ajuste', resultado='OK', sem_nota_fiscal=True)
+        for selection in ({}, {'destinatarios': ['x@example.test']},
+                          {'sem_destinatario': 'false'}, {'sem_destinatario': True,
+                                                        'destinatarios': ['cliente']}):
+            self._edit(key, state, 'concluir', error=True, **close, **selection)
+        effects.install(self.database)
+        with self.assertLogs('autoseg.os_writer', level='ERROR'), \
+                patch.object(effects, 'deliver_email', side_effect=RuntimeError('private error')) as mail:
+            result = self._edit(key, state, 'concluir', destinatarios=['cliente'], **close)
+            mail.assert_called_once()
+        self.assertEqual('Concluída', result['status'])
+        self.assertIn('envio de e-mail', result['aviso'])
+        self.assertNotIn('private error', json.dumps(result))
+        self._edit(key, state, 'concluir', error=True, destinatarios=['cliente'], **close)
 
     def test_finance_tools_cover_personal_sections_and_company_cash(self):
         admin_key, _ = self._create_provider_key(self.provider_cookie, name='Fin Admin')

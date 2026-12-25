@@ -90,20 +90,27 @@ class OSCommand:
             # GTK historically submits computed composition JSON, while the
             # portal accepts a declarative source. Translate the source, not
             # a second SQL writer or an unchecked client total.
-            from officina.core import composicao
-            saved = composicao.de_json(values.composicao_json)
-            if isinstance(saved, dict):
-                data['cobrar_visita'] = '0' if saved.get('sem_visita') else '1'
-            if isinstance(saved, dict) and saved.get('declarativa'):
-                data['composicao_yaml'] = _declarative_fields(saved.get('componentes', []))
-            elif isinstance(saved, dict) and saved.get('base_percentuais') and not saved.get('simplificada'):
-                data['aplicar_composicao'] = '1'
+            data.update(composition_fields(values.composicao_json))
         return cls(actor_id=int(actor_id), fields=data, os_id=values.os_id)
 
     @classmethod
     def from_web(cls, values: Mapping[str, Any], actor_id: int,
                  os_id: int | None = None) -> 'OSCommand':
         return cls(actor_id=int(actor_id), fields=dict(values), os_id=os_id)
+
+
+def composition_fields(source):
+    """Translate the stored pricing mode into validated form inputs."""
+    from officina.core import composicao
+    saved = composicao.de_json(source)
+    if saved is None:
+        return {}
+    data = {'cobrar_visita': '0' if saved.get('sem_visita') else '1'}
+    if saved.get('declarativa'):
+        data['composicao_yaml'] = _declarative_fields(saved.get('componentes', []))
+    elif saved.get('base_percentuais') and not saved.get('simplificada'):
+        data['aplicar_composicao'] = '1'
+    return data
 
 
 def _declarative_fields(components):
@@ -132,7 +139,8 @@ def _declarative_fields(components):
 
 
 def write_data(banco, command: OSCommand, *, connection=None,
-               authorize=None, silent=False, staged_attachments=False) -> int:
+               authorize=None, silent=False, staged_attachments=False,
+               preserve_pricing=False) -> int:
     """Write domain data using the existing, authoritative transaction.
 
     If a connection is supplied, its caller must hold BEGIN IMMEDIATE and
@@ -144,7 +152,7 @@ def write_data(banco, command: OSCommand, *, connection=None,
     return business.os_salvar(
         banco, command.fields, command.actor_id, command.os_id,
         silent=silent, connection=connection, authorize=authorize,
-        staged_attachments=staged_attachments)
+        staged_attachments=staged_attachments, preserve_pricing=preserve_pricing)
 
 
 @dataclass(frozen=True)
@@ -269,7 +277,7 @@ def _recipient_refs(connection, cliente_id: int, data: Mapping[str, Any]):
 
 
 def salvar(banco, command: OSCommand, principal, *, authorize=None,
-           name: str = '') -> OSSaveResult:
+           name: str = '', preserve_pricing=False) -> OSSaveResult:
     """One locked data write and the same recoverable post-commit effects.
 
     This service is used by HTTP, GTK local, and the Desktop API. Callers own
@@ -364,7 +372,8 @@ def salvar(banco, command: OSCommand, principal, *, authorize=None,
                       if k not in ('csrf', 'modo_envio', 'nota_fiscal')}
             ext.salvar_rascunho_web(banco, oid, pid, values, connection=c)
         oid = write_data(banco, OSCommand.from_web(d, pid, oid),
-                         connection=c, staged_attachments=outbox_available)
+                         connection=c, staged_attachments=outbox_available,
+                         preserve_pricing=preserve_pricing)
         if command.os_id is None:
             ext.assumir(banco, oid, pid, connection=c)
         if draft and d.get('relatorio_tecnico'):

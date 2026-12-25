@@ -1,8 +1,15 @@
-## MCP service-order completion guidance — 2026-12-25
+## MCP service-order reports and completion — 2026-12-25
 
 - MCP distinguishes opening an order from recording and verifying completed
   work. Creation rejects unsupported report and status fields instead of
   silently discarding them.
+- `prestador_detalhar_os` accepts a public order number and returns the saved
+  report, prices in cents, materials and revision. `prestador_editar_os` uses
+  that revision to save partial edits or mark an order pending, completed or
+  cancelled through the portal writer. Completion requires the full report and
+  an explicit delivery choice. A delivery warning leaves the saved state visible.
+- `prestador_criar_os` and `prestador_acao_os` return `numero_os` and `status`
+  in place of `os_id`. Legacy action and detail requests still accept `os_id`.
 
 ## Legacy responsáveis pages retired — DEV, 2026-12-14
 
