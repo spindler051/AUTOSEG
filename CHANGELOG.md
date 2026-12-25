@@ -1,3 +1,9 @@
+## MCP service-order completion guidance — 2026-12-25
+
+- MCP distinguishes opening an order from recording and verifying completed
+  work. Creation rejects unsupported report and status fields instead of
+  silently discarding them.
+
 ## Legacy responsáveis pages retired — DEV, 2026-12-14
 
 - `/clientes/responsaveis` and `/organizacoes/responsaveis` now render through

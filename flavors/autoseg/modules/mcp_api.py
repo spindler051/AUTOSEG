@@ -93,6 +93,18 @@ INSTRUCTIONS = (
     'prestador_obter_pdf_os ou prestador_obter_preview_pdf_os) e entregue o '
     'arquivo PDF como anexo/resource para download — não responda apenas com um '
     'link do portal; se o original não existir, informe que não está disponível. '
+    'REGRA OBRIGATÓRIA DE ORDENS DE SERVIÇO: prestador_criar_os apenas abre a OS. '
+    'Para serviço já executado, procure primeiro uma OS existente. Confirme cliente, '
+    'equipamento/local, solicitação, responsável, diagnóstico, execução, materiais, '
+    'valor e resultado/teste final. Nunca invente fatos para preencher o relatório. '
+    'Se faltarem dados, permissão ou o fluxo completo de edição e conclusão, '
+    'não abra uma OS provisória; explique a limitação e peça o que falta. '
+    'Use prestador_detalhar_os com numero_os e a revisão atual em prestador_editar_os. '
+    'Confirme antes de concluir, cancelar, dispensar nota fiscal ou enviar e-mail. '
+    'Arquivar não equivale a concluir. Registre pendências de aprovação, peças ou testes. '
+    'Após concluir, consulte novamente a OS e confira diagnóstico, execução, resultado '
+    'e status Concluída antes de afirmar que foi encerrada. Informe separadamente '
+    'falhas de PDF ou e-mail, sem repetir o encerramento. '
     f'Código-fonte: {SOURCE_REPOSITORY_URL} (branches main/dev; AGENTS.md: '
     f'{SOURCE_REPOSITORY_URL}/blob/main/AGENTS.md). '
     f'Espelho local (fallback sem GitHub/DNS): {SOURCE_MIRROR_URL}/<branch>/<caminho> '
@@ -1091,6 +1103,11 @@ def _provider_tools():
 
     def create_os(b, info, args):
         from officina.application.contracts import OSInput
+        if args.keys() - {'cliente_id', 'tecnico', 'descricao', 'valor_mao_obra',
+                          'valor_materiais', 'custo_materiais', 'forma_pagamento',
+                          'urgencia', 'observacoes', 'tempo_horas'}:
+            raise ValueError('Campo não aceito na abertura. A criação não grava '
+                             'relatório técnico nem encerra a OS.')
         valor = float(args.get('valor_mao_obra') or 0)
         dados = OSInput(
             os_id=None, cliente_id=int(args.get('cliente_id')),
@@ -1399,12 +1416,13 @@ def _provider_tools():
              'numero': {'type': 'string'}, 'bairro': {'type': 'string'},
              'cidade': {'type': 'string'}, 'uf': {'type': 'string'}, 'cep': {'type': 'string'},
              'observacoes': {'type': 'string'}}, 'required': ['cliente_id']}},
-        {'name': 'prestador_criar_os', 'description': 'Cria uma OS para um cliente permitido, com os mesmos serviços e validações do portal.',
+        {'name': 'prestador_criar_os', 'description': 'Apenas abre uma OS. Não grava diagnóstico, execução ou resultado e não conclui a OS. Para serviço já executado, verifique antes se é possível editar e concluir; nunca use a abertura isoladamente.',
          'permissions': ('work_item.create', '*'), 'handler': create_os,
-         'inputSchema': {'type': 'object', 'properties': {
+         'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
              'cliente_id': {'type': 'integer'}, 'descricao': {'type': 'string'},
              'valor_mao_obra': {'type': 'number', 'default': 0},
              'valor_materiais': {'type': 'number', 'default': 0},
+             'custo_materiais': {'type': 'number'}, 'tempo_horas': {'type': 'number'},
              'forma_pagamento': {'type': 'string', 'default': 'PIX'},
              'urgencia': {'type': 'string', 'enum': ['Baixa', 'Normal', 'Alta'], 'default': 'Normal'},
              'tecnico': {'type': 'string'}, 'observacoes': {'type': 'string'}},
@@ -1417,7 +1435,7 @@ def _provider_tools():
              'os_id': {'type': 'integer', 'description': 'Alternativa legada ao numero_os.'},
              'prestador_email': {'type': 'string', 'description': 'E-mail cadastrado do prestador responsável.'},
              'prestador_id': {'type': 'integer', 'description': 'Alternativa legada ao prestador_email.'}}}},
-        {'name': 'prestador_acao_os', 'description': 'Executa uma ação permitida em uma OS: iniciar, assumir, em_rota, arquivar ou reabrir.',
+        {'name': 'prestador_acao_os', 'description': 'Somente iniciar, assumir, em_rota, arquivar ou reabrir. Não edita o relatório nem conclui ou cancela a OS. Arquivar não equivale a concluir.',
          'permissions': ('work_item.view.own', 'work_item.view.involved', '*'), 'handler': action_os,
          'inputSchema': {'type': 'object', 'properties': {
              'os_id': {'type': 'integer'},

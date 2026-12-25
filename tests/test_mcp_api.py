@@ -193,6 +193,10 @@ class McpApiHttpTest(unittest.TestCase):
         self.assertIn('Você se importa se ajudarmos a melhorar o AUTOSEG', text)
         self.assertIn('NUNCA mencione GitHub', text)
         self.assertIn('Nunca invente, recrie ou substitua PDFs', text)
+        self.assertIn('prestador_criar_os apenas abre a OS', text)
+        self.assertIn('não abra uma OS provisória', text)
+        self.assertIn('consulte novamente a OS', text)
+        self.assertIn('status Concluída', text)
         status, _headers, text = self._request(
             '/mcp', method='POST',
             data={'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
@@ -315,6 +319,16 @@ class McpApiHttpTest(unittest.TestCase):
                 'cidade': 'Porto Alegre', 'uf': 'RS', 'cep': '90010000'}}})
         self.assertFalse(created['result']['isError'], created['result'])
         customer_id = int(created['result']['structuredContent']['id'])
+        invalid = self._mcp_call(key, {
+            'jsonrpc': '2.0', 'id': 310, 'method': 'tools/call',
+            'params': {'name': 'prestador_criar_os', 'arguments': {
+                'cliente_id': customer_id, 'descricao': 'Visita',
+                'execucao': 'Reparo', 'status': 'Concluída'}}})
+        self.assertTrue(invalid['result']['isError'])
+        with ext.db(self.database) as c:
+            self.assertEqual(0, c.execute(
+                'SELECT COUNT(*) FROM ordens_servico WHERE cliente_id=?',
+                (customer_id,)).fetchone()[0])
         status, _headers, os_created = self._mcp(key, {
             'jsonrpc': '2.0', 'id': 31, 'method': 'tools/call',
             'params': {'name': 'prestador_criar_os', 'arguments': {

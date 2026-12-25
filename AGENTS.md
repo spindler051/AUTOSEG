@@ -278,6 +278,22 @@ still a proposal, not a general-purpose collection layer.
   `docs/features/FEEDBACK_PORTAL.md`; privacy/legal review is required before
   production use.
 
+## MCP service-order completion
+
+`prestador_criar_os` opens an order only. For work already performed, first
+check for an existing order and confirm access to both the detail and edit
+tools. Do not open a placeholder if the full workflow is unavailable. Explain
+what is missing and ask for the necessary facts or help.
+
+Confirm the customer, equipment or location, request, responsible provider,
+diagnosis, work performed, materials, amount and final test or result. Record
+only verified facts. Keep outstanding approvals, parts or visits explicit.
+Use the current public order number and revision for edits. Never substitute
+archiving for completion. Read the order back after closing and verify the
+saved report and `Concluída` status before telling anyone it is complete.
+Report pending PDF or email delivery separately; never repeat a committed
+closure to retry delivery.
+
 ## When unsure
 
 Stop and write down the uncertainty in the PR/issue instead of inventing a
